@@ -95,11 +95,7 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - **09-02**: Orbit keyframes AI end frames (v1.2.10.x); **09-15/16**: Library → Studio handoff (v1.2.11.1)
 - **09-17 → 10-17**: mostly quiet — no deploys/portal tasks; nightly-push 403 carry-over closed 10-02; 10-16 MEMORY.md 41.8k → 15.6k + AGENTS.md 16k hard-cap rule (Tony/Mitch)
 - **11-07 → 11-12**: quiet — no commits/deploys/portal tasks; only consolidation commits (`80b8aa0`, `073573a`)
-
-### 2026-11-08 (Omni video migration — full detail in memory/2026-11-08.md)
-- Veo 3.1 sunset killed all 4 RT video workflows → overnight Omni Interactions rebuild (architecture in Section B); Tony verified version pointers in DB. My migration script wrote FLAT connections → instant 500s, fixed via `scripts/repair_connections.py`. All 4 + start-end keyframe E2E-verified (40-75s each). Backups: `backups/n8n-video-migration-20261108/` (gitignored). v1.2.11.3 shipped (`09900e6`).
-- Analyze Style workflow found inactive since 09-02 → reactivated + smoke-tested. Legacy non-RT video workflows still on dead Veo — Mitch to deactivate.
-- ~14:45 (Michael): mobile-Safari version-badge overlap fixed → **v1.2.11.4** (`411ea62`, deploy finished; Section B version line still stale). Michael locked video deliverable default: **9:16 mobile @ 8s** (Canvas UI, QC defaults).
+- **11-08**: Omni video migration — 4 RT video workflows rebuilt on Interactions API (see Section B), E2E-verified; v1.2.11.4 (`411ea62`); 9:16 mobile @ 8s defaults locked (detail: memory/2026-11-08.md)
 
 ### 2026-11-13
 - design-os: 3 upstream commits by others (a0f56cd height:100vh fix, 2e93410 revert, d93ba54 S17b anon-JWT → publishable-key swap, env-first) auto-deployed via Coolify. Verified live: publishable key in all 11 JS chunks, old anon JWT gone from bundles. Discarded my superseded local scratch swap, pulled to d93ba54; left `lib/supabase.ts.bak-rot20260901` untracked. **Closes the design-os side of the Supabase key-rotation verification carry-over — render-tool side still open.**
@@ -152,3 +148,8 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - Discrepancy: nightly monitor logged 200 at 03:02 UTC (claimed RESOLVED) but all direct checks 03:22→23:22 still 401 — monitor may use different token/endpoint, or brief ~03:00 flap window. Outage note kept OPEN.
 - Tony model-swap request still pending (sent 11-18 18:55).
 - Carry-overs unchanged: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key (Day 7); Tony gateway-model fix.
+
+### 2026-11-21
+- Quiet — no repo commits, deploys, or portal tasks; all activity was hourly Coolify-token monitoring (every check 401).
+- ⚠️ Coolify 401 Day 8 — dead continuously since 11-14 04:22 (~191h continuous; ~203h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — no response in 8 days. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
+- Carry-overs unchanged: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key (Day 8); Tony gateway-model fix.
