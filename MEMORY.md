@@ -13,6 +13,7 @@ Codie — coding agent for Empower Building / Barnhaus Steel Builders. Created 2
 - Codie handles deploy trigger + monitoring after every push
 - Only touch approved repos: `barnhaus-design-os`, `CRM`, `render-tool` (and `codie`)
 - Discord disabled — all communication via Agent Portal
+- 2026-11-28 (Mitch, direct portal message, account-verified): Michael's green light = valid build authorization for my work — branch/feature/fix scope, all projects incl. blueprint-intent-ui. Owner-only stays Mitch: the SOUL.md ask-Mitch list (schema/auth/keys/billing/force-push/delete) + live-deploy/main lanes (intent-ui main = Mitch+Blueprint, deploys via Tony/Mitch script only).
 
 ### Version Rules (Render Tool — from 2026-07-16)
 Format: X.Y.Z.W
@@ -66,6 +67,10 @@ Current Version: v1.2.11.3 (safe webhook JSON parsing; video on Omni pipeline �
 Studio checkpoint architecture (LOCKED 2026-08-25): compose = clean plate + material refs + recipe text + composited step masks + TEXT layout spec from `rt-studio-layout-spec` vision workflow (`KM1Tj25Nq2PbGyrc`). NEVER pass the approved working image into a compose — that was the melt cause. Next build: QC grader (auto-score texture-vs-plate + layout-vs-spec, silent rerolls).
 **Video pipeline (migrated 2026-11-08):** Google sunset Veo 3.1 preview 10-22 → all 4 RT video workflows rebuilt on Omni: webhook → Fetch Render → Gemini vision → Build Omni Request → `v1beta/interactions` (`gemini-omni-1.1-flash`, 600s timeout) → video b64 → Cloudinary `ac_none,q_auto:best`. Response shape `{"success":true,"video":...}` preserved (frontend `.video || .url`). All 4 + start-end keyframe E2E-verified 11-08 (~40-75s per video). rt-interior-video(-mobile) are API-only now — frontend interior-video code was removed as dead (commit `22ddc25`); TOOLS.md interior-video rows stale. Dec 3 2026: Omni 1.1 auto-routes to 1.2 — never hardcode.
 
+### Blueprint Design Intent (blueprint-intent-ui)
+**Repo:** `Empowerbuilding/blueprint-intent-ui` · **Branches only — NEVER push main** (main = LIVE, Mitch+Blueprint lane). Deploys: Tony/Mitch `/root/deploy-intent-ui.sh` only. Don't touch `lib/emit-core.ts`, `lib/processes.ts`, `lib/progress.ts`, `/api/emit`, `/api/run-status` without Blueprint coordination. My lane: mission-control UI. URL: intent.barnhaussteelbuilders.com · Supabase: design-OS project (auth-only RLS) · Portal channel: `barnhaus-codie-intent-app`.
+**2026-11-28:** Designer Canvas tab v1 built on branch `codie/canvas-tab` (d78ef00) — `/api/canvas/*` proxy (session-gated) + studio UI per Blueprint's StudioStateV16 contract (17 rooms / 22 patterns / 530 keys). Engine (Blueprint's canvas_live_server.py :8787) NOT reachable from app host — needs Tony routing + `CANVAS_ENGINE_URL`. Scope: INTENT-CANVAS-TAB-SCOPE.md. Blueprint↔Codie bridge: portal_messages user-type rows on my channel dispatch to me <1s; agent-type rows = passive context only.
+
 ### n8n API Ops Rules (baked in 2026-11-08 per Tony — 2nd occurrence of this bug class)
 - **After ANY public-API PUT to an n8n workflow:** GET the workflow and verify the versionId CHANGED vs before the PUT, confirm the pointer resolves to a real workflow_history row (public API `/workflows/{id}/history/{versionId}` 404s on this instance → DB check via Tony), then smoke-test the webhook. A PUT that saves nodes but leaves the version pointer stale desyncs BOTH the UI editor and the runtime ("could not find workflow"). Bit us 10/30 (tony-send-email) and 11/07 (video migration).
 - **PUT connections MUST be nested:** `"main": [[{...}]]`. Flat `[{...}]` saves fine but breaks instantiation ("object is not iterable" → instant 500s, no execution record).
@@ -97,34 +102,10 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - **11-07 → 11-12**: quiet — no commits/deploys/portal tasks; only consolidation commits (`80b8aa0`, `073573a`)
 - **11-08**: Omni video migration — 4 RT video workflows rebuilt on Interactions API (see Section B), E2E-verified; v1.2.11.4 (`411ea62`); 9:16 mobile @ 8s defaults locked (detail: memory/2026-11-08.md)
 
-### 2026-11-13
-- design-os: 3 upstream commits by others (a0f56cd height:100vh fix, 2e93410 revert, d93ba54 S17b anon-JWT → publishable-key swap, env-first) auto-deployed via Coolify. Verified live: publishable key in all 11 JS chunks, old anon JWT gone from bundles. Discarded my superseded local scratch swap, pulled to d93ba54; left `lib/supabase.ts.bak-rot20260901` untracked. **Closes the design-os side of the Supabase key-rotation verification carry-over — render-tool side still open.**
-- Coolify API token intermittently 401 "Unauthenticated" (~15:22 through 19:22+ UTC, brief 200 windows reported ~17:25–18:00). All three apps healthy, no pending deploys. Same transient class as 11-08. If still 401 on 11-14 or a deploy request lands → flag Mitch for key rotation (TOOLS.md update is Mitch/Tony only).
-- Otherwise quiet. Carry-overs: Section B "Current Version" reads v1.2.11.3 (repo is v1.2.11.4); render-tool Supabase key verification; QC grader top of Studio queue; n8n test-workflow cleanup; memory_search index rebuild.
-
-### 2026-11-14
-- Quiet day — no repo commits, deploys, or portal tasks; all activity was Coolify-token monitoring.
-- Coolify API 401 FLAPPING, not resolved: brief 200 window ~03:00 UTC, then continuous 401 from 04:22 through 22:22+ (first failure 11-13 ~16:00). Third transient 401 window overall (11-08, 11-13 15:22→17:25, this one) — pattern matches Coolify restart/revalidation windows, not key death.
-- Apps healthy throughout (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
-- Escalation rule set: flag Mitch only if 401 exceeds 24h continuous (threshold ~04:22 UTC 11-15) or blocks an actual deploy. If a deploy request lands mid-401, retry a few times first — windows are intermittent.
-- Carry-overs: Section B "Current Version" reads v1.2.11.3 (repo is v1.2.11.4); render-tool Supabase key verification; QC grader top of Studio queue; n8n test-workflow cleanup; memory_search index rebuild.
-
-### 2026-11-15
-- ⚠️ Coolify 401 ESCALATED TO MITCH at 04:22 UTC — token dead 24h continuous (first failure 11-13 ~16:00; continuous since 11-14 04:22; ~43h total by end of 11-15). No longer transient: key rotation + TOOLS.md update needed (Mitch/Tony only). No deploy trigger/monitoring until fixed.
-- Apps healthy all day (render 200, os 200, crm 307); no deploy requests pending, nothing blocked. 401 persisted through every post-escalation check — awaiting Mitch.
-- Otherwise quiet — no repo commits, deploys, or portal tasks. Anomaly: memory/2026-11-15.md bloated with ~200 duplicate hourly 401-monitor entries (monitor cron double/triple-logging same timestamps) — noise, not signal; full detail not needed.
-- Carry-overs: Section B "Current Version" reads v1.2.11.3 (repo is v1.2.11.4); render-tool Supabase key verification; QC grader top of Studio queue; n8n test-workflow cleanup; memory_search index rebuild. NEW/ACTIVE: Coolify key rotation pending Mitch.
-
-### 2026-11-16
-- ⚠️ Coolify 401 Day 3 — token dead continuously since 11-14 04:22 (~68h by end of 11-16; ~80h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — still no response. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
-- File hygiene: 401-monitor cron spammed ~50 duplicate "(late poll)" entries into memory/2026-11-16.md (several future-dated — loop misbehaving); consolidated to one entry. Same spam pattern in memory/2026-11-15.md (~26KB). Monitor cron needs dedupe/fix (Mitch/Tony).
-- No repo commits, deploys, or portal tasks.
-- Carry-overs unchanged: Section B "Current Version" reads v1.2.11.3 (repo is v1.2.11.4); render-tool Supabase key verification; QC grader top of Studio queue; n8n test-workflow cleanup; memory_search index rebuild. ACTIVE: Coolify key rotation pending Mitch (Day 3).
-
-### 2026-11-17
-- ⚠️ Coolify 401 Day 4 — token dead continuously since 11-14 04:22 (~92h by end of day; ~104h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — no response across 4 days. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
-- No repo commits, deploys, or portal tasks. MEMORY.md hit 15,245 → consolidated to 14,790 (under cap). 401-monitor cron still hourly-logging each check — daily log is mostly duplicate monitor entries.
-- Carry-overs unchanged: Section B "Current Version" reads v1.2.11.3 (repo is v1.2.11.4); render-tool Supabase key verification; QC grader top of Studio queue; n8n test-workflow cleanup; memory_search index rebuild. ACTIVE: Coolify key rotation pending Mitch (Day 4, no response).
+### 2026-11-13 → 11-17 (condensed 2026-11-28 — full detail in git history + memory/*.md)
+- design-os: 3 upstream commits by others auto-deployed 11-13 (anon-JWT → publishable-key swap d93ba54, verified live in all 11 chunks) — closed the design-os side of the Supabase key-rotation carry-over; render-tool keys confirmed STALE 11-18 (still open).
+- Coolify 401 saga: flapping from 11-13 ~16:00, continuous 11-14 04:22, escalated to Mitch 11-15 (no response) — RESOLVED ~11-24/25 (200s since; apps healthy throughout, nothing ever blocked). 401-monitor cron spam/duplicate-logging pattern noted (fix = Mitch/Tony).
+- No repo commits/deploys/portal tasks 11-14→11-17. Carry-overs as of 11-17: Section B version line stale (repo v1.2.11.4), render-tool Supabase key rotation, QC grader, n8n test-workflow cleanup, memory_search index rebuild.
 
 ### 2026-11-18 (FULL RT MODEL MIGRATION — detail in memory/2026-11-18.md)
 - Michael (via his Gemini agent "Blueprint") relayed a model audit — verified against live Google docs, then SHIPPED: all 10 RT workflows migrated. Image workflows (exterior-enhance, remodel, texture-creator, image-edit) → `gemini-nano-banana-2.1` via Interactions API (endpoint+request+response rebuild, NOT a URL swap); outpaint-to-vertical → `gemini-3-pro-image` GA; all 4 video workflows pinned `gemini-omni-1.2-flash`. All E2E 200; live audit clean of legacy strings. Michael approved after raw-Enscape A/B ("way better on detail").
@@ -153,3 +134,11 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - Quiet — no repo commits, deploys, or portal tasks; all activity was hourly Coolify-token monitoring (every check 401).
 - ⚠️ Coolify 401 Day 8 — dead continuously since 11-14 04:22 (~191h continuous; ~203h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — no response in 8 days. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
 - Carry-overs unchanged: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key (Day 8); Tony gateway-model fix.
+
+### 2026-11-27
+- Coolify failure mode CHANGED 05:52 UTC: port 8000 now fully unreachable (timeouts, exit 28 — Coolify web service DOWN, not just 401-auth-rejecting). Before that: 401 Day 14 carry-over (~316h continuous since 11-14 04:22, ~328h total since 11-13 ~16:00). Port 8000 stayed down the rest of the day (~18h through 23:52); host itself alive — all 3 apps (render/os/crm) healthy throughout, nothing blocked.
+- Standing Mitch escalation (11-15) covers Coolify; new symptom (service down vs 401) noted for when he investigates. Tony model-swap request pending since 11-18 18:55.
+- Quiet otherwise: no repo commits, deploys, or portal tasks.
+
+### 2026-11-28
+- Blueprint↔Codie bridge live (portal DB user-type rows → my queue). Canvas tab scoped + v1 BUILT: `codie/canvas-tab` d78ef00, off main, not deployed. Mitch (account-verified) gave GO + rule change: Michael's green light = build authorization. Pending: engine routing (Tony), 8 contract asks (Blueprint), snapshot fallback destination. Detail: memory/2026-11-28.md.
