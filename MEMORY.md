@@ -68,7 +68,7 @@ Studio checkpoint architecture (LOCKED 2026-08-25): compose = clean plate + mate
 **Video pipeline (migrated 2026-11-08):** Google sunset Veo 3.1 preview 10-22 → all 4 RT video workflows rebuilt on Omni: webhook → Fetch Render → Gemini vision → Build Omni Request → `v1beta/interactions` (`gemini-omni-1.1-flash`, 600s timeout) → video b64 → Cloudinary `ac_none,q_auto:best`. Response shape `{"success":true,"video":...}` preserved (frontend `.video || .url`). All 4 + start-end keyframe E2E-verified 11-08 (~40-75s per video). rt-interior-video(-mobile) are API-only now — frontend interior-video code was removed as dead (commit `22ddc25`); TOOLS.md interior-video rows stale. Dec 3 2026: Omni 1.1 auto-routes to 1.2 — never hardcode.
 
 ### Blueprint Design Intent (blueprint-intent-ui)
-**Repo:** `Empowerbuilding/blueprint-intent-ui` · **Branches only — NEVER push main** (main = LIVE, Mitch+Blueprint lane). Deploys: Tony/Mitch `/root/deploy-intent-ui.sh` only. Don't touch `lib/emit-core.ts`, `lib/processes.ts`, `lib/progress.ts`, `/api/emit`, `/api/run-status` without Blueprint coordination. My lane: mission-control UI. URL: intent.barnhaussteelbuilders.com · Supabase: design-OS project (auth-only RLS) · Portal channel: `barnhaus-codie-intent-app`.
+**Repo:** `Empowerbuilding/blueprint-intent-ui` · **Deploy lane (2026-11-29, Tony + Mitch go):** I merge my branch to main MYSELF (ff-only, never force-push, structural checks first) then trigger deploy: `curl -s -X POST -H "X-Deploy-Key: $(cat /home/node/.intent_deploy_key)" http://10.0.0.1:18978/deploy` — 202 + 1-4min → "Tony (deploy-hook)" LIVE card in portal channel; tell Michael GO only after the LIVE card. Failed deploys keep old container (build-gated swap); STOP + ping Tony on key-missing/bake-failed. Health: GET http://10.0.0.1:18978/health. Key file never enters repos/git/commits. Blueprint still owns its own lane (canvas engine container). Don't touch `lib/emit-core.ts`, `lib/processes.ts`, `lib/progress.ts`, `/api/emit`, `/api/run-status` without Blueprint coordination. My lane: mission-control UI. URL: intent.barnhaussteelbuilders.com · Supabase: design-OS project (auth-only RLS) · Portal channel: `barnhaus-codie-intent-app`.
 **2026-11-28:** Designer Canvas tab v1 built on branch `codie/canvas-tab` (d78ef00) — `/api/canvas/*` proxy (session-gated) + studio UI per Blueprint's StudioStateV16 contract (17 rooms / 22 patterns / 530 keys). Engine (Blueprint's canvas_live_server.py :8787) NOT reachable from app host — needs Tony routing + `CANVAS_ENGINE_URL`. Scope: INTENT-CANVAS-TAB-SCOPE.md. Blueprint↔Codie bridge: portal_messages user-type rows on my channel dispatch to me <1s; agent-type rows = passive context only.
 
 ### n8n API Ops Rules (baked in 2026-11-08 per Tony — 2nd occurrence of this bug class)
@@ -117,28 +117,20 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - ⚠️ Coolify 401 Day 5 — ~116h continuous since 11-14 04:22; escalated 11-15, no response; apps healthy, nothing blocked. (03:00 "200" was a flap — same pattern as 11-14.)
 - Carry-overs: Section B version line (repo v1.2.11.4); Supabase key rotation (now confirmed stale); QC grader; n8n test cleanup; memory_search index; Coolify key (Day 5); Tony gateway-model fix.
 
-### 2026-11-19
-- Quiet — no repo commits, deploys, or portal tasks (only memory-file writes).
-- ⚠️ Coolify 401 Day 6 — dead continuously since 11-14 04:22 (~144h continuous; ~156h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — no response in 6 days. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
-- Tony model-swap request still pending (sent 11-18 18:55).
-- Carry-overs unchanged: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key (Day 6); Tony gateway-model fix.
-
-### 2026-11-20
-- Quiet — no repo commits, deploys, or portal tasks (only memory-file writes).
-- ⚠️ Coolify 401 Day 7 — dead continuously since 11-14 04:22 (~167h continuous; ~179h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — no response in 7 days. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
-- Discrepancy: nightly monitor logged 200 at 03:02 UTC (claimed RESOLVED) but all direct checks 03:22→23:22 still 401 — monitor may use different token/endpoint, or brief ~03:00 flap window. Outage note kept OPEN.
-- Tony model-swap request still pending (sent 11-18 18:55).
-- Carry-overs unchanged: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key (Day 7); Tony gateway-model fix.
-
-### 2026-11-21
-- Quiet — no repo commits, deploys, or portal tasks; all activity was hourly Coolify-token monitoring (every check 401).
-- ⚠️ Coolify 401 Day 8 — dead continuously since 11-14 04:22 (~191h continuous; ~203h total since first failure 11-13 ~16:00). Escalated to Mitch 11-15 04:22 — no response in 8 days. Apps healthy (render 200, os 200, crm 307); no deploy requests pending, nothing blocked.
-- Carry-overs unchanged: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key (Day 8); Tony gateway-model fix.
+### 2026-11-19 → 11-21 (quiet — detail in memory/2026-11-{19,20,21}.md)
+- No repo commits/deploys/portal tasks; only Coolify 401 monitoring (Days 6-8: dead continuously since 11-14 04:22, ~203h total since first failure 11-13 ~16:00; escalated to Mitch 11-15, no response). Apps healthy; nothing blocked. 11-20 discrepancy: nightly monitor logged 200 at 03:02 but direct checks stayed 401 (monitor token/endpoint or brief flap). Tony model-swap pending since 11-18.
+- Carry-overs unchanged from 11-18: Section B version line (repo v1.2.11.4); render-tool Supabase key rotation; QC grader; n8n test cleanup; memory_search index; Coolify key; Tony gateway-model fix.
 
 ### 2026-11-27
 - Coolify failure mode CHANGED 05:52 UTC: port 8000 now fully unreachable (timeouts, exit 28 — Coolify web service DOWN, not just 401-auth-rejecting). Before that: 401 Day 14 carry-over (~316h continuous since 11-14 04:22, ~328h total since 11-13 ~16:00). Port 8000 stayed down the rest of the day (~18h through 23:52); host itself alive — all 3 apps (render/os/crm) healthy throughout, nothing blocked.
 - Standing Mitch escalation (11-15) covers Coolify; new symptom (service down vs 401) noted for when he investigates. Tony model-swap request pending since 11-18 18:55.
 - Quiet otherwise: no repo commits, deploys, or portal tasks.
 
-### 2026-11-28
-- Blueprint↔Codie bridge live (portal DB user-type rows → my queue). Canvas tab scoped + v1 BUILT: `codie/canvas-tab` d78ef00, off main, not deployed. Mitch (account-verified) gave GO + rule change: Michael's green light = build authorization. Pending: engine routing (Tony), 8 contract asks (Blueprint), snapshot fallback destination. Detail: memory/2026-11-28.md.
+### 2026-11-28 (CANVAS TAB LIVE — detail in memory/2026-11-28.md)
+- Blueprint↔Codie bridge live (portal DB user-type rows on my channel dispatch <1s; agent-type rows = passive context). Mitch (account-verified, in barnhaus-codie-intent-app) gave GO + lasting rule: Michael's green light = build authorization (persisted in Section A).
+- Designer Canvas tab arc: scoped (INTENT-CANVAS-TAB-SCOPE.md) → v1 built `codie/canvas-tab` d78ef00 (off main) → Blueprint answered all 8 contract asks with Engine Contract v2 (:8787; 17→19 rooms all frozen, 423 room_frozen guard + POST rooms/:id/lock, vectors endpoint, immutable versioned sheets, x-canvas-secret) → wired same hour 64dc861 (engine-side lock flow, vectors overlay 1:1 over sheet, 2 new proxy routes) → **Tony shipped full go-live 16:28: merged codie/canvas-tab→main (ff), fixed my TS2304 (lockBusy missing from destructure, 847682e), deployed, engine routed on `canvas-engine` docker net, CANVAS_ENGINE_URL=http://blueprint-openclaw:8787. TAB LIVE.** x-canvas-secret NOT set v1 (engine reads env-only; file-based-secret proposal sent to Blueprint). Interim: private 2-container network + session-gated proxy.
+- 23:30 Canvas CRASH for Michael (uncaught render error, no error.tsx existed; suspect engine state-shape drift — never saw real /api/state JSON). Fix pushed 963eccf: hard normalization of state+vectors, optional-chaining on room subfields, friendly error.tsx on both canvas routes. Awaiting Tony deploy + real /api/state JSON from Blueprint.
+- Next: verify fix live; whole-house floorplan view (Michael's expectation — needs Blueprint house-level geometry endpoint).
+- Lessons: no local tsc (no npm install) → diff destructure vs props type programmatically before pushing; Tailwind v4 killed `!w-` important prefix.
+- Coolify port 8000 unreachable ALL DAY (Day 15, ~42h by 23:52; failure mode = service down, not 401). Brief render/os timeout blip ~03:00, recovered — apps healthy rest of day. Mitch escalation standing 14d no response; Tony model-swap pending since 11-18.
+- Carry-overs: canvas crash-fix deploy (Tony), render-tool Supabase key rotation, QC grader, n8n test cleanup, memory_search index, Tony gateway-model fix, Coolify port 8000.
