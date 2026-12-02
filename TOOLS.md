@@ -11,12 +11,12 @@
 - Project refs and service role keys: see MEMORY.md
 
 ## Coolify
-- URL: http://142.93.29.212:8000/
+- URL: http://206.189.223.135:8000/
 - API Key: `1|CeoSSnjVEPF8PbBYENZoGY1SAQkrmfAgl5aDyM2Zd42fe912`
 - Coolify UUIDs per project: see MEMORY.md
 
 ## Digital Ocean
-- Server: 142.93.29.212
+- Server: 206.189.223.135
 - Container: `codie-openclaw` (port 18794)
 - Data dir: `/root/.codie`
 - Restart script: `/root/restart-codie.sh`

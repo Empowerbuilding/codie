@@ -49,14 +49,14 @@ After pushing, trigger Coolify and monitor:
 
 ```bash
 # 1. Trigger deploy (get COOLIFY_UUID from MEMORY.md)
-DEPLOY=$(curl -s -X POST "http://142.93.29.212:8000/api/v1/deploy?uuid=COOLIFY_UUID&force=false" \
+DEPLOY=$(curl -s -X POST "http://206.189.223.135:8000/api/v1/deploy?uuid=COOLIFY_UUID&force=false" \
   -H "Authorization: Bearer 1|CeoSSnjVEPF8PbBYENZoGY1SAQkrmfAgl5aDyM2Zd42fe912")
 DEPLOY_UUID=$(echo $DEPLOY | python3 -c "import sys,json; print(json.load(sys.stdin)['deployments'][0]['deployment_uuid'])")
 
 # 2. Poll until done (max 5 min)
 for i in $(seq 1 20); do
   sleep 15
-  STATUS=$(curl -s "http://142.93.29.212:8000/api/v1/deployments/$DEPLOY_UUID" \
+  STATUS=$(curl -s "http://206.189.223.135:8000/api/v1/deployments/$DEPLOY_UUID" \
     -H "Authorization: Bearer 1|CeoSSnjVEPF8PbBYENZoGY1SAQkrmfAgl5aDyM2Zd42fe912" | \
     python3 -c "import sys,json; print(json.load(sys.stdin).get('status'))")
   if [ "$STATUS" != "in_progress" ]; then break; fi
@@ -65,7 +65,7 @@ echo "Final status: $STATUS"
 ```
 
 - ✅ If status is `finished`: tell the user it's live and to hard refresh
-- ⚠️ If status is `failed` or anything else: post `Deploy FAILED for [repo] — check Coolify: http://142.93.29.212:8000`
+- ⚠️ If status is `failed` or anything else: post `Deploy FAILED for [repo] — check Coolify: http://206.189.223.135:8000`
 - **Do NOT tell the user it's live until you have confirmed `status=finished`.**
 
 ## Progress Messaging — Required
