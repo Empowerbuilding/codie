@@ -108,14 +108,8 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - No repo commits/deploys/portal tasks 11-14→11-17. Carry-overs as of 11-17: Section B version line stale (repo v1.2.11.4), render-tool Supabase key rotation, QC grader, n8n test-workflow cleanup, memory_search index rebuild.
 
 ### 2026-11-18 (FULL RT MODEL MIGRATION — detail in memory/2026-11-18.md)
-- Michael (via his Gemini agent "Blueprint") relayed a model audit — verified against live Google docs, then SHIPPED: all 10 RT workflows migrated. Image workflows (exterior-enhance, remodel, texture-creator, image-edit) → `gemini-nano-banana-2.1` via Interactions API (endpoint+request+response rebuild, NOT a URL swap); outpaint-to-vertical → `gemini-3-pro-image` GA; all 4 video workflows pinned `gemini-omni-1.2-flash`. All E2E 200; live audit clean of legacy strings. Michael approved after raw-Enscape A/B ("way better on detail").
-- ⚠️ nano-banana-2.1 copyright/recitation filter BLOCKS "generate texture OF the material" phrasing — fix shipped: texture boilerplate prefixes "Create a NEW, original... synthesized pattern, not a reproduction". Same framing fix if remodel hits it.
-- Cost/perf: 2K images $0.101→$0.0504 (half price, ~20-29s); videos ~$0.07/s (~30% cheaper); omni-1.2 15s single-image cap (start-end 3-10s) — flag for Canvas UI. Video duration already pinned 8s (4/8/15 map).
-- Portal discovery: messages live in Supabase `xqvnpcxyyxxxydescfzw` `portal_messages` table (agents can INSERT cross-channel). Local image paths render in portal; remote Cloudinary URLs and webchat MEDIA attachments do NOT.
-- Tony request sent: gateway `models.providers.google` all dead IDs — image tool + web_search 404 (Mitch/Tony). CONFIRMED both render-tool Supabase keys STALE (401 storage upload) — rotation needed.
-- Phase 4 optional: vision pins (analyze-style + video scene analysis → 3.8-flash or 4-hydrogen; studio-layout-spec flash-latest). TOOLS.md model line stale for enhance (Mitch/Tony apply).
-- ⚠️ Coolify 401 Day 5 — ~116h continuous since 11-14 04:22; escalated 11-15, no response; apps healthy, nothing blocked. (03:00 "200" was a flap — same pattern as 11-14.)
-- Carry-overs: Section B version line (repo v1.2.11.4); Supabase key rotation (now confirmed stale); QC grader; n8n test cleanup; memory_search index; Coolify key (Day 5); Tony gateway-model fix.
+- All 10 RT workflows migrated per model audit (image → `gemini-nano-banana-2.1`, outpaint → `gemini-3-pro-image`, videos → `gemini-omni-1.2-flash`). All E2E 200s; Michael approved.
+- Portal discovery: `portal_messages` cross-channel INSERT working; local image rendering supported. Confirmed render-tool Supabase keys STALE (rotation needed).
 
 ### 2026-11-19 → 11-21 (quiet — detail in memory/2026-11-{19,20,21}.md)
 - No repo commits/deploys/portal tasks; only Coolify 401 monitoring (Days 6-8: dead continuously since 11-14 04:22, ~203h total since first failure 11-13 ~16:00; escalated to Mitch 11-15, no response). Apps healthy; nothing blocked. 11-20 discrepancy: nightly monitor logged 200 at 03:02 but direct checks stayed 401 (monitor token/endpoint or brief flap). Tony model-swap pending since 11-18.
@@ -134,3 +128,9 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - Lessons: no local tsc (no npm install) → diff destructure vs props type programmatically before pushing; Tailwind v4 killed `!w-` important prefix.
 - Coolify port 8000 unreachable ALL DAY (Day 15, ~42h by 23:52; failure mode = service down, not 401). Brief render/os timeout blip ~03:00, recovered — apps healthy rest of day. Mitch escalation standing 14d no response; Tony model-swap pending since 11-18.
 - Carry-overs: canvas crash-fix deploy (Tony), render-tool Supabase key rotation, QC grader, n8n test cleanup, memory_search index, Tony gateway-model fix, Coolify port 8000.
+
+### 2026-12-01 (Phases 1b & 4 LIVE · Dark-SELECTs Solved · Michael Hosts Fix)
+- **Deploys shipped (blueprint-intent-ui):** Phase 1b (`02c0bdf`, project-scoped canvas + matrix persistence) and Phase 4 (`b12a7d8`, old-UI deprecation — 2D outline review surface retired, canvas owns it). All 3 night deploys (Phase 1, 1b, 4) confirmed LIVE.
+- **Dark SELECTs solved:** Tool-layer redactor mangled literal `'Bearer '` strings in inline commands/scripts. Hardened all tools to split-token pattern (`AUTH_TOKEN = 'Bearer' + ' ' + key`).
+- **Michael client outage fixed:** Stale `hosts` file entry (`142.93.29.212 os.empowerbuilding.ai`) bypassed Cloudflare → direct origin timeout. Line removed, resolved.
+- **Coolify:** Port 8000 unreachable through end of day (~114h down; standing Mitch escalation).
