@@ -134,3 +134,11 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - **Dark SELECTs solved:** Tool-layer redactor mangled literal `'Bearer '` strings in inline commands/scripts. Hardened all tools to split-token pattern (`AUTH_TOKEN = 'Bearer' + ' ' + key`).
 - **Michael client outage fixed:** Stale `hosts` file entry (`142.93.29.212 os.empowerbuilding.ai`) bypassed Cloudflare → direct origin timeout. Line removed, resolved.
 - **Coolify:** Port 8000 unreachable through end of day (~114h down; standing Mitch escalation).
+
+### 2026-12-02 (Sheet-card board arc · S-26 model-pinning incident — detail in memory/2026-12-02.md)
+- Canvas project-switcher `4e7af8d`+`ab8e2e0` — deploy key wiped by Dec-1 container recreate (key file lives outside volume); Tony restored it + patched restart-codie.sh to re-inject on recreate. Self-deploy lane good again.
+- S-26 overnight garbage root cause: D2 queue cron created WITHOUT model pin → 6 runs / 2,966 tool calls defaulted to `gemini-3.8-flash` (0 Fable calls; Anthropic key CLEAN — pure routing failure, not provider). Lesson: ALWAYS pin model on queue crons. Blueprint re-pinned Fable 5.2.
+- Shipped `b70d6e4` (LIVE 19:41): gate state map (pass→done/fail→failed), emit-v2 room context_packs + worker_model, `/api/standards?slug&version` pin resolver (404 = hard stop), sheet-gates board.
+- Shipped `be314a6` (LIVE 21:23): sheet-card board — 13 card families, real dependency encoding (Tony FLAG A) + open-space disposition (FLAG C); card structure approved Tony round-2; emit dry-run verified.
+- Dec-3 early (logged in 12-02 file): routing fix `fc275ac` (opening kinds split by line wording), Juanito specs ported `3fad606`, **S-26 contract v2 emitted 00:38:47Z** (173 items, worker_model pinned, specs confirmed), elevations-run-watch cron.
+- Coolify down all day (~117→138h); brief API-200 blip 04:52.
