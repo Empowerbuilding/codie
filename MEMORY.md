@@ -95,7 +95,7 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 
 ## SECTION D — RECENT SESSION NOTES (Trimmable — HARD CAP 16k, condense entries older than 14 days to 1-2 lines; full detail in git history + memory/*.md)
 
-## Rollup: July → 2026-11-21 (re-condensed 2026-12-04 — full detail in git history + memory/*.md)
+## Rollup: July → 2026-11-28 (re-condensed 2026-12-06 — full detail in git history + memory/*.md)
 - **July → 08-26**: Render Tool feature run-up — Studio tab v1 (08-23), checkpoint-melt fix + TEXTURE LOCK (08-25), 2K images, Meta lead-form routing, SMS dedupe; v1.1.7.2 → v1.2.9.2
 - **09-02**: Orbit keyframes AI end frames (v1.2.10.x); **09-15/16**: Library → Studio handoff (v1.2.11.1)
 - **09-17 → 10-17**: mostly quiet — no deploys/portal tasks; nightly-push 403 carry-over closed 10-02; 10-16 MEMORY.md 41.8k → 15.6k + AGENTS.md 16k hard-cap rule (Tony/Mitch)
@@ -104,13 +104,8 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - **11-13 → 11-17**: design-os anon-JWT→publishable-key swap auto-deployed 11-13 (closed design-os side of key-rotation carry-over; render-tool keys still STALE). Coolify 401 flapping from 11-13 ~16:00 → continuous 11-14 04:22, escalated to Mitch 11-15 — RESOLVED ~11-24/25. Otherwise quiet.
 - **11-18**: FULL RT MODEL MIGRATION — all 10 workflows (image→`gemini-nano-banana-2.1`, outpaint→`gemini-3-pro-image`, videos→`gemini-omni-1.2-flash`), all E2E 200s, Michael approved. Portal discovery: `portal_messages` cross-channel INSERT works.
 - **11-19 → 11-21**: quiet — Coolify 401 Days 6-8 (~203h, resolved ~11-24/25); Tony model-swap pending. Standing carry-overs unchanged.
-
-### 2026-11-27 (condensed 2026-12-04 — detail in memory/2026-11-27.md)
-- Coolify failure mode CHANGED 05:52: port 8000 fully unreachable (web service DOWN, exit-28 timeouts, vs prior 401s; ~328h total since 11-13). Host alive, all 3 apps healthy, nothing blocked; standing Mitch escalation. Otherwise quiet day — no commits/deploys/portal tasks.
-
-### 2026-11-28 (CANVAS TAB LIVE — detail in memory/2026-11-28.md)
-- Blueprint↔Codie bridge live (user-type rows dispatch <1s). Mitch lasting rule: Michael's green light = build authorization (Section A). Canvas tab arc: scoped → v1 `codie/canvas-tab` d78ef00 → Engine Contract v2 (19 rooms frozen, vectors, 423 room_frozen guard) → wired 64dc861 → **Tony merged+deployed 16:28, engine on `canvas-engine` docker net, CANVAS_ENGINE_URL=http://blueprint-openclaw:8787. TAB LIVE.** x-canvas-secret unset v1 (env-only; file-secret proposal sent).
-- 23:30 Michael canvas crash (no error.tsx existed, state-shape drift) → fix `963eccf` (hard normalization + error.tsx on both routes) awaiting Tony deploy. Lesson: Tailwind v4 killed `!w-` prefix. Coolify down Day 15. Carry-overs → 12-03 list.
+- **11-27**: Coolify failure mode CHANGED 05:52 — port 8000 fully unreachable (exit-28 timeouts vs prior 401s; host + 3 apps healthy, nothing blocked). Otherwise quiet. Detail: memory/2026-11-27.md.
+- **11-28**: CANVAS TAB LIVE — Tony merged+deployed 16:28 (arc/engine wiring: Section B; memory/2026-11-28.md). Bridge live (<1s). Crash fix `963eccf` (error.tsx + hard normalization; Tailwind v4 `!w-` lesson) awaited Tony deploy; x-canvas-secret file proposal pending. Coolify down Day 15.
 
 ### 2026-12-01 (Phases 1b & 4 LIVE · Dark-SELECTs solved)
 - blueprint-intent-ui: Phase 1b `02c0bdf` (project-scoped canvas + matrix persistence) + Phase 4 `b12a7d8` (old-UI deprecation, canvas owns 2D outline review) both LIVE. Dark-SELECTs: tool-layer redactor mangled literal `'Bearer '` strings → hardened all tools to split-token pattern. Michael client outage: stale hosts entry bypassing Cloudflare → removed, resolved. Coolify port 8000 unreachable all day (~114h down; standing Mitch escalation).
@@ -130,6 +125,11 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - **Intent live board (Michael's ask):** `3f74383` LIVE 08:12 — VisionPoller 15s auto-refresh, staleness header, gates render on carried passes, carried-dedupe newer-emission wins; `70428dd` LIVE 09:39 — /blueprint/patterns live pattern dictionary from engine state. Runner @v4 rows flowing after 08:14 bridge ping.
 - **Pavilion Bar (Hayford 29d531a2, room 101):** 14 decision lines verified 14/14 vs COMMERCIAL_BARS.md v1 → GATES VERIFIED → Tony dry-run caught v2 kind-gate fail (lines untyped) → typed all 14 via REST PATCH (existing kinds only, zero vocab changes) → **v1 EMITTED 11:06:27Z, 11 work items.** Blueprint modeled/sheeted/rendered from real contract; 4 commercial stencils live (28 patterns/669 keys).
 - **Michael CO1 (12-05 00:10, direct order "run a change order and emit"):** 5 typed lines (pendants, underbar wrap + ADA wing, millwork, canopy fascia, 36" bar top); old canopy line superseded via app semantics; GATES VERIFIED for v2 (expect 15 items + 3 context) → Tony. Watch cron on v2 + CO waves.
-- Coolify port 8000 flapped (up 11:06 → down 11:35 → up 11:40) then down rest of day; ~186h cumulative; standing Mitch escalation (20 days). Apps healthy throughout.
-- **daily-memory-consolidation cron FIXED** (timeout 600s + model pinned zai/glm-5.3 — 7 straight errors root cause). tsc 5.9.3 available locally — old "no local tsc" lesson stale.
-- Lessons: SQL prose INSERTs need dollar-quoting `$msg$…$msg$`; portal payloads via python json.dumps; `'Bearer' + ' ' + token` now intermittently redactor-mangled — vary construction on 401s. portal_messages = portal ref `xqvnpcxyyxxxydescfzw` (col `channel_id`); gate proofs → CRM bucket `docs/blueprint/`.
+- Coolify flapped 11:06–11:40 then down (~186h, Day 20); daily-consolidation cron FIXED (timeout + model pin; tsc 5.9.3 local). Lessons: dollar-quote SQL INSERTs; python json.dumps payloads; redactor mangles Bearer strings — vary on 401s. portal_messages = portal ref `xqvnpcxyyxxxydescfzw` (col `channel_id`); gate proofs → CRM bucket `docs/blueprint/`.
+
+### 2026-12-05 (CO1 v2 arc closed · Coolify flap — detail in memory/2026-12-05.md)
+- **CO1 v2 EMITTED 00:05:17Z (15 work items), arc CLOSED by 00:39** (closes 12-04 carry): dry run matched prediction; Revit + qa 20/20 + A106.1 v2 sheet done; only 4 angled 2K renders outstanding (Enscape/Blueprint lane). Main + Tony + Blueprint closed it in ~25 min; Michael watched live. No Codie lane work — no commits/deploys/portal tasks.
+- **Coolify FLAP:** up 00:40 → down 01:10–02:52 → up 03:00 → down rest of day (~210h since 11-27 05:52; apps healthy; standing Mitch escalation, 21d). No recovery confirmation until 1h+ sustained green.
+
+### 2026-12-06 (Blueprint render-tool access granted)
+- Michael's go: access kit via bridge (blueprint-michael; **sender_id NULL** required) — publishable key (renders has NO RLS = full CRUD), webhook payloads, `maca`=Michael's profile_id. Blueprint confirmed 06:15, key in its .secrets. No service key; no deletes. Legacy render-tool JWTs dead since 09-02; live app uses publishable key.
