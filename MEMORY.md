@@ -131,5 +131,5 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 - **CO1 v2 EMITTED 00:05:17Z (15 work items), arc CLOSED by 00:39** (closes 12-04 carry): dry run matched prediction; Revit + qa 20/20 + A106.1 v2 sheet done; only 4 angled 2K renders outstanding (Enscape/Blueprint lane). Main + Tony + Blueprint closed it in ~25 min; Michael watched live. No Codie lane work — no commits/deploys/portal tasks.
 - **Coolify FLAP:** up 00:40 → down 01:10–02:52 → up 03:00 → down rest of day (~210h since 11-27 05:52; apps healthy; standing Mitch escalation, 21d). No recovery confirmation until 1h+ sustained green.
 
-### 2026-12-06 (Blueprint render-tool access granted)
-- Michael's go: access kit via bridge (blueprint-michael; **sender_id NULL** required) — publishable key (renders has NO RLS = full CRUD), webhook payloads, `maca`=Michael's profile_id. Blueprint confirmed 06:15, key in its .secrets. No service key; no deletes. Legacy render-tool JWTs dead since 09-02; live app uses publishable key.
+### 2026-12-06/07 (Blueprint + Esry render-tool access)
+- Michael's go: kits via bridge (blueprint-michael, esry-general; **sender_id NULL** required) — publishable key (no RLS on renders = full CRUD), webhook payloads, `maca`=Michael's profile. Both confirmed, keys in own .secrets; Esry E2E'd an outpaint. No service key; no deletes; legacy JWTs dead since 09-02.
