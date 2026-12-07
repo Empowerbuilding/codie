@@ -19,3 +19,7 @@ MEMORY.md.bak*
 n8n_api_key.txt
 scripts/
 backups/
+
+# font staging + test artifacts (added 2026-12-07 consolidation — never commit 435MB of fonts)
+fonts-stage/
+rockwell-test.png
