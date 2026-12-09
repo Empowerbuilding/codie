@@ -85,3 +85,21 @@ Source: Blueprint handoff via portal channel `barnhaus-codie-intent-app` (2026-1
 - No `npm install`/`build` in my container (AGENTS.md) — Coolify/Tony build. No new deps in v1 anyway.
 - Deploys: Tony's `/root/deploy-intent-ui.sh` only; branch `blueprint/designer-canvas` (or a fresh branch off it if Tony prefers), never main.
 - `revitWrites: 0` invariant — the tab is read+canvas-edit only, never writes Revit; pre-commanded calls display-only until hold lift.
+
+## Building Shell — Page 1 (2026-12-09, Blueprint directive 03:00Z)
+
+- Canvas tab lands on the **interactive 2D whole-house building shell** when
+  `intent_projects.house_shell` carries a usable scan (walls/rooms); Room
+  Studio stays the landing for shell-less projects.
+- Renderer: `src/lib/canvas/shell-render.ts` (pure, ported visual contract from
+  the site customizer_2d.js — obsidian sheet, poche walls, door swings, window
+  mullions, fixture CAD symbols, dim chains). Types/normalization:
+  `src/lib/canvas/shell-types.ts`. Component: `src/components/canvas/BuildingShellView.tsx`.
+- Room polygons tint by intent status (emerald confirmed/2D ✓, amber needs
+  review/drift, clean unreviewed), matched `rooms[].number ↔ intent_rooms.section_code`.
+  Click a room → its Room Studio (code match) with "← Building Shell" back nav.
+  Level chips, Fixtures/Dims toggles, Fit/zoom/pan.
+- Ingestion: `house_shell` field on POST `/api/prefill` **and**
+  POST `/api/projects/[id]/shell` (payload key `house_shell`, or raw shell;
+  optional `x-prefill-secret` header for machine pushes). GET returns it.
+- Sample public shells for testing: site.barnhaussteelbuilders.com/api/plans/{vanaheim,apex}.
