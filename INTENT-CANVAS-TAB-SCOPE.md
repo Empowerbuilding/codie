@@ -103,3 +103,10 @@ Source: Blueprint handoff via portal channel `barnhaus-codie-intent-app` (2026-1
   POST `/api/projects/[id]/shell` (payload key `house_shell`, or raw shell;
   optional `x-prefill-secret` header for machine pushes). GET returns it.
 - Sample public shells for testing: site.barnhaussteelbuilders.com/api/plans/{vanaheim,apex}.
+- **2026-12-10 renderer contract update (Blueprint):** opening kinds are now window / garage /
+  cased_opening / pocket / shower_door / slider / double_door / door (mirrors the reference
+  `classifyOpening()` 1:1 — only door + double_door draw a swing arc); swing side + hinge end read
+  `swing_vec` / `hinge_vec` / `pocket_vec`, then Revit `facing` / `hand`, then the old default;
+  wall cuts are sized to the host wall; walls are double-line (face strokes, then dark slate cores).
+  Known reference gaps kept 1:1 and reported to Blueprint: "Shower Glass Door" typed with spaces is
+  not matched by the shower rule; "Automatic-Door_Single_Gilgen_…" (an automatic slider) is a hinged door.

@@ -1,0 +1,26 @@
+[
+  {
+    "label": "current-nano-banana-2.1",
+    "model": "gemini-nano-banana-2.1",
+    "ok": true,
+    "secs": 20.8,
+    "path": "/home/node/.openclaw/workspace/model-test/current-nano-banana-2.1.jpg",
+    "bytes": 3237806
+  },
+  {
+    "label": "pro-gemini-3-pro-image",
+    "model": "gemini-3-pro-image",
+    "ok": true,
+    "secs": 22.5,
+    "path": "/home/node/.openclaw/workspace/model-test/pro-gemini-3-pro-image.jpg",
+    "bytes": 2710095
+  },
+  {
+    "label": "new-nano-banana-3",
+    "model": "gemini-nano-banana-3",
+    "ok": true,
+    "secs": 29.0,
+    "path": "/home/node/.openclaw/workspace/model-test/new-nano-banana-3.jpg",
+    "bytes": 2728047
+  }
+]
