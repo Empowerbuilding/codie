@@ -110,3 +110,13 @@ Source: Blueprint handoff via portal channel `barnhaus-codie-intent-app` (2026-1
   wall cuts are sized to the host wall; walls are double-line (face strokes, then dark slate cores).
   Known reference gaps kept 1:1 and reported to Blueprint: "Shower Glass Door" typed with spaces is
   not matched by the shower rule; "Automatic-Door_Single_Gilgen_…" (an automatic slider) is a hinged door.
+- **2026-12-10 engine gate fix (Blueprint request):** the floorplan never waits on the engine.
+  `CanvasStudio` renders at once when the project carries a usable shell (header + mode switcher
+  included); the loading line / "Canvas engine offline" card sits only in the body of the Room
+  Studio and Library panels. Why: a brand-new project has no engine state and no matrix snapshot,
+  so `/api/canvas/state` answers 502 — the old early-returns replaced the WHOLE tab (McGee had a
+  shell and no floorplan). Shell-less projects keep the full-page card. The project overview shows
+  an "Open floorplan" card as soon as `house_shell` is set (existence query only — the shell JSON
+  is not pulled in). Regression smoke, no browser needed: `node scripts/smoke/canvas-shell-gate.mjs`
+  (real component, engine down + up); `sh scripts/smoke/run.sh` page rows `canvas-shell` /
+  `canvas-no-shell` and the overview card.
