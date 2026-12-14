@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2048" height="2048" viewBox="0 0 2048 2048" id="concept-card">
+  <!--
+    STAND-IN layout (Codie, 2026-12-14) - proves the pipeline until Michael's real
+    Inkscape template replaces it. Same anatomy as the current cards:
+    render fills the square, plan name top-left, two floor plans over the bottom.
+    Slots: hero-image (cover), title (text), plan-1 + plan-2 (contain).
+  -->
+  <defs>
+    <filter id="title-glow" x="-20%" y="-60%" width="140%" height="220%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="2" result="spread"/>
+      <feGaussianBlur in="spread" stdDeviation="5" result="blur"/>
+      <feFlood flood-color="#ffffff" flood-opacity="0.55" result="white"/>
+      <feComposite in="white" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="plan-halo" x="-10%" y="-25%" width="120%" height="150%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="10" result="spread"/>
+      <feGaussianBlur in="spread" stdDeviation="7" result="blur"/>
+      <feFlood flood-color="#ffffff" flood-opacity="0.95" result="white"/>
+      <feComposite in="white" in2="blur" operator="in" result="halo"/>
+      <feMerge>
+        <feMergeNode in="halo"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- STEP 1 output: the 1:1 bottom-outpainted render, untouched -->
+  <image id="hero-image" data-fit="cover" x="0" y="0" width="2048" height="2048"/>
+
+  <!-- Plan name: real Rockwell Extra Bold, not AI lettering -->
+  <text id="title" x="110" y="250" font-family="Rockwell Extra Bold" font-style="italic" font-size="200" fill="#ffffff" filter="url(#title-glow)">Plan Name</text>
+
+  <!-- Floor plans: crisp source images with a white halo -->
+  <image id="plan-1" data-fit="contain" x="330" y="880" width="1400" height="480" filter="url(#plan-halo)"/>
+  <image id="plan-2" data-fit="contain" x="300" y="1430" width="1480" height="480" filter="url(#plan-halo)"/>
+</svg>
