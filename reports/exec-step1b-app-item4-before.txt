@@ -1,0 +1,24 @@
+ok   channel rule: the project owner's channel comes first
+ok   channel rule: without a known owner it is the channel the server is set to
+FAIL channel rule: there are two steps, the owner and the server's channel, and the code and its comments say only that
+      got  [true,true]
+            want [false,false]
+ok   channel rule: a person is matched to the Blueprint channel named for them
+ok   notice: a notice about Michael's project goes to Michael's channel, not Mitch's
+ok   notice: a project nobody in the portal owns, already emitted, goes to the channel the server is set to
+ok   notice: a project with no owner and no emission goes to the channel the server is set to
+ok   notice: a project with no known owner goes to the channel the server is set to, emitted or not
+ok   notice: when the portal cannot say who the owner is, the notice still goes out
+ok   notice: a notice that is about no project follows the person it names as editor
+ok   emit handoff: the contract notice for Michael's project goes to his channel
+ok   emit handoff: the contract notice for Mitch's project goes to his channel, not the fallback
+ok   emit handoff: with the owner unknown it goes to the channel the server is set to
+ok   outline rejected: the notice about Michael's project goes to his channel
+ok   outline rejected: the notice about Mitch's project goes to his channel, not the fallback
+ok   standard saved: the notice follows the person who saved it
+ok   vision conflict: the notice about Michael's project goes to his channel
+ok   vision conflict: the notice about Mitch's project goes to his channel, not the fallback
+ok   nowhere in the app does a notice about Michael's project go to Mitch's channel
+
+18/19 app checks passed
+before exit 1

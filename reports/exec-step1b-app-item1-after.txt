@@ -1,0 +1,8 @@
+ok   failure notice: as soon as it is shown, the cookie it came from is cleared
+ok   failure notice: clearing it leaves the other cookies alone
+ok   failure notice: nothing else in the jar is cleared when there was no notice
+ok   failure notice: it is cleared when shown, before Dismiss is pressed
+ok   failure notice: the box still says what was not saved and why
+
+5/5 app checks passed
+after exit 0

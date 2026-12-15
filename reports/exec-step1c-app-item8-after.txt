@@ -1,0 +1,6 @@
+ok   guarded files: every file on the list exists
+ok   guarded files: src/lib/emit-core.ts is on the list
+ok   guarded files: the README lists every guarded file and says what a change to one ships with
+
+3/3 app checks passed
+after exit 0

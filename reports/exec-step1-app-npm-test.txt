@@ -2,7 +2,7 @@
 > blueprint-intent-ui@0.1.0 test
 > node scripts/test-libs.mjs && node scripts/test-app.mjs
 
-(node:324232) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/node/.openclaw/workspace/repos/blueprint-intent-ui/src/lib/progress.ts is not specified and it doesn't parse as CommonJS.
+(node:325690) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/node/.openclaw/workspace/repos/blueprint-intent-ui/src/lib/progress.ts is not specified and it doesn't parse as CommonJS.
 Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
 To eliminate this warning, add "type": "module" to /home/node/.openclaw/workspace/repos/blueprint-intent-ui/package.json.
 (Use `node --trace-warnings ...` to show where the warning was created)
@@ -436,12 +436,13 @@ ok   emit message: it names the project, the version and the process
 ok   emit message: it still says where the contract is fetched
 ok   emit message: a Custom contract names its own process
 ok   emit message: a long project name still keeps it under 500 characters
+ok   emit message: it is an event, not an instruction — nothing to do and nobody named
 ok   emit notice: a project name that fits is written in full
 ok   emit notice: one work item reads in the singular
 ok   emit notice: a missing typed contract is said, not hidden
 ok   emit notice: a 10,000-character project name is shortened and the fetch address survives
 
-11/11 app checks passed
+12/12 app checks passed
 
 — emit-refusal.test.mjs —
 ok   refusal: a process that is not live is refused, and the reason names it
@@ -497,5 +498,13 @@ ok   npm test: the library tests pass on their own
 
 4/4 app checks passed
 
-5/5 app test files passed
+— rule-file.test.mjs —
+ok   rule file: the generated notice is gone
+ok   rule file: it is seven lines, one rule on each
+ok   rule file: the seven rules, as the work order of 14 December 2026 wrote them
+ok   rule file: every line is one rule and nothing else
+
+4/4 app checks passed
+
+6/6 app test files passed
 exit code: 0

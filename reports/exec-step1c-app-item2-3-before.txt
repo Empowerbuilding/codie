@@ -1,0 +1,15 @@
+ok   failure notice: as soon as it is shown, the cookie it came from is cleared
+ok   failure notice: clearing it leaves the other cookies alone
+FAIL failure notice: a second failure that follows directly clears its cookie too
+      got  true
+            want false
+FAIL failure notice: Dismiss hides the box through the component, not by taking it off the page
+      got  [{"type":"div","props":{"role":"alert","data-action-error":true,"className":"bg-red-950/50 border border-red-900 rounded-xl p-4 text-sm text-red-300","children":[{"type":"div","props":{"className":"font-semibold","children":["The decision line"," was not saved."]}},{"type":"div","props":{"className":"mt-1","children":"connection lost"}},{"type":"button","props":{"type":"button","className":"mt-2 text-xs underline underline-offset-2 text-red-200/80 hover:text-red-100","children":"Dismiss"}}]}},1]
+            want [null,0]
+ok   failure notice: the box is still on the page until Dismiss is pressed
+FAIL failure notice: a failure that follows directly gets a banner of its own, so it is shown
+      got  ["undefined",false,"The open question"]
+            want ["string",true,"The open question"]
+
+3/6 app checks passed
+before exit 1

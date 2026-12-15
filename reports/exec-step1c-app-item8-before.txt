@@ -1,0 +1,15 @@
+
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+Error: test loader: cannot resolve /home/node/.openclaw/workspace/repos/blueprint-intent-ui/src/lib/guarded-files
+    at resolveFile (file:///home/node/.openclaw/workspace/repos/blueprint-intent-ui/scripts/test-support/hooks.mjs:36:9)
+    at resolve (file:///home/node/.openclaw/workspace/repos/blueprint-intent-ui/scripts/test-support/hooks.mjs:59:42)
+    at nextResolve (node:internal/modules/esm/hooks:785:28)
+    at AsyncLoaderHooksOnLoaderHookWorker.resolve (node:internal/modules/esm/hooks:269:30)
+    at MessagePort.handleMessage (node:internal/modules/esm/worker:251:24)
+    at [nodejs.internal.kHybridDispatch] (node:internal/event_target:843:20)
+    at MessagePort.<anonymous> (node:internal/per_context/messageport:23:28)
+
+Node.js v24.16.0
+before exit 1

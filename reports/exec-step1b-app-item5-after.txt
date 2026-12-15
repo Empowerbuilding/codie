@@ -1,0 +1,7 @@
+ok   rule file: the generated notice is gone
+ok   rule file: it is seven lines, one rule on each
+ok   rule file: the seven rules, as the work orders of 14 December 2026 wrote them
+ok   rule file: every line is one rule and nothing else
+
+4/4 app checks passed
+after exit 0

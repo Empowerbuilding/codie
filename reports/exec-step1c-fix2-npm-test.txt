@@ -1,0 +1,564 @@
+
+> blueprint-intent-ui@0.1.0 test
+> node scripts/test-libs.mjs && node scripts/test-app.mjs
+
+(node:334839) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/node/.openclaw/workspace/repos/blueprint-intent-ui/src/lib/progress.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/node/.openclaw/workspace/repos/blueprint-intent-ui/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+     closet_clearance_36    | Every closet rod or closet shelf keeps at least 36 in clear of any wall, door, bed or window. | Master Closet, Closet, Walk-in Closet, Master Bath, Bath · plans
+ok   fits closet_clearance_36
+ok   roundtrip params closet_clearance_36
+ok   roundtrip applies_to closet_clearance_36
+     door_clearance_36      | Every door keeps at least 36 in clear of any island, bed, vanity, appliance, fridge, range or toilet. | All rooms · plans
+ok   fits door_clearance_36
+ok   roundtrip params door_clearance_36
+ok   roundtrip applies_to door_clearance_36
+     island_clearance_42    | Every island keeps at least 42 in clear of any counter, appliance, fridge, range or tall cabinet. | Kitchen, Butler Pantry · plans
+ok   fits island_clearance_42
+ok   roundtrip params island_clearance_42
+ok   roundtrip applies_to island_clearance_42
+     no_blind_corners       | No blind corner is allowed. | Kitchen, Butler Pantry · plans
+ok   fits no_blind_corners
+ok   roundtrip params no_blind_corners
+ok   roundtrip applies_to no_blind_corners
+     soffit_max_18          | No soffit is more than 18 in tall (deep, on a plan). | All rooms · elevations and sections
+ok   fits soffit_max_18
+ok   roundtrip params soffit_max_18
+ok   roundtrip applies_to soffit_max_18
+     uppers_aff_54          | The bottom of every upper cabinet sits 54 in above the finished floor (± 1 in). | All rooms · elevations
+ok   fits uppers_aff_54
+ok   roundtrip params uppers_aff_54
+ok   roundtrip applies_to uppers_aff_54
+     walkway_min_36         | Every walkway is at least 36 in on its narrowest side. | All rooms · plans
+ok   fits walkway_min_36
+ok   roundtrip params walkway_min_36
+ok   roundtrip applies_to walkway_min_36
+ok   flat between does not fit
+ok   unknown param key does not fit
+ok   no types -> error
+ok   bad number -> error
+ok   kind normalised
+ok   key
+ok   room: exact
+ok   room: case and spacing
+ok   room: numbered copy
+ok   room: combined name
+ok   room: numbered part of a combined name
+ok   room: a rule that names the number covers only that room
+ok   room: not a word search
+ok   room: empty rule name matches nothing
+ok   gate: Bath rule runs on Bath 2
+ok   gate: Bath rule does not run on Master Bath
+ok   gate: all-rooms rule still runs everywhere
+ok   size: plan, matching island
+ok   size: plan, wrong island is a conflict
+ok   size: default drawing type is plan
+ok   size: section through a correct island (42 wide x 36 high) is NOT a conflict
+ok   size: elevation along a correct island (84 wide x 36 high) is NOT a conflict
+ok   size: elevation whose width is neither side is left to the plan, not a conflict
+ok   size: no element of that kind -> left for the visual check
+ok   size: the note says where the plan size is checked
+ok   diff stats
+ok   diff fold
+ok   diff identical
+ok   empty: board/blueprint
+ok   review: next room
+ok   review: blocking q
+ok   review: images
+ok   lock
+ok   stale
+ok   locked: build is next and it is on blueprint, pending drawings do not hold it
+ok   drawings: reported, never waited on
+ok   drawings: reviewed count, and a link to open them when nothing is pending
+ok   rejected drawing: that room leaves the count, the build is still next
+ok   build: starts from the locked contract
+ok   build: sheets is mid-run (the runner moved past building)
+ok   build: running
+ok   done
+ok   drawings: a needs_2d room with no drawing yet counts as to-draw, build still next
+ok   no drawings step on a process without drawings
+ok   manual done ignored when data says review
+ok   frame: empty board
+ok   frame: says there is no room scan, offers no room set
+ok   frame: review
+ok   frame: lock
+ok   frame: build comes straight after the lock
+ok   frame: done in four steps
+ok   flow: the two package processes, and nothing else
+ok   package: nothing on the board yet — the lock is the next thing
+ok   package: 22 unreviewed rooms and a blocking question on one of them do not hold the lock
+ok   package: the house row unreviewed is the thing to do
+ok   package: a house-level blocking question still holds the lock
+ok   package: an unassigned image still holds the lock
+ok   package: locked — the build is next, on the no-stop flow
+ok   package: done in four steps
+ok   the room flows are unchanged: every room and every blocking question still counts
+ok   rooms shape: four steps, the 2D gate is gone
+ok   shape before the migration: eng_frame is a frame board, the others room boards
+ok   shape from the table: a new process says its own
+ok   shape of a project with no process = the default room board
+ok   shape when the table cannot be read at all
+ok   contract: read as issued
+ok   contract: wrapped by the engine, still read
+ok   contract: an error body or empty answer is not a contract
+ok   contract: drifted shapes read as empty rows, never throw
+ok   engines: a combined engine field splits, and each part is named
+ok   engines: folder and ending are ignored; an unknown tool is said to be unknown; the plotter is banned
+ok   engines: every tool the contract names appears once, in drawing order
+ok   plan: every closet shares one agent, every bath shares one, the rest get one each
+ok   plan: a house row and a room marked "no drawing" stay out
+ok   plan: a room with no pattern of its kind is listed as drawn bespoke
+ok   plan: without the contract a group is named after the engines its room type uses
+ok   plan: with the contract a group is named after its own proven builder
+ok   plan: a room the contract names keeps its own binding
+ok   plan: "room_110" in the contract binds the board room "110" of that project
+ok   plan: room 110 of ANOTHER project is not bound to McGee’s closet
+ok   plan: without a project id nothing is bound by number (no guess)
+ok   plan: a binding that is still proving is reported as proving
+ok   plan: a room marked "no drawing" is not pulled in by a same-numbered binding
+ok   plan: a retired bucket row is not a drawing
+ok   plan: an unknown role falls back to the shared engines and no pattern
+ok   room types: every role the board can hold has a plan entry
+ok   role: suggestions from names
+ok   decision sources: the list a push is checked against is the list the contract maps
+ok   role: normalise + alias
+ok   2d: the old heuristic, as a suggestion
+ok   kind: suggestions from wording
+ok   seed: every check names kinds that exist
+ok   v2: builds when nothing is missing
+ok   v2: project block
+ok   v2: HOUSE is not a room
+ok   v2: kitchen work items, in order, typed
+ok   v2: params and provenance carried
+ok   v2: a redline keeps its own provenance
+ok   v2: "no work" lines are carried as context, not built and not dropped
+ok   v2: only an ACCEPTED check is attached
+ok   v2: a line that moves a wall marks the room shell-changed
+ok   v2: a later-stage kind is carried as a work item, not refused
+ok   v2: house and site are separate
+ok   v2: opens keep their default and answer
+ok   v2: scan metadata is always present
+ok   v2: vocabulary is marked draft; the context mark is not counted as a kind
+ok   v2: work item ids are stable and unique
+ok   v2: fingerprint matches, and changes with the content
+ok   v2: valid against the vocabulary
+ok   v2: validation catches a tampered contract
+ok   v2: warnings do not stop it (no scan time on two rooms; no level and no sheet group anywhere)
+ok   v2: a room without a level or a sheet group is emitted with both empty
+ok   v2: the saved level wins over the scan; without one the scan level is used; neither = empty
+ok   v2: the sheet group is what a person saved; saved empty and never said are both empty in the contract
+ok   v2: the rooms without a level or a say on the sheet group are named, one line each
+ok   v2: valid with the two fields, and the fingerprint covers them
+ok   v2: a contract emitted before the fields existed is still valid
+ok   v2: a field that is not a name is caught
+ok   mep: three trade blocks, one trade per worker, house keeps none
+ok   mep: room-level trade lines stay in their room (the room worker places it)
+ok   mep: work item count includes the trades
+ok   mep: each trade carries its pinned pack, never another trade's
+ok   mep: valid against the vocabulary, and the fingerprint covers the blocks
+ok   mep: a contract emitted before the trade blocks existed is still valid
+ok   mep: a trade block holding another trade's kind is caught
+ok   mep: sheet tokens route to the trade cards
+ok   mep: a trade line dirties only its own card; fixture plumbing stays with the room
+ok   mep: the board is 16 cards, trades between interiors and terminal
+ok   mep: mep keyword routing for sheet.* work text
+ok   sheet group: the proposal is the room role, in words; no role = no proposal
+ok   v2: not built when anything is missing
+ok   v2: every gap is named
+ok   v2: no vocabulary -> refused outright
+ok   v2: a kind that was turned off is not accepted
+ok   check numbers: values and waiting ones are listed, by name; flags and text are not
+ok   check numbers: only the ones with no value are waiting
+ok   check numbers: no params = nothing, nothing waiting
+ok   check numbers: the note of a number is not a number itself, and a share is shown in percent
+ok   check numbers: a number gives its note; a number without one, a blank note, a note that is not text and no params give null
+ok   check numbers: accepting the check says who adopted a number still marked as not reviewed, and keeps the marking
+ok   check numbers: a changed number says who changed it and from what, and still where its first value came from
+ok   check palette: rows by Department, with the source of each; a row without one says so with null
+ok   check palette: no palette on the check = null, not an empty list
+ok   check palette: a row that is not three whole numbers from 0 to 255 is not shown as a colour
+ok   check palette: the palette and its notes are not numbers, so nothing waits for a value
+ok   check palette: a colour value is a whole number from 0 to 255
+ok   check palette: a changed row says who, when, from what, and still names its first source
+ok   check palette: a second change keeps the first source, not the chain
+ok   check palette: a row that had no source says so
+ok   check folders: rows in the order the check lists them, with the source of each; a row without one says so with null
+ok   check folders: no list on the check = null, not an empty list
+ok   check folders: an entry that is not text is not shown as a folder
+ok   check folders: the list and its notes are not numbers, so nothing waits for a value; they are not a palette either
+ok   check folders: a typed folder is a full Windows path, tidied
+ok   check folders: a relative path, a bare drive, a bare server, forbidden characters, blank and an over-long path are refused
+ok   check folders: the same folder in another case or with other slashes is the same folder
+ok   check folders: a changed folder says who, when, from what, and still names its first source
+ok   check folders: a second change keeps the first source, not the chain
+ok   check folders: a folder added on the page says a person added it and that no standard names it
+ok   check words: the text a check carries, with its label and its source
+ok   check words: nothing that is not a text under a name ending in _text; a text without a source says so with null
+ok   check words: the words and their note are not numbers, so nothing waits for a value; not a palette, folders or roles either
+ok   check words: typed words are tidied to single spaces; blank, over-long and control characters are refused
+ok   check words: changed words say who, when, from what, and still name their first source
+ok   check words: a second change keeps the first source, not the chain
+ok   check roles: one row per role in name order, with the source of each; a row without one says so with null
+ok   check roles: no roles on the check = null, not an empty list
+ok   check roles: a role the checker could not read is not shown as a row
+ok   check roles: the roles and their notes are not numbers, so nothing waits for a value; not a palette, folders or words either
+ok   check roles: a typed name is tidied; blank, a comma, over-long and control characters are refused
+ok   check roles: typed names separated by commas, each once, in order; blank = none; an unreadable name refuses the list
+ok   check roles: a changed role says who, when and what, and its first source keeps its marking
+ok   check roles: a second change keeps the first source, not the chain
+ok   check roles: a row nobody reviewed, accepted as shown, keeps its marking and says who adopted it; once only
+ok   check roles: a row a person changed, or one that comes from a standard, is not rewritten by an acceptance
+ok   check roles: an acceptance writes the adoption onto the marked rows only, and nothing when there is none
+ok   check lists: the rows of a list in the order the check lists them, with the source of each; a row without one says so with null
+ok   check lists: only a list under a name the app knows is shown; the texture folders keep their own rows
+ok   check lists: the list and its notes are not numbers, so nothing waits for a value; not a palette, folders, words or roles either
+ok   check lists: a typed sheet entry is a sheet number, with * and then ? at the end at most
+ok   check lists: blank, a bare * or ?, a * or ? inside, ? before *, over-long and control characters are refused; so is a list the app does not know
+ok   check lists: a typed tag family is its name, tidied; a * or a ? is part of a name there; blank and over-long are refused
+ok   check lists: the countertop names of a check are a list the app knows, with the source of each word
+ok   check lists: a typed countertop name is a word or a few, tidied; one letter, blank and over-long are refused
+ok   check lists: the exterior finish words and the outside Departments of a check are lists the app knows, each row with its source
+ok   check lists: a typed exterior finish word is a word or a few, tidied, at least two characters; a Department may be one character; blank and over-long are refused
+ok   check lists: the eave words and the grade words of a check are lists the app knows, each row with its source
+ok   check lists: a typed eave or grade word is a word or a few, tidied, at least two characters; blank and over-long are refused
+ok   check lists: the riser words and the tread words of a check are lists the app knows, each row with its source
+ok   check lists: a typed riser or tread word is a word or a few, tidied, at least two characters; blank and over-long are refused
+ok   check lists: the same entry in another case or with other spacing is the same entry, as the checker reads it
+ok   check lists: an entry added on the page says a person added it and that no standard names it
+ok   check lists: a changed entry says who, when and from what, and its first source keeps its marking
+ok   adoption: an acceptance writes onto the marked rows of a list only; a stated row and a changed row are left as they were
+ok   adoption: the roles are adopted as before, and marked words too; every other value of the check is untouched
+ok   adoption: nothing marked, nothing to write; a second acceptance does not adopt twice
+ok   emit-same: the same content built again is the same, whatever its version, time and fingerprint
+ok   emit-same: the order of the keys in the stored row does not matter, nor a value that is undefined
+ok   emit-same: a changed decision, a new room, a parked picture, another project name: each is a change
+ok   emit-same: the order of the rooms and of a list counts (a list is not sorted)
+ok   emit-same: a change in the typed half alone is a change (a role, a kind of work)
+ok   emit-same: no typed contract both times: the same gaps are the same, other gaps are a change, a typed contract now is a change
+ok   emit-same: no emission, an empty one, or one that holds no contract is never the same
+ok   emit-same: only the version and the time are left out of the contract, only version, time and fingerprint out of the typed one
+ok   emit-same: the inputs are not changed by the comparison
+ok   emit-same, two presses at once: the other press wrote the contract and not yet the typed half = the same; other content = not
+ok   inspo: layout details are short texts, one line each, no doubles, no closing full stop, at most 8
+ok   inspo: the model answer is read with its layout details; an answer written before they existed gives an empty list; no JSON gives nothing
+ok   inspo: the prompt asks for layout details a plan can show, and rules out colours and materials
+ok   inspo: reading a picture again keeps the tags that were there and adds the new ones once
+ok   inspo: what a drawing says it did with the pictures is read from its meta; entries without a detail are dropped; a missing reason is said
+ok   inspo: a drawing made before pictures fed the drawings says nothing, and that is not an empty list
+ok   inspo: one detail of one picture as the drawing treated it: used, not used with the reason, or not mentioned; an entry that names no picture covers any; another picture does not
+ok   v2 inspo: a room's pictures carry notes, tags and layout details; a picture never read has an empty list; a picture on no room is not in the contract
+ok   v2 inspo: the details are part of the fingerprint, and a typed contract with them is valid
+ok   v2 inspo: a contract emitted before the details existed is still valid; details that are not texts are not
+ok   pack: a kitchen carries its room file plus the project standards; a bedroom carries the project standards only
+ok   pack: the house worker carries the project standards, the playbook and the library; the model is pinned on the contract
+ok   pack: version pins and titles attach when the live standards rows are passed
+ok   pack: a contract from before packs existed is still valid; an entry without a slug is not
+ok   cards: the board has the sixteen families (specs anchor + 3 MEP trades), core sheets only
+ok   cards: dependencies are real, not positional (Tony FLAG A)
+ok   cards: conditional sheets attach to their cards (2-story, glass wall, balcony)
+ok   cards: main chain first, interiors parallel, MEP trades, terminal pair last
+ok   cards: facts derive from levels and intent lines
+ok   specs: the anchor block compiles from structured rows with provenance, and stays valid
+ok   specs: a contract with no specs rows carries an empty unconfirmed block (the runner hard-stops on it)
+ok   specs: a contract from before the block existed is still valid; an empty field key is not
+ok   drift: an unchanged project marks nothing stale
+ok   drift: a changed room line dirties interiors only (casework change)
+ok   drift: a shell change dirties the whole D2 chain (plans, dims, elevations, sections, details + interiors)
+ok   drift: a specs edit dirties the anchor + every downstream card, never the plans
+ok   drift: no last emission = nothing stale (first emit)
+ok   learnings: domain heuristics from the lesson own words
+ok   learnings: interior roles get the interior domain; site roles get none
+ok   learnings: the domain pack carries the static docs; the compiled learnings doc is optional (existence-gated)
+ok   learnings: the compiled doc is verbatim with provenance, never summarized
+ok   routing: an interior door swing feeds plans + interiors, NEVER the exterior elevations
+ok   routing: an exterior-facing opening (casement windows, west wall) feeds the elevations
+ok   routing: stairs feed the building sections, never the exterior elevations
+ok   routing: roof lines (fascia, chimney, gutters) still feed the elevations
+ALL PASS
+ok   door-front: a vanity beside the door on the same wall passes (the old any-direction measure failed it)
+ok   door-front: a vanity in the clear path fails with the measured clear depth
+ok   door-front: without the param the old nearest-distance measure is untouched (a 48 in diagonal to the beside-vanity still fails)
+ok   door-front: a door with no face falls back to the old nearest-distance measure (conservative, never a silent pass)
+ok   door-front: a pass carries the measured in-front depth
+ok   carry-over identity: jsonb-reordered keys are the same drawing (Postgres sorts keys by length then bytewise — value compare, not text)
+ok   carry-over identity: identical elements in a different order with changed meta are the same drawing; a moved element is not
+ok   exceptions: a ruled math fail and a ruled vision conflict carry the ruling; unruled fails and passes do not
+ok   shell: normalizeLevel maps Revit level spellings to stable keys
+ok   shell: normalizeLevel gives display labels without decimals
+ok   shell: normalizeShell rejects garbage
+ok   shell: normalizeShell rejects objects with no drawable content
+ok   shell: normalization keeps walls/rooms/openings/components and derives levels
+ok   shell: bbox honors the scan-provided min/max
+ok   shell: zones dict shape (live scan) becomes a flat zone list
+ok   shell: zones list shape (directive) is also accepted
+ok   shell: bbox derived from geometry when overall_bbox_ft is missing
+ok   shell: levelGeometry filters by level AND rides empty level strings on the lowest level
+ok   shell: upper level gets its own walls/rooms and a dashed underlay from the level below
+ok   shell: levelGeometry returns null for an unknown level
+ok   shell: levelGeometry indexes every wall by id for opening host lookup (host ids are unique across levels)
+ok   shell: formatFtIn formats architectural feet-inches
+ok   shell: roomNumberMatches is trimmed + case-insensitive and never matches empty
+ok   shell: roomSpanLabel prefers span_ft, falls back to polygon extents
+ok   shell: intentRoomStatus maps review_state + drift flags to tint tiers
+ok   shell: a window is always a window first, whatever its family says
+ok   shell: a sliding window keeps winStyle sliding (and is never a sliding door)
+ok   shell: overhead / roll-up / sectional bays are garage doors
+ok   shell: cased openings are recognised by strong tokens and by casing/opening wording that names no door
+ok   shell: casing/opening wording that names a door, window, garage, slider, pocket or bifold is NOT a cased opening
+ok   shell: a 12 ft cased opening no longer draws as a 12 ft hinged door
+ok   shell: pocket doors are pocket doors (the word door does not make them swing)
+ok   shell: shower glass doors are shower doors, not room doors
+ok   shell: reference gap kept 1:1 — "Shower Glass Door" typed with spaces is not matched by the shower rule
+ok   shell: sliding, multi-slide, barn and bifold doors are sliders — and beat the double rule ("Double-Sliding")
+ok   shell: double / french / pair / twin doors are double doors
+ok   shell: everything else with a leaf is a plain single door
+ok   shell: only door and double_door are hinged kinds (the only ones that draw a 90° arc)
+ok   shell: openingKindLabel names every kind and upper-cases anything unknown
+ok   shell: openingWidthFt is the scan width, else 3 ft; a narrow garage bay takes its type-name width or 12 ft
+ok   shell: with no scan orientation a door keeps the old look (hinge at -halfPx, swing to local +Y)
+ok   shell: swing_vec is the truth for the swing side and marks the door as model-oriented
+ok   shell: Revit facing swings the leaf to +facing when there is no swing_vec
+ok   shell: hinge_vec points from the opening centre to the hinge jamb and wins over hand
+ok   shell: Revit hand alone puts the hinge on the -hand end and the pocket on the +hand end
+ok   shell: pocket_vec sets the pocket side directly
+ok   shell: vectors run along the wall (or are missing/zero) leave that value at its default
+ok   shell: orientation follows the wall angle — wall along +Y: local +X = (0,1), local +Y = (1,0)
+ok   shell: wall thickness falls back to the reference defaults
+ok   shell: glass panel walls are the scan glass class, or glass in a non-structural type name
+ok   shell: opening angle follows the host wall direction and falls back to rotation
+ok   shell: fitCamera scales to fit with padding and centers the bbox
+ok   shell: fitCamera guards degenerate boxes
+ok   shell: projector flips Y (model Y-up → screen Y-down) and centers
+ok   shell: projector round-trips
+ok   shell: pointInPoly handles inside/outside/boundary-ish points
+ok   shell: hitRoom returns the room polygon under a screen point (room 101 center)
+ok   shell: hitRoom maps through the projector to the right room off-center
+ok   shell: hitRoom misses outside mapped rooms
+ok   shell: hitRoom ignores rooms with no intent mapping
+ok   draw: a plain single door draws exactly one 90° swing arc, the old 0.82-width leaf with no scan orientation
+ok   draw: no scan orientation keeps the hinge at the -halfPx jamb and the swing toward local +Y (model -Y)
+ok   draw: a cased opening draws jambs and never a leaf or an arc (the 12 ft swing bug)
+ok   draw: a wide cased opening (>= 5 ft) adds the faint dashed header lines; a narrow one does not
+ok   draw: a pocket door draws a leaf slab and a dashed pocket, never an arc
+ok   draw: the pocket side follows pocket_vec — leaf from the centre into the wall on the pocket side
+ok   draw: a shower glass door draws a glass line with an ajar tick and never an arc
+ok   draw: a sliding door draws jambs + the two offset panel lines and never an arc
+ok   draw: a double door draws two leaves and two arcs that meet at the centre
+ok   draw: a garage bay draws its dashed bay and never an arc
+ok   draw: a window draws a frame across the host wall thickness with one centre line; a sliding window gets two lapping sashes
+ok   draw: with scan orientation the single-door leaf is the full door width and jambs close the cut
+ok   draw: swing_vec picks the swing side (local +Y = model -Y)
+ok   draw: facing is used for the swing side when there is no swing_vec
+ok   draw: hinge_vec picks the hinge jamb (leaf starts there, arc sweeps back to the centre)
+ok   draw: Revit hand alone puts the hinge on the -hand end
+ok   draw: hinge_vec beats hand when the scan writes both
+ok   draw: the wall cut is sized to the host wall thickness (not a fixed width)
+ok   draw: a shower glass screen gets the narrow cut
+ok   select: 13 sheet cards and 8 builders, every key used once
+ok   select: the sheet cards are the ones Michael asked for
+ok   select: the builders carry the ids Blueprint named
+ok   select: the Draft 1 core set is the five core cards, the site plan its one optional card
+ok   select: the standards pinned for the five core cards, in Blueprint's list (each once)
+ok   select: the standards the site plan and the eight builders pin
+ok   select: one pin per standard however many cards name it
+ok   select: the three trade cards pin the trade standards the app already pins for them
+ok   select: which processes pick sheet cards, which offer builders
+ok   select: the starting package of a Draft 1 core set is the five core cards
+ok   select: a Draft 1 core set starts again from what its last contract carried (site plan and builders included)
+ok   select: a Draft 1 core set whose last contract was a Custom one starts from the five core cards again
+ok   select: a Custom Contract starts from the last package, whichever of the two it was; with none, from nothing
+ok   select: a Draft 2 to Draft 3 contract starts from the builders its last contract added (that contract names no process)
+ok   select: a process with nothing to pick emits no package at all
+ok   select: the Custom Contract takes any cards, builders and rooms; lists are ordered and without repeats
+ok   select: the elevations-only run on its own
+ok   select: the kitchen and master bath 3D run on its own
+ok   select: a key that is not in the list, a card the Draft 1 core set does not offer, a room not on the board: each is refused by name
+ok   select: a package with nothing in it is refused, not emitted empty
+ok   select: room-by-room work needs a room picked; rooms need room-by-room work
+ok   select: builders can be added to a Draft 2 to Draft 3 contract; sheet cards cannot, and rooms only with the room builder
+ok   select: something posted that is not a list is refused rather than guessed
+ok   select: nothing posted = the starting package, checked the same way
+ok   select: what a stored contract carries, read back
+ok   select: the gates of a selection-driven contract look at its rooms and the house; every other contract at every room
+ok   select: the one-line summary and the room-by-room test
+ok   brief: a contract without a package reads exactly as before
+ok   brief: a Draft 1 core set or Custom contract is titled for it and lists its package
+ok   brief: a Custom contract with a room names it
+ok   brief: builders added to a playbook contract are listed under their own heading
+ok   emit-same: another package is another contract; the same package is the same
+
+— action-notice.test.mjs —
+ok   failure notice: as soon as it is shown, the cookie it came from is cleared
+ok   failure notice: clearing it leaves the other cookies alone
+ok   failure notice: a second failure that follows directly clears its cookie too
+ok   failure notice: Dismiss hides the box through the component, not by taking it off the page
+ok   failure notice: the box is still on the page until Dismiss is pressed
+ok   failure notice: a failure that follows directly gets a banner of its own, so it is shown
+
+6/6 app checks passed
+
+— defects.test.mjs —
+ok   standards route: a push that does not say which version it expects is refused
+ok   standards route: a refused push changes nothing
+ok   standards route: a push naming the live version is saved, with its history row
+ok   standards route: a push naming an older version than is live is refused as a conflict
+ok   standards route: when the history row cannot be written the standard is not moved to a version without one
+ok   standards route: a new standard whose history row cannot be written is not left behind
+ok   standards route: a new standard is saved with its version 1 history row
+ok   standards action: a save whose history row cannot be written is reported and changes nothing
+ok   standards action: a save writes the history row
+ok   standards action: a restore whose history row cannot be written is reported and changes nothing
+ok   standards action: a restore writes the history row
+ok   outline push: the same picture with the same elements keeps its approval
+ok   outline push: a different picture with the same elements does not keep the approval
+ok   outline push: a failed insert leaves the approved drawing approved and visible
+ok   outline push: after a successful push the earlier drawing is superseded
+ok   outline push: when the earlier drawing cannot be marked superseded the answer says so
+ok   outline push: a push to a 2D-approved room keeps that state only when the approval carried over
+ok   room lock: without the project the route answers 400 and does not call the engine
+ok   room lock: locking a room changes that room in its own project only
+ok   room lock: unlocking a room changes that room in its own project only
+ok   room lock: when the board cannot record the lock, the route answers with that error, not 200
+ok   room lock: the same for an unlock, and the engine was asked once
+ok   room lock: a room with no board row is locked as before, 200 with the engine's answer
+ok   room lock: a lock the board records is answered as before
+ok   failed action: marking the build started, when the save fails, says so and changes nothing
+ok   failed action: marking the build started, when it saves, says nothing
+ok   failed action: a decision line that cannot be saved is reported
+ok   failed action: an open question that cannot be saved is reported
+ok   failed action: an answer that cannot be saved is reported
+ok   failed action: a redline note that cannot be saved is reported
+ok   failed action: a room review state that cannot be saved is reported
+ok   failed action: an image assignment that cannot be saved is reported
+ok   failed action: approving a drawing that cannot be saved is reported
+ok   failed action: rejecting a drawing that cannot be saved is reported, and Blueprint is not woken
+ok   failed action: the notice is shown on the page as a red alert with the reason
+ok   failed action: with no failure to show the notice renders nothing
+ok   failed action: the four pages that hold these forms show the notice
+ok   standards route: a push for a new document that already exists is refused as a conflict
+ok   standards route: a version that is not a whole number is refused
+ok   outline push: when neither picture can be read the approval is not carried over
+ok   standards save: a second push made from the same version is a conflict and changes nothing
+ok   standards save: the first push stays saved when the second arrives and the history table refuses its row
+ok   standards save: the conflict is still told when the version that is live now cannot be read
+ok   standards save: a document that another save replaced is not put back over it
+ok   standards route: a push that lost the race with another save is answered as a conflict and changes nothing
+ok   standards action: a save that lost the race with another save is reported and changes nothing
+ok   standards action: a save from an editor opened on an older version is a conflict and changes nothing
+ok   standards action: a save from an editor opened on the live version is saved
+ok   standards action: a save from an editor that does not say its version is refused, and the person is told to reload
+ok   rulebook page: the editor sends the version it opened on with the save
+ok   standards save: a second push that creates a document that now exists is a conflict and writes nothing
+ok   standards route: the second of two pushes that create the same document is answered as a conflict
+ok   standards save: another database error on a create is not read as a conflict
+
+53/53 app checks passed
+
+— emit-message.test.mjs —
+ok   emit message: a locked contract posts exactly one message to the portal
+ok   emit message: the message is under 500 characters
+ok   emit message: the pasted contract JSON is gone
+ok   emit message: it names the project, the version and the process
+ok   emit message: it still says where the contract is fetched
+ok   emit message: a Custom contract names its own process
+ok   emit message: a long project name still keeps it under 500 characters
+ok   emit message: it is an event, not an instruction — nothing to do and nobody named
+ok   emit notice: a project name that fits is written in full
+ok   emit notice: one work item reads in the singular
+ok   emit notice: a missing typed contract is said, not hidden
+ok   emit notice: a 10,000-character project name is shortened and the fetch address survives
+
+12/12 app checks passed
+
+— emit-refusal.test.mjs —
+ok   refusal: a process that is not live is refused, and the reason names it
+ok   refusal: a refused contract writes no emission and leaves the project unlocked
+ok   refusal: a typed contract that cannot be built is refused, with what is missing
+ok   refusal: a dry run reports the same refusals, so the page can show them before a press
+ok   refusal: a picked sheet card with no page standard is refused, and the reason names the card
+ok   refusal: a trade card that pins its own page-a108-1 page standard passes that ground
+ok   refusal: a card with a page standard is not refused on that ground
+ok   refusal: one card without a page standard in a package is enough to refuse the whole contract
+ok   page standard: a card has one when it pins a page-… document
+ok   page standard: each card without one gets its own reason
+ok   refusals: the rule lists a not-live process first, then the typed contract, then the cards
+ok   refusals: a live process, a complete typed contract and cards with page standards give no reason
+ok   button: with a refusal the button is disabled and the reason is written out
+ok   button: with nothing to refuse the button can be pressed
+ok   button: ticking a card with no page standard disables the button without a round trip
+ok   button: unticking that card lets the button be pressed again (the reason follows the ticks)
+ok   badge: it no longer says the compiler is ready
+ok   badge: it names the two things it checks
+ok   badge: it no longer claims the compiler injects the standards into every phase
+ok   pack version: a live process with no pack version recorded is refused, and the reason says what to do
+ok   pack version: when the pack version could not be read, the refusal says that and only that
+ok   pack version: a dry run is refused the same way when the pack version could not be read
+ok   pack version: that refusal writes no emission and leaves the project unlocked
+ok   pack version: a process that is not live is refused for that alone
+ok   pack version: the rule lists the pack after the live check and before the typed contract
+ok   pack version: each refusal says only its own case
+ok   pack version: the Lock & Emit page names the pack refusal next to the not-live one
+ok   pack version: the migration adds the column and records, for every live process, the version of the pack in this repository
+
+28/28 app checks passed
+
+— guarded-files.test.mjs —
+ok   guarded files: every file on the list exists
+ok   guarded files: src/lib/emit-core.ts is on the list
+ok   guarded files: the README lists every guarded file and says what a change to one ships with
+
+3/3 app checks passed
+
+— next-config.test.mjs —
+ok   next config: the development server is told not to write agent rules
+
+1/1 app checks passed
+(node:334906) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///home/node/.openclaw/workspace/repos/blueprint-intent-ui/next.config.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to /home/node/.openclaw/workspace/repos/blueprint-intent-ui/package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+— notify-channel.test.mjs —
+ok   channel rule: the project owner's channel comes first
+ok   channel rule: without a known owner it is the channel the server is set to
+ok   channel rule: there are two steps, the owner and the server's channel, and the code and its comments say only that
+ok   channel rule: a person is matched to the Blueprint channel named for them
+ok   notice: a notice about Michael's project goes to Michael's channel, not Mitch's
+ok   notice: a project nobody in the portal owns, already emitted, goes to the channel the server is set to
+ok   notice: a project with no owner and no emission goes to the channel the server is set to
+ok   notice: a project with no known owner goes to the channel the server is set to, emitted or not
+ok   notice: when the portal cannot say who the owner is, the notice still goes out
+ok   notice: a notice that is about no project follows the person it names as editor
+ok   emit handoff: the contract notice for Michael's project goes to his channel
+ok   emit handoff: the contract notice for Mitch's project goes to his channel, not the fallback
+ok   emit handoff: with the owner unknown it goes to the channel the server is set to
+ok   outline rejected: the notice about Michael's project goes to his channel
+ok   outline rejected: the notice about Mitch's project goes to his channel, not the fallback
+ok   standard saved: the notice follows the person who saved it
+ok   vision conflict: the notice about Michael's project goes to his channel
+ok   vision conflict: the notice about Mitch's project goes to his channel, not the fallback
+ok   nowhere in the app does a notice about Michael's project go to Mitch's channel
+
+19/19 app checks passed
+
+— npm-test.test.mjs —
+ok   npm test: the project has a test command
+ok   npm test: it runs the library tests
+ok   npm test: it runs the app tests after them, and stops at the first suite that fails
+ok   npm test: the library tests pass on their own
+ok   test support: the stand-in file is removed when the test process ends
+ok   tests: no test reads inside a dependency's own folder
+
+6/6 app checks passed
+
+— rule-file.test.mjs —
+ok   rule file: the generated notice is gone
+ok   rule file: it is seven lines, one rule on each
+ok   rule file: the seven rules, as the work orders of 14 December 2026 wrote them
+ok   rule file: every line is one rule and nothing else
+
+4/4 app checks passed
+
+9/9 app test files passed
+npm test exit 0

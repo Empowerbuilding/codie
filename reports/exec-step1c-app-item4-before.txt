@@ -1,0 +1,56 @@
+ok   standards route: a push that does not say which version it expects is refused
+ok   standards route: a refused push changes nothing
+ok   standards route: a push naming the live version is saved, with its history row
+ok   standards route: a push naming an older version than is live is refused as a conflict
+ok   standards route: when the history row cannot be written the standard is not moved to a version without one
+ok   standards route: a new standard whose history row cannot be written is not left behind
+ok   standards route: a new standard is saved with its version 1 history row
+ok   standards action: a save whose history row cannot be written is reported and changes nothing
+ok   standards action: a save writes the history row
+ok   standards action: a restore whose history row cannot be written is reported and changes nothing
+ok   standards action: a restore writes the history row
+ok   outline push: the same picture with the same elements keeps its approval
+ok   outline push: a different picture with the same elements does not keep the approval
+ok   outline push: a failed insert leaves the approved drawing approved and visible
+ok   outline push: after a successful push the earlier drawing is superseded
+ok   outline push: when the earlier drawing cannot be marked superseded the answer says so
+ok   outline push: a push to a 2D-approved room keeps that state only when the approval carried over
+ok   room lock: without the project the route answers 400 and does not call the engine
+ok   room lock: locking a room changes that room in its own project only
+ok   room lock: unlocking a room changes that room in its own project only
+ok   room lock: when the board cannot record the lock, the route answers with that error, not 200
+ok   room lock: the same for an unlock, and the engine was asked once
+ok   room lock: when the board has no row for the room, the route answers with an error, not 200
+ok   room lock: a lock the board records is answered as before
+ok   failed action: marking the build started, when the save fails, says so and changes nothing
+ok   failed action: marking the build started, when it saves, says nothing
+ok   failed action: a decision line that cannot be saved is reported
+ok   failed action: an open question that cannot be saved is reported
+ok   failed action: an answer that cannot be saved is reported
+ok   failed action: a redline note that cannot be saved is reported
+ok   failed action: a room review state that cannot be saved is reported
+ok   failed action: an image assignment that cannot be saved is reported
+ok   failed action: approving a drawing that cannot be saved is reported
+ok   failed action: rejecting a drawing that cannot be saved is reported, and Blueprint is not woken
+ok   failed action: the notice is shown on the page as a red alert with the reason
+ok   failed action: with no failure to show the notice renders nothing
+ok   failed action: the four pages that hold these forms show the notice
+ok   standards route: a push for a new document that already exists is refused as a conflict
+ok   standards route: a version that is not a whole number is refused
+ok   outline push: when neither picture can be read the approval is not carried over
+ok   standards save: a second push made from the same version is a conflict and changes nothing
+ok   standards save: the first push stays saved when the second arrives and the history table refuses its row
+ok   standards save: the conflict is still told when the version that is live now cannot be read
+ok   standards save: a document that another save replaced is not put back over it
+ok   standards route: a push that lost the race with another save is answered as a conflict and changes nothing
+ok   standards action: a save that lost the race with another save is reported and changes nothing
+FAIL standards action: a save from an editor opened on an older version is a conflict and changes nothing
+      got  ["",5,"the new text",2]
+            want ["version conflict: the document was saved by someone else since your editor opened it (it is at v4 now; your editor opened it at v3), so nothing was saved. Copy your change, reload the page, and save it again from the newer version.",4,"a later text",1]
+ok   standards action: a save from an editor opened on the live version is saved
+FAIL rulebook page: the editor sends the version it opened on with the save
+      got  false
+            want true
+
+47/49 app checks passed
+before exit 1

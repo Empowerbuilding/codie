@@ -1,0 +1,11 @@
+ok   npm test: the project has a test command
+ok   npm test: it runs the library tests
+ok   npm test: it runs the app tests after them, and stops at the first suite that fails
+ok   npm test: the library tests pass on their own
+ok   test support: the stand-in file is removed when the test process ends
+FAIL tests: no test reads inside a dependency's own folder
+      got  ["tests/next-config.test.mjs"]
+            want []
+
+5/6 app checks passed
+before exit 1

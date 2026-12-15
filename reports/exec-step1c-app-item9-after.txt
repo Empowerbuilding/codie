@@ -1,0 +1,27 @@
+ok   refusal: a process that is not live is refused, and the reason names it
+ok   refusal: a refused contract writes no emission and leaves the project unlocked
+ok   refusal: a typed contract that cannot be built is refused, with what is missing
+ok   refusal: a dry run reports the same refusals, so the page can show them before a press
+ok   refusal: a picked sheet card with no page standard is refused, and the reason names the card
+ok   refusal: a trade card that pins its own page-a108-1 page standard passes that ground
+ok   refusal: a card with a page standard is not refused on that ground
+ok   refusal: one card without a page standard in a package is enough to refuse the whole contract
+ok   page standard: a card has one when it pins a page-… document
+ok   page standard: each card without one gets its own reason
+ok   refusals: the rule lists a not-live process first, then the typed contract, then the cards
+ok   refusals: a live process, a complete typed contract and cards with page standards give no reason
+ok   button: with a refusal the button is disabled and the reason is written out
+ok   button: with nothing to refuse the button can be pressed
+ok   button: ticking a card with no page standard disables the button without a round trip
+ok   button: unticking that card lets the button be pressed again (the reason follows the ticks)
+ok   badge: it no longer says the compiler is ready
+ok   badge: it names the two things it checks
+ok   badge: it no longer claims the compiler injects the standards into every phase
+ok   pack version: a live process with no pack version recorded is refused, and the reason says what to do
+ok   pack version: that refusal writes no emission and leaves the project unlocked
+ok   pack version: a process that is not live is refused for that alone
+ok   pack version: the rule lists the pack after the live check and before the typed contract
+ok   pack version: the Lock & Emit page names the pack refusal next to the not-live one
+ok   pack version: the migration adds the column and records, for each process it names, the version of the pack in this repository
+
+25/25 app checks passed

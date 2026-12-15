@@ -1,0 +1,10 @@
+ok   npm test: the project has a test command
+ok   npm test: it runs the library tests
+ok   npm test: it runs the app tests after them, and stops at the first suite that fails
+ok   npm test: the library tests pass on their own
+FAIL test support: the stand-in file is removed when the test process ends
+      got  [0,true,true]
+            want [0,true,false]
+
+4/5 app checks passed
+before exit 1

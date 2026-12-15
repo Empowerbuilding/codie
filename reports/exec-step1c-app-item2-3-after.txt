@@ -1,0 +1,9 @@
+ok   failure notice: as soon as it is shown, the cookie it came from is cleared
+ok   failure notice: clearing it leaves the other cookies alone
+ok   failure notice: a second failure that follows directly clears its cookie too
+ok   failure notice: Dismiss hides the box through the component, not by taking it off the page
+ok   failure notice: the box is still on the page until Dismiss is pressed
+ok   failure notice: a failure that follows directly gets a banner of its own, so it is shown
+
+6/6 app checks passed
+after exit 0

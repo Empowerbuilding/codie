@@ -1,0 +1,14 @@
+FAIL failure notice: as soon as it is shown, the cookie it came from is cleared
+      got  true
+            want false
+FAIL failure notice: clearing it leaves the other cookies alone
+      got  ["intent_action_error","next_session"]
+            want ["next_session"]
+ok   failure notice: nothing else in the jar is cleared when there was no notice
+FAIL failure notice: it is cleared when shown, before Dismiss is pressed
+      got  [true,false]
+            want [false,false]
+ok   failure notice: the box still says what was not saved and why
+
+2/5 app checks passed
+before exit 1
