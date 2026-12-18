@@ -1,0 +1,28 @@
+{
+ "name": "deubner",
+ "overrides": {},
+ "timeMs": 5131,
+ "width": 1366,
+ "height": 1609,
+ "bbox": {
+  "x": 196,
+  "y": 80,
+  "width": 1366,
+  "height": 1609
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 0.5,
+  "thinRadius": 2,
+  "bridgeGap": 13,
+  "outerMargin": 8,
+  "mergeRadius": 6,
+  "wallReach": 12,
+  "lineThreshold": 200,
+  "inkFraction": 0.3004141975308642,
+  "footprintFraction": 0.29367119341563785
+ },
+ "masksSize": 4860000,
+ "expectedSize": 4860000,
+ "inputUntouched": true
+}

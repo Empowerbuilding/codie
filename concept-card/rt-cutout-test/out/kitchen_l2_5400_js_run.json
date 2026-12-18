@@ -1,0 +1,28 @@
+{
+ "name": "kitchen_l2_5400",
+ "overrides": {},
+ "timeMs": 21910,
+ "width": 3215,
+ "height": 1704,
+ "bbox": {
+  "x": 1355,
+  "y": 288,
+  "width": 3215,
+  "height": 1704
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 1,
+  "thinRadius": 4,
+  "bridgeGap": 25,
+  "outerMargin": 15,
+  "mergeRadius": 12,
+  "wallReach": 24,
+  "lineThreshold": 200,
+  "inkFraction": 0.08139320987654321,
+  "footprintFraction": 0.23829351851851852
+ },
+ "masksSize": 19440000,
+ "expectedSize": 19440000,
+ "inputUntouched": true
+}

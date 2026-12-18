@@ -1,0 +1,28 @@
+{
+ "name": "kitchen_l1",
+ "overrides": {},
+ "timeMs": 3894,
+ "width": 1624,
+ "height": 860,
+ "bbox": {
+  "x": 670,
+  "y": 147,
+  "width": 1624,
+  "height": 860
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 0.5,
+  "thinRadius": 2,
+  "bridgeGap": 13,
+  "outerMargin": 8,
+  "mergeRadius": 6,
+  "wallReach": 12,
+  "lineThreshold": 200,
+  "inkFraction": 0.2243053497942387,
+  "footprintFraction": 0.19702654320987653
+ },
+ "masksSize": 4860000,
+ "expectedSize": 4860000,
+ "inputUntouched": true
+}

@@ -1,0 +1,28 @@
+{
+ "name": "kitchen_l1_3600",
+ "overrides": {},
+ "timeMs": 9529,
+ "width": 2164,
+ "height": 1144,
+ "bbox": {
+  "x": 894,
+  "y": 197,
+  "width": 2164,
+  "height": 1144
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 0.6666666666666666,
+  "thinRadius": 3,
+  "bridgeGap": 17,
+  "outerMargin": 10,
+  "mergeRadius": 8,
+  "wallReach": 16,
+  "lineThreshold": 200,
+  "inkFraction": 0.21729351851851852,
+  "footprintFraction": 0.24861469907407407
+ },
+ "masksSize": 8640000,
+ "expectedSize": 8640000,
+ "inputUntouched": true
+}

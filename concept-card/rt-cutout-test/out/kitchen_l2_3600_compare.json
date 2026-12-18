@@ -1,0 +1,23 @@
+{
+ "name": "kitchen_l2_3600",
+ "iou_footprint": 0.9999994235596918,
+ "iou_preview": 0.9997980540697283,
+ "iou_rooms": 0.9999994235596918,
+ "js_holes": 0,
+ "python_holes": 0,
+ "js_crop": [
+  2151,
+  1143
+ ],
+ "python_crop": [
+  2151,
+  1143
+ ],
+ "differing_pixels": {
+  "solid": 0,
+  "rooms": 1,
+  "footprint": 1
+ },
+ "cutout_identical": false,
+ "pass": true
+}

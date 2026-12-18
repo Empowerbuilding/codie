@@ -1,0 +1,23 @@
+{
+ "name": "deubner_3600",
+ "iou_footprint": 1.0,
+ "iou_preview": 0.9998326753082156,
+ "iou_rooms": 1.0,
+ "js_holes": 0,
+ "python_holes": 0,
+ "js_crop": [
+  1818,
+  2144
+ ],
+ "python_crop": [
+  1818,
+  2144
+ ],
+ "differing_pixels": {
+  "solid": 0,
+  "rooms": 0,
+  "footprint": 0
+ },
+ "cutout_identical": true,
+ "pass": true
+}

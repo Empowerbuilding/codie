@@ -1,0 +1,28 @@
+{
+ "name": "deubner_3600",
+ "overrides": {},
+ "timeMs": 11621,
+ "width": 1818,
+ "height": 2144,
+ "bbox": {
+  "x": 263,
+  "y": 108,
+  "width": 1818,
+  "height": 2144
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 0.6666666666666666,
+  "thinRadius": 3,
+  "bridgeGap": 17,
+  "outerMargin": 10,
+  "mergeRadius": 8,
+  "wallReach": 16,
+  "lineThreshold": 200,
+  "inkFraction": 0.2921653935185185,
+  "footprintFraction": 0.29253101851851854
+ },
+ "masksSize": 8640000,
+ "expectedSize": 8640000,
+ "inputUntouched": true
+}

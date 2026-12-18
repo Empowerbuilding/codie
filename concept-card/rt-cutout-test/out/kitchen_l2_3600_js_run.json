@@ -1,0 +1,28 @@
+{
+ "name": "kitchen_l2_3600",
+ "overrides": {},
+ "timeMs": 9197,
+ "width": 2151,
+ "height": 1143,
+ "bbox": {
+  "x": 895,
+  "y": 192,
+  "width": 2151,
+  "height": 1143
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 0.6666666666666666,
+  "thinRadius": 3,
+  "bridgeGap": 17,
+  "outerMargin": 10,
+  "mergeRadius": 8,
+  "wallReach": 16,
+  "lineThreshold": 200,
+  "inkFraction": 0.09631921296296296,
+  "footprintFraction": 0.20078530092592592
+ },
+ "masksSize": 8640000,
+ "expectedSize": 8640000,
+ "inputUntouched": true
+}

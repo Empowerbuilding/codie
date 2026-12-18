@@ -1,0 +1,28 @@
+{
+ "name": "deubner_5400",
+ "overrides": {},
+ "timeMs": 24254,
+ "width": 2726,
+ "height": 3220,
+ "bbox": {
+  "x": 395,
+  "y": 158,
+  "width": 2726,
+  "height": 3220
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 1,
+  "thinRadius": 4,
+  "bridgeGap": 25,
+  "outerMargin": 15,
+  "mergeRadius": 12,
+  "wallReach": 24,
+  "lineThreshold": 200,
+  "inkFraction": 0.2804105452674897,
+  "footprintFraction": 0.29258796296296297
+ },
+ "masksSize": 19440000,
+ "expectedSize": 19440000,
+ "inputUntouched": true
+}

@@ -63,7 +63,8 @@ What it is: Empower Building CRM — Facebook lead tracking, client contacts, Me
 ⚠️ This is the NEW version. NEVER touch `imageenhancer` repo or pic.barnhaussteelbuilders.com.
 n8n webhooks are shared with the original — same endpoints.
 Supabase `renders` table: id, created_at, render_type, original_image_url, enhanced_image_url, prompt, options (jsonb), metadata (jsonb).
-Current Version: v1.2.11.3 (safe webhook JSON parsing; video on Omni pipeline — see memory/2026-11-08.md)
+Current Version: v1.2.12.1 (v1.2.12.1: Concept Card floor plan cutout page at `/concept-card`, browser-only, live 2026-12-18; v1.2.11.3: safe webhook JSON parsing; video on Omni pipeline — see memory/2026-11-08.md)
+**Concept card floor plan cutout (2026-12-18):** reference tools live in workspace `concept-card/`: `extract_floorplan.py` (plan sheet → transparent floor plan PNG), `drop_glow.py` (Inkscape drop shadow + glow) and `share_upload.py` (uploads previews and prints links). The Render Tool page `/concept-card` runs the same algorithm in the browser (`src/lib/floorplanCutout.js`). It needs full-size sheets (about 5400 px wide): shrunk sheets lose unfilled rooms because thin wall lines leak. For any concept card work read `CONCEPT-CARD-RULES.md` first (measured on the 15 top-performing cards, Esry 2026-12-18, copies in `tmp/cc-refs/`): always square; plans end at 91%; two-story plans about 44% wide each, one-story plan about 46%; title about 24% of the width; logo about 10% wide under the plans. Open with Michael: whether attached outdoor areas (porches, "RUN") stay in the cutout, and n8n `rt-template-compose` routing (Tony).
 Studio checkpoint architecture (LOCKED 2026-08-25): compose = clean plate + material refs + recipe text + composited step masks + TEXT layout spec from `rt-studio-layout-spec` vision workflow (`KM1Tj25Nq2PbGyrc`). NEVER pass the approved working image into a compose — that was the melt cause. Next build: QC grader (auto-score texture-vs-plate + layout-vs-spec, silent rerolls).
 **Video pipeline (migrated 2026-11-08):** Google sunset Veo 3.1 preview 10-22 → all 4 RT video workflows rebuilt on Omni: webhook → Fetch Render → Gemini vision → Build Omni Request → `v1beta/interactions` (`gemini-omni-1.1-flash`, 600s timeout) → video b64 → Cloudinary `ac_none,q_auto:best`. Response shape `{"success":true,"video":...}` preserved (frontend `.video || .url`). All 4 + start-end keyframe E2E-verified 11-08 (~40-75s per video). rt-interior-video(-mobile) are API-only now — frontend interior-video code was removed as dead (commit `22ddc25`); TOOLS.md interior-video rows stale. Dec 3 2026: Omni 1.1 auto-routes to 1.2 — never hardcode.
 
@@ -79,6 +80,10 @@ Studio checkpoint architecture (LOCKED 2026-08-25): compose = clean plate + mate
 - **Video webhook diagnostics:** missing `renderUrl` → instant "URL parameter must be a string, got undefined" at Fetch Render — check the payload before blaming the workflow.
 
 ---
+
+### Portal picture delivery (re-learned 2026-12-18 after 4h of dropped pictures)
+- Pictures reach teammates ONLY as plain public image URLs written in the reply text. `MEDIA:` lines are silently dropped by the portal bridge (my rows show `attachments = []`). Never say a picture was sent unless its URL is in the reply.
+- Upload with the Render Tool app's publishable key (read from the live JS bundle; the RT keys in `memory/credentials.md` are stale) to `renders/codie-previews/<topic>/<file>` in project `weqooskgyaeryoekbhzi`, then post `https://weqooskgyaeryoekbhzi.supabase.co/storage/v1/object/public/renders/codie-previews/<topic>/<file>`. Worked 08-23, 12-09 and 12-18.
 
 ## SECTION C — ACTIVE CLIENTS
 
@@ -125,3 +130,7 @@ Keys stored locally in `memory/credentials.md` (gitignored — do not put raw ke
 ### 2026-12-16 (quiet — no sessions, no repo commits · detail: memory/2026-12-16.md)
 - Nightly cron only: committed the 35.3 MB of 12-15 concept-card files left untracked (`CCTemplate.svg` + test images/samples); 13:01Z consolidation trimmed MEMORY.md 15,980→12,762 chars. Night 12-16→17 also quiet (nightly log 12-17).
 - Carried open: `exec-step1c-app` at `8c5a324` awaiting Tony's review/deploy (origin/main `fba197c` = merge of it; deploy unverified); `rt-template-compose` n8n webhook routing (Tony, open since 12-14); Conway D1 board stale + `intent_emissions.blueprint_status` never written (open since 12-14).
+
+### 2026-12-17 (quiet — no sessions, no repo commits, no workspace changes · detail: memory/2026-12-17.md)
+- Nightly cron only (log written 03:00Z). MEMORY.md at 12,762 chars after 12-16 trim — under cap. Carried open unchanged: `exec-step1c-app` review/deploy (deploy unverified); `rt-template-compose` n8n routing (Tony, since 12-14); Conway D1 board stale + `intent_emissions.blueprint_status` never written (since 12-14).
+- Long-lived local leftovers (untouched): CRM `app/api/deals/[id]/stage/route.ts` uncommitted one-liner since 09-02; design-os untracked `lib/supabase.ts.bak-rot20260901`.

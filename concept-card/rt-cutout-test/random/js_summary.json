@@ -1,0 +1,152 @@
+[
+ {
+  "name": "case00",
+  "ok": true,
+  "width": 354,
+  "height": 246,
+  "bbox": {
+   "x": 34,
+   "y": 41,
+   "width": 354,
+   "height": 246
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case01",
+  "ok": true,
+  "width": 352,
+  "height": 270,
+  "bbox": {
+   "x": 36,
+   "y": 17,
+   "width": 352,
+   "height": 270
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case02",
+  "ok": true,
+  "width": 370,
+  "height": 271,
+  "bbox": {
+   "x": 17,
+   "y": 17,
+   "width": 370,
+   "height": 271
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case03",
+  "ok": false,
+  "error": "No floor plan was found on this sheet. Open Adjust and lower \"Ignore lines thinner than\"."
+ },
+ {
+  "name": "case04",
+  "ok": true,
+  "width": 371,
+  "height": 260,
+  "bbox": {
+   "x": 16,
+   "y": 27,
+   "width": 371,
+   "height": 260
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case05",
+  "ok": true,
+  "width": 339,
+  "height": 263,
+  "bbox": {
+   "x": 48,
+   "y": 24,
+   "width": 339,
+   "height": 263
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case06",
+  "ok": true,
+  "width": 372,
+  "height": 257,
+  "bbox": {
+   "x": 15,
+   "y": 30,
+   "width": 372,
+   "height": 257
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case07",
+  "ok": false,
+  "error": "No floor plan was found on this sheet. Open Adjust and lower \"Ignore lines thinner than\"."
+ },
+ {
+  "name": "case08",
+  "ok": true,
+  "width": 340,
+  "height": 242,
+  "bbox": {
+   "x": 47,
+   "y": 46,
+   "width": 340,
+   "height": 242
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case09",
+  "ok": true,
+  "width": 358,
+  "height": 263,
+  "bbox": {
+   "x": 29,
+   "y": 24,
+   "width": 358,
+   "height": 263
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case10",
+  "ok": true,
+  "width": 132,
+  "height": 219,
+  "bbox": {
+   "x": 256,
+   "y": 31,
+   "width": 132,
+   "height": 219
+  },
+  "holes": 0,
+  "inputUntouched": true,
+  "masksSizeOk": true
+ },
+ {
+  "name": "case11",
+  "ok": false,
+  "error": "No floor plan was found on this sheet. Open Adjust and lower \"Ignore lines thinner than\"."
+ }
+]

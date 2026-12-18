@@ -1,0 +1,23 @@
+{
+ "name": "deubner",
+ "iou_footprint": 0.9999950954358126,
+ "iou_preview": 0.997349882708427,
+ "iou_rooms": 0.9999950954358126,
+ "js_holes": 0,
+ "python_holes": 0,
+ "js_crop": [
+  1366,
+  1609
+ ],
+ "python_crop": [
+  1366,
+  1609
+ ],
+ "differing_pixels": {
+  "solid": 0,
+  "rooms": 7,
+  "footprint": 7
+ },
+ "cutout_identical": false,
+ "pass": true
+}

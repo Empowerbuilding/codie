@@ -1,0 +1,23 @@
+{
+ "name": "kitchen_l2",
+ "iou_footprint": 1.0,
+ "iou_preview": 0.995639866684929,
+ "iou_rooms": 1.0,
+ "js_holes": 0,
+ "python_holes": 0,
+ "js_crop": [
+  1613,
+  858
+ ],
+ "python_crop": [
+  1613,
+  858
+ ],
+ "differing_pixels": {
+  "solid": 0,
+  "rooms": 0,
+  "footprint": 0
+ },
+ "cutout_identical": true,
+ "pass": true
+}

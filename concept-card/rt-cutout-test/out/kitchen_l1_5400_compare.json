@@ -1,0 +1,23 @@
+{
+ "name": "kitchen_l1_5400",
+ "iou_footprint": 0.9999990064696708,
+ "iou_preview": 0.9985016770772661,
+ "iou_rooms": 0.9999990064696708,
+ "js_holes": 0,
+ "python_holes": 0,
+ "js_crop": [
+  3245,
+  1778
+ ],
+ "python_crop": [
+  3245,
+  1778
+ ],
+ "differing_pixels": {
+  "solid": 0,
+  "rooms": 5,
+  "footprint": 5
+ },
+ "cutout_identical": false,
+ "pass": true
+}

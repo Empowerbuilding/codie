@@ -1,0 +1,23 @@
+{
+ "name": "deubner_5400",
+ "iou_footprint": 0.9999985935079845,
+ "iou_preview": 0.9998400136521683,
+ "iou_rooms": 0.9999985935079845,
+ "js_holes": 0,
+ "python_holes": 0,
+ "js_crop": [
+  2726,
+  3220
+ ],
+ "python_crop": [
+  2726,
+  3220
+ ],
+ "differing_pixels": {
+  "solid": 0,
+  "rooms": 8,
+  "footprint": 8
+ },
+ "cutout_identical": false,
+ "pass": true
+}

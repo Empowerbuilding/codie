@@ -1,0 +1,28 @@
+{
+ "name": "synth_a",
+ "overrides": {},
+ "timeMs": 417,
+ "width": 282,
+ "height": 192,
+ "bbox": {
+  "x": 144,
+  "y": 144,
+  "width": 282,
+  "height": 192
+ },
+ "stats": {
+  "holes": 0,
+  "scale": 0.25,
+  "thinRadius": 1,
+  "bridgeGap": 6,
+  "outerMargin": 4,
+  "mergeRadius": 3,
+  "wallReach": 6,
+  "lineThreshold": 200,
+  "inkFraction": 0.043070833333333336,
+  "footprintFraction": 0.13411666666666666
+ },
+ "masksSize": 240000,
+ "expectedSize": 240000,
+ "inputUntouched": true
+}
