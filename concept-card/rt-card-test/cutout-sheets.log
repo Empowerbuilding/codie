@@ -1,0 +1,42 @@
+== the three plan sheets at 2700x1800 ==
+deubner: source 5400x3600 -> 2700x1800, raw bytes 19440000 (expected 19440000)
+kitchen_l1: source 5400x3600 -> 2700x1800, raw bytes 19440000 (expected 19440000)
+kitchen_l2: source 5400x3600 -> 2700x1800, raw bytes 19440000 (expected 19440000)
+=== deubner  overrides {'thin_radius': 2, 'bridge_gap': 13, 'outer_margin': 8, 'merge_radius': 6, 'wall_reach': 12, 'line_threshold': 200}
+JS time: 4165 ms
+Page image: 2700x1800px | QA: enclosed transparent spots inside the floorplan = 0 | Extracted floorplan saved to /home/node/.openclaw/workspace/concept-card/rt-cutout-test/out/py_cutout_tmp.png (1366x1609px)
+footprint IoU (full resolution):      1.00000   [target >= 0.97]
+footprint IoU (1200px preview):       0.99735
+rooms IoU:                            1.00000
+solid IoU:                            1.00000
+differing pixels: solid 0, rooms 7, footprint 7 of 4860000
+enclosed spots: JS 0 / Python 0   [target 0]
+crop: JS 1366x1609 / Python 1366x1609   width +0.00%  height +0.00%   [target within 3%]
+cut-out pixels identical: False (differing pixels 85)
+PASS deubner
+=== kitchen_l1  overrides {'thin_radius': 2, 'bridge_gap': 13, 'outer_margin': 8, 'merge_radius': 6, 'wall_reach': 12, 'line_threshold': 200}
+JS time: 5268 ms
+Page image: 2700x1800px | QA: enclosed transparent spots inside the floorplan = 0 | Extracted floorplan saved to /home/node/.openclaw/workspace/concept-card/rt-cutout-test/out/py_cutout_tmp.png (1624x860px)
+footprint IoU (full resolution):      0.99682   [target >= 0.97]
+footprint IoU (1200px preview):       0.99443
+rooms IoU:                            0.99682
+solid IoU:                            1.00000
+differing pixels: solid 0, rooms 3048, footprint 3048 of 4860000
+enclosed spots: JS 0 / Python 0   [target 0]
+crop: JS 1624x860 / Python 1624x860   width +0.00%  height +0.00%   [target within 3%]
+cut-out pixels identical: False (differing pixels 4999)
+PASS kitchen_l1
+=== kitchen_l2  overrides {'thin_radius': 2, 'bridge_gap': 13, 'outer_margin': 8, 'merge_radius': 6, 'wall_reach': 12, 'line_threshold': 200}
+JS time: 3970 ms
+Page image: 2700x1800px | QA: enclosed transparent spots inside the floorplan = 0 | Extracted floorplan saved to /home/node/.openclaw/workspace/concept-card/rt-cutout-test/out/py_cutout_tmp.png (1613x858px)
+footprint IoU (full resolution):      1.00000   [target >= 0.97]
+footprint IoU (1200px preview):       0.99564
+rooms IoU:                            1.00000
+solid IoU:                            1.00000
+differing pixels: solid 0, rooms 0, footprint 0 of 4860000
+enclosed spots: JS 0 / Python 0   [target 0]
+crop: JS 1613x858 / Python 1613x858   width +0.00%  height +0.00%   [target within 3%]
+cut-out pixels identical: True (differing pixels 0)
+PASS kitchen_l2
+
+exit=0

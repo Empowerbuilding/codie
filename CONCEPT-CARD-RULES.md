@@ -19,6 +19,13 @@ Working mockup tool: `concept-card/card_mockup.py`.
   A wider house is fine when Michael asks for it (The Spur: about 96%, zoom 1.18).
 - If the house sits too low or the picture is not square, extend the bottom with AI first
   (Render Tool outpaint step, bottom fill; a 9:16 result gives room to place the house anywhere).
+- **Use the AI result as it comes. Do not stitch the original picture onto it.** The outpaint
+  step redraws the whole picture, and Michael prefers that redrawn version (2026-12-18): the new
+  Nano Banana does this kind of photoshopping well in one step. A hand-stitched join (original on
+  top, AI below) showed a visible seam and was rejected.
+  The step is the Render Tool's Edit / Outpaint workflow (`rt-image-edit`), which already runs
+  `gemini-nano-banana-3`. Ask for bottom fill; a 9:16 result leaves room to place the house anywhere.
+- Nothing else on the card goes through AI. The floor plan cutout is a plain pixel-rule script.
 - Then zoom and move the picture until the roof and ground lines land where they should.
 
 ## 3. Dark fade
@@ -42,8 +49,9 @@ Working mockup tool: `concept-card/card_mockup.py`.
 
 - Top left, about 5.5% in from the left. It may be centered on top when the house leaves clear sky
   there, and is rarely top right.
-- Sized so its width is about 24% of the card (published range 12% to 37%). The template's own
-  title is about twice that and is too large next to the published cards.
+- Keep the template's own size: Rockwell Bold Italic at 122 px on a 1280 card (about 9.5% of the
+  card tall). Do not shrink it to match the smaller titles on the published cards. Michael, 2026-12-18:
+  "you didn't need to shrink the title". The real problem on that card was the logo covering the plans.
 - Rockwell Bold Italic, white, with the template's drop shadow (blur 18 px, offset 7.6 px down and
   left, 79% opaque).
 

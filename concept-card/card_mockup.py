@@ -30,7 +30,7 @@ from PIL import Image
 CARD_W = 1280
 FADE_START = 0.36   # the dark fade starts here (fraction of the card height)
 GLOW_BLUR = 18.9    # template "Dark and Glow" blur, in px on this card size
-TITLE_WIDTH = 0.24   # title width as a fraction of the card width (typical of the top-performing cards)
+TITLE_SIZE = 122    # title size in px, the template's own size (Michael wants it kept)
 PLAN_BOTTOM = 0.91   # floor plans end here, leaving a dark strip for the logo
 LOGO_WIDTH = 0.10    # logo width as a fraction of the card width
 SHADOW_BLUR = 18.1  # template title "Drop Shadow" blur, in px
@@ -66,7 +66,7 @@ def title_font_size(title, target_width):
     font_path = "/home/node/.local/share/fonts/ROCKBI.TTF"
     probe = ImageFont.truetype(font_path, 100)
     width_at_100 = probe.getlength(title)
-    return 100 * target_width / width_at_100 if width_at_100 else TITLE_WIDTH * CARD_W
+    return 100 * target_width / width_at_100 if width_at_100 else TITLE_SIZE
 
 
 def plan_boxes(plan_paths, card_h, layout, plan_width=0.80):
@@ -102,14 +102,16 @@ def plan_boxes(plan_paths, card_h, layout, plan_width=0.80):
 
 
 def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_width):
-    hero_w = CARD_W * zoom
     hero_px_w, hero_px_h = size_of(hero)
-    hero_h = hero_w * hero_px_h / hero_px_w
-    scale = hero_w / hero_px_w
+    scale = (CARD_W * zoom) / hero_px_w
+    rf_row = roof_line(hero)
+    if rf_row > 0:
+        scale = max(scale, (roof_at * card_h) / rf_row)
+    scale = max(scale, (card_h - roof_at * card_h) / max(1, hero_px_h - rf_row))
+    hero_w = hero_px_w * scale
+    hero_h = hero_px_h * scale
     hero_x = 0.5 * (CARD_W - hero_w)
-    hero_y = roof_at * card_h - roof_line(hero) * scale
-    if hero_y + hero_h < card_h - 0.5:
-        sys.exit("ERROR: the picture is too short to sit this low; raise --roof-at or --zoom")
+    hero_y = roof_at * card_h - rf_row * scale
 
     pieces = [f'''
   <defs>
@@ -148,7 +150,7 @@ def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_widt
         pieces.append(f'<image xlink:href="{data_uri(logo)}" x="{0.025 * CARD_W:.1f}" y="{0.988 * card_h - logo_w * lh / lw:.1f}" '
                       f'width="{logo_w:.1f}" height="{logo_w * lh / lw:.1f}"/>')
     pieces.append(
-        f'<text x="{0.056 * CARD_W:.1f}" y="{0.035 * CARD_W + title_font_size(title, TITLE_WIDTH * CARD_W):.1f}" style="font-style:italic;font-weight:bold;font-size:{title_font_size(title, TITLE_WIDTH * CARD_W):.0f}px;'
+        f'<text x="{0.056 * CARD_W:.1f}" y="{0.035 * CARD_W + TITLE_SIZE:.1f}" style="font-style:italic;font-weight:bold;font-size:{TITLE_SIZE}px;'
         f'font-family:Rockwell;fill:#ffffff;stroke:#ffffff;stroke-width:1.9;paint-order:markers stroke fill" '
         f'filter="url(#title-shadow)">{title}</text>'
     )
@@ -168,7 +170,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--layout", choices=["single", "pair", "stack"], default="single")
     ap.add_argument("--height", type=int, default=1280, help="card height in px (width is always 1280)")
-    ap.add_argument("--zoom", type=float, default=1.18, help="hero picture width as a multiple of the card width")
+    ap.add_argument("--zoom", type=float, default=1.0, help="hero picture width as a multiple of the card width")
     ap.add_argument("--roof-at", type=float, default=None,
                     help="roof line as a fraction of the card height (default 0.18 for a square card, 0.10 for taller)")
     ap.add_argument("--logo", help="logo picture for the bottom left corner")

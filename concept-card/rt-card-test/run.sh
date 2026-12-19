@@ -1,0 +1,48 @@
+#!/bin/sh
+# Runs every check of the Concept Card page that works without a browser.
+#   sh run.sh            all of them
+#   sh run.sh <step>     one step: layout | paint | smoke | flow | syntax
+TEST=/home/node/.openclaw/workspace/concept-card/rt-card-test
+REPO=/home/node/.openclaw/workspace/repos/render-tool
+cd "$TEST"
+step="${1:-all}"
+# The page test loads React and the router through this link
+[ -e node_modules ] || ln -s "$REPO/node_modules" node_modules
+status=0
+want() { [ "$step" = "$1" ] || [ "$step" = all ]; }
+
+if want layout; then
+  echo "== layout maths of the card (plan and house boxes, title, logo) =="
+  node layout.test.mjs || status=1
+  echo
+fi
+if want paint; then
+  echo "== drawing order and numbers, on a pretend canvas =="
+  node paint.test.mjs || status=1
+  echo
+fi
+if want smoke; then
+  echo "== first drawing of the page (server-side, no browser) =="
+  node smoke.mjs || status=1
+  echo
+fi
+if want flow; then
+  echo "== the whole page in a stand-in document: uploading, sliders, AI step, downloads =="
+  NODE_ENV=development node flow.test.mjs || status=1
+  echo
+fi
+if want syntax; then
+  echo "== syntax check of the files of the feature =="
+  for f in src/pages/ConceptCard.jsx src/App.jsx; do
+    "$REPO/node_modules/.bin/esbuild" "$REPO/$f" --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null > /dev/null && echo "OK $f"
+  done
+  for f in src/lib/conceptCardLayout.js src/lib/conceptCardPaint.js; do
+    node --check "$REPO/$f" && echo "OK $f"
+  done
+fi
+
+case "$step" in
+  layout|paint|smoke|flow|syntax|all) ;;
+  *) echo "unknown step: $step"; exit 1 ;;
+esac
+exit $status

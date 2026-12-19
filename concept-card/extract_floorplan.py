@@ -208,7 +208,11 @@ def extract_floorplan_from_image(img_path, output_path, bridge_gap=25, outer_mar
     out[:, :, :3][footprint] = arr[footprint]
     out[:, :, 3][footprint] = 255
     rim = with_rim & ~footprint
-    out[rim] = [255, 255, 255, 255]
+    dist_to_fp = ndimage.distance_transform_edt(~footprint)
+    alpha_ratio = np.clip(1.0 - (dist_to_fp[rim] - 1.0) / max(1.0, float(outer_margin)), 0.0, 1.0)
+    rim_alpha = (255.0 * (alpha_ratio ** 0.75)).astype(np.uint8)
+    out[rim, :3] = 255
+    out[rim, 3] = rim_alpha
 
     # 5. QA: nothing transparent may be enclosed by the floorplan
     opaque = out[:, :, 3] == 255
