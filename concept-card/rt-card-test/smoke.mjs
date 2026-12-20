@@ -41,7 +41,7 @@ for (const text of [
   
   'House picture', 'Drop a house picture here', 'Choose image',
   'Floor plans', 'Drop a plan sheet here', 'Add a Level 2 plan',
-  'Card', 'Download PNG 1280', 'Download PNG 2048', '💾 Save to Library', 'Floor plan size', 'Floor plan height', '70%', '88%',
+  'Card', 'Download PNG 1280', 'Download PNG 2048', '💾 Save to Library', 'Floor plan size', 'Floor plan height', '55%', '88%',
   'Positioning', 'Floor plans left/right', 'centered', // the Positioning group of Step 3
   'Title left/right', 'Title up/down', // the two title sliders at the end of the Positioning group
   'type="file"', 'accept="image/png,image/jpeg,image/webp"', 'width="720" height="720"',
@@ -55,7 +55,7 @@ sliderAttributes(plain, 'cc-slider-title-up/down', { type: 'range', min: '-2', m
 look(plain, '<h4 class="cc-sub-title">Dark and glow</h4>', true)
 for (const text of ['Glow size', 'Glow strength', 'Dark starts at', 'Darkness']) look(plain, `<label for="cc-slider-${text.toLowerCase().replace(/\s+/g, '-')}">${text}</label>`, true)
 // The floor plan size slider goes from 30 to 85 since v1.2.13.7, and the usual glow is 34 px (it was 19 px)
-sliderAttributes(plain, 'cc-slider-floor-plan-size', { type: 'range', min: '30', max: '85', step: '1', value: '70' })
+sliderAttributes(plain, 'cc-slider-floor-plan-size', { type: 'range', min: '30', max: '85', step: '1', value: '55' })
 look(plain, '<label for="cc-slider-glow-size">Glow size</label><span class="cc-slider-value">34 px</span>', true)
 sliderAttributes(plain, 'cc-slider-glow-size', { type: 'range', min: '0', max: '60', step: '1', value: '34' })
 look(plain, '<label for="cc-slider-glow-strength">Glow strength</label><span class="cc-slider-value">100%</span>', true)

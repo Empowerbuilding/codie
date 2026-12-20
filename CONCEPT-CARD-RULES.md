@@ -120,30 +120,57 @@ Working mockup tool: `concept-card/card_mockup.py`.
 
 ## 11. Straight cuts of the floor plan (2026-12-20, Michael)
 
-The floor plan is cut out of its sheet with straight lines: boxes, or one outline with straight
-sides. On the page these are the box tool and the Outline tool; for a program they are
-`concept-card/box_cut.sh` and `concept-card/outline_cut.sh`. Michael approved this kind of cut on
-two sheets on 2026-12-20 (a house with a shop, and a barndominium with a porte-cochere).
+The floor plan is kept as it is drawn, and the paper around it is taken away. The lines that decide what
+is kept are straight: boxes, or one outline with straight sides. On the page these are the box tool and
+the Outline tool; for a program they are `concept-card/box_cut.sh` and `concept-card/outline_cut.sh`.
+Michael approved this kind of cut on three sheets on 2026-12-20 (a house with a shop, a barndominium
+with a porte-cochere, and a plan with coloured rooms).
 
-1. **Draw loose.** The lines sit well outside the outermost lines of the plan (about 30 to 40 px on a
-   sheet 1300 px wide; scale with the sheet), never tight on a wall. The paper inside becomes
-   see-through, so extra room costs nothing. A tight line clips a wall.
-2. **One figure for joined parts.** Parts of the building that touch (a house and its attached shop or
+**What the finished floor plan looks like**
+- The plan keeps its own colours: black walls, white or coloured rooms, labels. It is not turned into
+  white line art.
+- The paper that joins the edge of the figure is taken away. The paper inside rooms, patios and porches
+  stays as it was drawn (the plan is grown a little and shrunk back first, so that a room does not count
+  as joined to the outside through its door openings).
+- The lines of the figure itself are not part of the finished floor plan. There is no white edge drawn
+  along them.
+- Blue dimension strings are left out ("Leave out blue dimension lines", on by default).
+
+**How the lines are placed**
+1. **A first guess is made when the sheet comes in.** The page guesses up to four boxes from what it
+   finds of the plan and shows them on the sheet, already cut. Drag the lines from there.
+2. **Draw loose.** The lines sit well outside the outermost lines of the plan (about 30 to 40 px on a
+   sheet 1300 px wide; scale with the sheet), never tight on a wall.
+3. **One figure for joined parts.** Parts of the building that touch (a house and its attached shop or
    garage) go in one box or one outline. A line between them cuts through the building.
-3. **Include what is attached outdoors:** patios, covered porches, a porte-cochere, decks. Their
-   outermost line is the edge of the plan ("patios or exterior walls, whichever is furthest").
-4. **Step the outline in and out.** Where the plan has steps (a porte-cochere hanging below a patio, a
+4. **Include what is attached outdoors:** patios, covered porches, a porte-cochere, decks.
+5. **Step the outline in and out.** Where the plan has steps (a porte-cochere hanging below a patio, a
    patio that sticks out, an L-shaped house with a shop), use the Outline tool and follow those steps.
    One big rectangle around parts that do not line up leaves empty space inside the cut.
-5. **Overlap figures that must join.** Boxes that should read as one part overlap by a few pixels, so
-   that no white edge is drawn between them.
-6. **Blue dimension strings are left out** ("Leave out blue dimension lines", on by default). This is
-   why the lines may be drawn loose even where blue measurements cross the plan.
-7. **A little dark space, then the white edge.** The straight white edge lies a few pixels outside the
-   lines; the tool does this by itself.
-8. **Look before showing a cut.** Check it part by part (each side, the shop, the patios, the
-   porte-cochere) with vision or by measuring, before it is sent.
+6. **Overlap figures that must join**, so that they read as one part.
+7. **Leave out what is not the plan:** grid bubbles, dimension strings, notes, a key plan, a schedule,
+   a title block, arrows with words. Place the lines so that these fall outside.
 
-Finding the lines: the thick black walls show up as rows and columns of dark pixels. Read the
-outermost walls on each side, then the outline lines of the patios and the other outdoor parts, and
-place each line about 30 to 40 px outside them (scaled with the sheet).
+**On the card:** one plan is 55% of the card wide by default, ending 88% down; the sliders adjust it.
+
+**Look before showing a cut.** Check it part by part (each side, the shop, the patios, the
+porte-cochere) with vision or by measuring, before it is sent.
+
+Finding the lines (for a person or an AI): the thick black walls show up as rows and columns of dark
+pixels. Read the outermost walls on each side, then the outline lines of the patios and the other outdoor
+parts, and place each line about 30 to 40 px outside them (scaled with the sheet).
+
+## 12. The steps of a concept card (2026-12-20, Michael: "consistently get out concept cards for posting")
+
+1. **House picture.** Start from a render. If the house fills the picture, use "Add room around the house
+   with AI". If the house has to sit lower, use "Extend the bottom with AI". Look at the result before
+   going on: the AI sometimes sends the same picture back, or redraws the whole picture.
+2. **Floor plans.** Load one plan sheet per level. The page guesses boxes and cuts the plan; drag the
+   lines where the guess is off, following section 11. The plan keeps its own colours.
+3. **Card.** House at zoom 1.00, one plan 55% of the card wide ending 88% down (two plans 44% each),
+   title top left in Rockwell. Adjust with the sliders only when the plan asks for it.
+4. **Check before download:** no line of the boxes in the plan, the paper around the plan gone, the
+   plan not covering the house, the title clear of the house.
+5. **Download PNG 2048.** The file must be named `concept-card-2048.png`. A name ending in
+   `-browser.png` means Inkscape did not answer and the browser drew it: try again, and tell Codie.
+6. **Save to Library** when the card is final.

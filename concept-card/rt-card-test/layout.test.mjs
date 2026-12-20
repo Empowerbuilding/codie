@@ -47,14 +47,14 @@ console.log('    A plan keeps its shape on the card, so its height there is 886 
 check('plan top (y) against the number in the task', left.y, 1126.4 - 563.2 * 886 / 1622)
 
 console.log('  One floor plan of 1622x886 px')
-// Since v1.2.13.7 a card with one plan shows it much larger than each of two plans: 70% of the card
+// Since v1.2.13.16 a card with one plan shows it larger than each of two plans: 55% of the card (70% from v1.2.13.7 to v1.2.13.15)
 // instead of 46% (588.8 px), as on the approved catalog cards. Two plans stay at 44% each.
 const [single] = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [plans[0]] }).plans
-check('plan width', single.width, 896)
-check('plan x (centred: (1280 - 896) / 2)', single.x, 192)
+check('plan width', single.width, 704)
+check('plan x (centred: (1280 - 704) / 2)', single.x, 288)
 check('plan bottom (y + height)', single.y + single.height, 1126.4)
-check('one plan is 70% of the card wide', single.width / 1280, 0.70)
-check('the default width of one plan is 0.70', defaultPlanWidth(1), 0.70)
+check('one plan is 55% of the card wide', single.width / 1280, 0.55)
+check('the default width of one plan is 0.55', defaultPlanWidth(1), 0.55)
 check('the default width of one of two plans stays 0.44', defaultPlanWidth(2), 0.44)
 check('both plans on a two-plan card are still 44% wide (563.2 px)', left.width / 1280, 0.44)
 check('   and the right plan is as wide as the left one', right.width - left.width, 0)
@@ -262,7 +262,7 @@ check('   the same as FADE_STOPS, place by place and opacity by opacity', JSON.s
 check('a glow size, a strength, a start and a darkness given as the defaults give the same as none given',
   JSON.stringify(withGlow({ glowBlur: DEFAULT_GLOW_BLUR, glowStrength: DEFAULT_GLOW_STRENGTH, fadeStart: DEFAULT_FADE_START, darkness: DEFAULT_DARKNESS })) === JSON.stringify(withGlow({})) ? 1 : 0, 1)
 check('the four defaults are 34, 1, 0.4 and 0.97', DEFAULT_GLOW_BLUR === 34 && DEFAULT_GLOW_STRENGTH === 1 && DEFAULT_FADE_START === 0.4 && DEFAULT_DARKNESS === 0.97 ? 1 : 0, 1)
-check('the default plan widths are 0.70 with one plan and 0.44 with two', DEFAULT_PLAN_WIDTH[1] === 0.70 && DEFAULT_PLAN_WIDTH[2] === 0.44 ? 1 : 0, 1)
+check('the default plan widths are 0.55 with one plan and 0.44 with two', DEFAULT_PLAN_WIDTH[1] === 0.55 && DEFAULT_PLAN_WIDTH[2] === 0.44 ? 1 : 0, 1)
 
 console.log('   Nothing else on the card moves when the glow or the fade is changed')
 // Everything except the glow and the fade, compared as text

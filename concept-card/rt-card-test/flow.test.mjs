@@ -467,9 +467,9 @@ await openPage()
 check('the preview shows the logo', preview().logos.length === 1, JSON.stringify(preview().calls.map((c) => c[0])))
 check('nothing else is on the preview yet', preview().houses.length === 0 && preview().plans.length === 0 && preview().glows.length === 0)
 check('the title font was asked for', fontLoads.includes('italic bold 122px Bitter'), fontLoads.join(', '))
-// Since v1.2.13.7 a card with one plan shows it 70% of the card wide (it was 46%), and the slider goes from 30 to 85.
-check('the plan size starts at 70% for one plan', valueLabel('Floor plan size') === '70%', valueLabel('Floor plan size'))
-check('the plan size slider goes from 30 to 85', rangeOf(sliderNamed('cc-slider-floor-plan-size')) === 'range 30 85 1 70', rangeOf(sliderNamed('cc-slider-floor-plan-size')))
+// Since v1.2.13.16 a card with one plan shows it 55% of the card wide (70% from v1.2.13.7, 46% before), and the slider goes from 30 to 85.
+check('the plan size starts at 55% for one plan', valueLabel('Floor plan size') === '55%', valueLabel('Floor plan size'))
+check('the plan size slider goes from 30 to 85', rangeOf(sliderNamed('cc-slider-floor-plan-size')) === 'range 30 85 1 55', rangeOf(sliderNamed('cc-slider-floor-plan-size')))
 check('the plan height starts at 88%', valueLabel('Floor plan height') === '88%', valueLabel('Floor plan height'))
 check('the card controls show the three floor plan sliders and the two title sliders of the Positioning group, then the four "Dark and glow" sliders; the house sliders come once a picture is loaded',
   cardControls().querySelector('.cc-sub-title')?.textContent === 'Positioning'
@@ -558,11 +558,16 @@ console.log('3. A plan sheet is uploaded for Level 1 (cut out through the Web Wo
 await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
 await settle(400)
 check('a worker was started', made.workers === 1, String(made.workers))
-check('the cut-out is shown with the inside check', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
+check('the plan comes in with a first guess of one box around it, already cut as a straight cut',
+  Boolean(byText('.cc-check', 'Box cut: everything outside the 1 box was cut off.')) && document.querySelectorAll('.cc-box').length === 1,
+  all('.cc-check').map((n) => n.textContent).join(' | '))
+await act(async () => byText('button', 'Clear').click()) // back to the automatic cut, whose sliders are tried next
+await settle(400)
+check('after "Clear" the automatic cut is shown with the inside check', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
 check('the cut-out can be downloaded', Boolean(byText('button', 'Download transparent PNG')))
 check('the preview shows one floor plan, blurred and sharp', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
 const planDraw = preview().plans[0] // the sharp plan
-check('the plan is 70% of the card wide (504 px of 720)', Math.abs(planDraw[4] - 0.70 * 720) < 1e-6, String(planDraw[4]))
+check('the plan is 55% of the card wide (396 px of 720)', Math.abs(planDraw[4] - 0.55 * 720) < 1e-6, String(planDraw[4]))
 check('the plan ends at 88% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.88 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
 // The glow is not drawn straight onto the card (there a blur is cut off at the edges of the plan's box). The page makes a
 // second canvas for it, larger than the box by three times the blur on every side, draws the plan on it with the blur,
@@ -574,7 +579,7 @@ const drawnOnGlow = glowDraw[1]._context.calls // what was drawn on the second c
 check('the glow copy is blurred by 34 px on a 1280 card, scaled to the preview, on a canvas of its own',
   drawnOnGlow.length === 1 && drawnOnGlow[0][0] === 'drawImage' && drawnOnGlow[0][1] === planDraw[1] && drawnOnGlow[0].settings.filter === `blur(${blurOnPreview}px)`,
   JSON.stringify(drawnOnGlow.map((call) => [call[0], call[1] === planDraw[1] ? 'the plan' : 'something else', call.settings.filter])))
-check('   that canvas is larger than the plan box by 3 x 19.125 px on every side (619 px wide for a 504 px plan)',
+check('   that canvas is larger than the plan box by 3 x 19.125 px on every side (510.75 px wide for a 396 px plan)',
   Math.abs(glowDraw[1].width - (planDraw[4] + 2 * margin)) < 1 && Math.abs(glowDraw[1].height - (planDraw[5] + 2 * margin)) < 1, `${glowDraw[1].width} x ${glowDraw[1].height} for a plan ${planDraw[4]} px wide`)
 check('   and the plan is drawn on it in the middle, a margin of 57.375 px from every edge',
   Math.abs(drawnOnGlow[0][2] - margin) < 1e-6 && Math.abs(drawnOnGlow[0][3] - margin) < 1e-6 && Math.abs(drawnOnGlow[0][4] - planDraw[4]) < 1e-6 && Math.abs(drawnOnGlow[0][5] - planDraw[5]) < 1e-6,
@@ -679,6 +684,85 @@ await act(async () => setInput(darknessInput, 97))
 await settle()
 check('   back at 97 the colours are the usual ones', fadeStops() === usualStops, fadeStops())
 check('none of the four sliders moves the floor plan', Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6 && Math.abs(preview().plans[0][3] - planDraw[3]) < 1e-6 && Math.abs(preview().plans[0][4] - planDraw[4]) < 1e-6)
+
+console.log('3b. The box cut: a straight box dragged on the sheet picture')
+{
+  const layer = document.querySelector('[data-testid="cc-box-layer"]')
+  check('the sheet picture has a layer over it on which boxes can be dragged', Boolean(layer))
+  const cutoutWidth = () => preview().plans.at(-1)?.[1].width // the canvas of the floor plan as last drawn on the preview
+  const before = cutoutWidth()
+  // The stand-in document has no layout: the layer is told where it lies (the sheet is 400 x 300 in this test)
+  layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 })
+  const pointer = (type, x, y) => {
+    const event = new window.Event(type, { bubbles: true })
+    Object.defineProperties(event, { clientX: { value: x }, clientY: { value: y }, pointerId: { value: 1 } })
+    layer.dispatchEvent(event)
+  }
+  await act(async () => { pointer('pointerdown', 200, 150); pointer('pointerup', 205, 153) })
+  await settle(400)
+  check('a click on the sheet does not make a box', Boolean(before) && cutoutWidth() === before && !document.body.textContent.includes('Box cut:'))
+  await act(async () => { pointer('pointerdown', 40, 30); pointer('pointermove', 120, 90) })
+  check('while a box is dragged it is drawn on the sheet', document.querySelectorAll('.cc-box-draft').length === 1)
+  await act(async () => { pointer('pointerup', 200, 160) })
+  await settle(400)
+  check('a dragged box becomes a box cut, and the page says so', document.body.textContent.includes('Box cut: everything outside the 1 box was cut off.'), document.querySelector('.cc-check')?.textContent)
+  check('the cut-out is the box itself (160 x 130 px of the sheet): the lines of the box are not part of the cut-out', cutoutWidth() === 160 && preview().plans.at(-1)[1].height === 130, `${cutoutWidth()} x ${preview().plans.at(-1)?.[1].height}`)
+  check('the box stays drawn on the sheet', document.querySelectorAll('.cc-box').length === 1 && document.querySelectorAll('.cc-box-draft').length === 0)
+  check('the sliders of the automatic cut are put away during a box cut', document.querySelector('.cc-adjust') === null)
+  check('"Leave out blue dimension lines" can be switched, and is on', document.body.textContent.includes('Leave out blue dimension lines') && document.querySelector('.cc-figure-tools input[type=checkbox]')?.checked === true)
+  check('"Clear" can be pressed', byText('button', 'Clear')?.disabled === false)
+  await act(async () => { pointer('pointerdown', 200, 160); pointer('pointermove', 230, 190); pointer('pointerup', 230, 190) })
+  await settle(400)
+  check('dragging a corner of a box resizes it: the box, and so the cut-out, is now 190 x 160 px',
+    cutoutWidth() === 190 && preview().plans.at(-1)[1].height === 160, `${cutoutWidth()} x ${preview().plans.at(-1)?.[1].height}`)
+  await act(async () => { pointer('pointerdown', 120, 90); pointer('pointermove', 140, 100); pointer('pointerup', 140, 100) })
+  await settle(400)
+  check('dragging the middle of a box moves it 20 px to the right and 10 px down: the box on the sheet now starts at 15% of the width and 13.33% of the height',
+    document.querySelector('.cc-box').style.left === '15%' && document.querySelector('.cc-box').style.top.startsWith('13.33'), `${document.querySelector('.cc-box').style.left} ${document.querySelector('.cc-box').style.top}`)
+  await act(async () => { pointer('pointerdown', 270, 220); pointer('pointermove', 300, 240); pointer('pointerup', 380, 280) })
+  await settle(400)
+  check('a second box joins the first: the cut-out covers both boxes (x 60..380 and y 40..280 of the sheet, with the band)', document.body.textContent.includes('Box cut: everything outside the 2 boxes was cut off.') && cutoutWidth() === 320, String(cutoutWidth()))
+  await act(async () => byText('button', 'Clear').click())
+  await settle(400)
+  check('"Clear" returns to the automatic cut: its sliders and its inside check are back', document.querySelector('.cc-adjust') !== null && document.body.textContent.includes('Inside check:') && document.querySelectorAll('.cc-box').length === 0 && cutoutWidth() === before, String(cutoutWidth()))
+}
+
+console.log('3c. The outline cut: an outline of straight lines clicked on the sheet picture')
+{
+  const layer = document.querySelector('[data-testid="cc-box-layer"]')
+  layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 })
+  const pointer = (type, x, y) => {
+    const event = new window.Event(type, { bubbles: true })
+    Object.defineProperties(event, { clientX: { value: x }, clientY: { value: y }, pointerId: { value: 1 } })
+    layer.dispatchEvent(event)
+  }
+  const click = async (x, y) => { await act(async () => { pointer('pointerdown', x, y); pointer('pointerup', x, y) }) }
+  const cutoutWidth = () => preview().plans.at(-1)?.[1].width
+  const automatic = cutoutWidth()
+  await act(async () => byText('button', 'Outline').click())
+  await settle()
+  check('the Outline tool can be chosen', byText('button', 'Outline')?.classList.contains('is-on') && document.body.textContent.includes('straight-line outline'))
+  await click(40, 40)
+  await click(360, 40)
+  check('two corners are not an outline yet: the cut-out is still the automatic one', document.querySelectorAll('.cc-point').length === 2 && cutoutWidth() === automatic)
+  await click(360, 200)
+  await click(200, 200)
+  await click(200, 260)
+  await click(40, 260)
+  await settle(400)
+  check('with three corners or more the outline closes itself and the plan is cut: an L of 320 x 220 px, and the lines of the outline are not part of the cut-out',
+    document.body.textContent.includes('Outline cut: everything outside the outline was cut off.') && cutoutWidth() === 320 && preview().plans.at(-1)[1].height === 220,
+    `${cutoutWidth()} x ${preview().plans.at(-1)?.[1].height}`)
+  await act(async () => { pointer('pointerdown', 200, 260); pointer('pointermove', 260, 260); pointer('pointerup', 260, 260) })
+  await settle(400)
+  check('a corner of the outline can be dragged: the cut-out is as wide as before the corner moved (the outline still reaches x 360)', cutoutWidth() === 320 && document.querySelectorAll('.cc-point').length === 6, String(cutoutWidth()))
+  await act(async () => byText('button', 'Undo point').click())
+  await settle(400)
+  check('"Undo point" removes the last corner: with five left the outline is still closed and cut', document.querySelectorAll('.cc-point').length === 5 && document.body.textContent.includes('Outline cut:'))
+  await act(async () => byText('button', 'Clear').click())
+  await settle(400)
+  check('"Clear" removes the outline and returns to the automatic cut', document.querySelectorAll('.cc-point').length === 0 && cutoutWidth() === automatic, String(cutoutWidth()))
+}
 
 console.log('4. Level 2 is added, so two plans go on the card')
 await act(async () => byText('button', 'Add a Level 2 plan').click())
@@ -833,7 +917,7 @@ await act(async () => byText('button', 'Remove Level 2').click())
 await settle()
 check('one plan block is left', all('.cc-plan').length === 1)
 check('the preview shows one plan again', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
-check('the plan size goes back to 70%', valueLabel('Floor plan size') === '70%', valueLabel('Floor plan size'))
+check('the plan size goes back to 55%', valueLabel('Floor plan size') === '55%', valueLabel('Floor plan size'))
 
 console.log('7. The AI step with an uploaded file')
 // Since commit 6d1a0fa the AI answer is not used as it comes: the page draws the original picture and the
@@ -898,7 +982,7 @@ globalThis.fetch = async (address, options) => {
 await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur')
 check('the house picture was loaded from the address', document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/house.jpg')
 check('the title was filled in', document.getElementById('cc-title').value === 'The Spur', document.getElementById('cc-title').value)
-check('the plan sheet was loaded from its address and cut out', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
+check('the plan sheet was loaded from its address and comes in with its first guess of a box, already cut', Boolean(byText('.cc-check', 'Box cut: everything outside the 1 box was cut off.')), all('.cc-check').map((n) => n.textContent).join(' | '))
 check('the card shows house, plan and title', preview().houses.length === 1 && preview().glows.length === 1 && preview().plans.length === 1 && preview().titles.includes('The Spur'))
 await act(async () => byText('button', 'Extend the bottom with AI').click())
 await settle()
@@ -950,13 +1034,15 @@ if (byText('button', 'Add room around the house with AI')) {
   check('an emptied title is taken out of the address', !where.includes('title='), where)
   await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&zoom=9&roofAt=abc&houseBase=400&planWidth=-1&titleShiftY=99&glowSize=999&darkness=abc')
   check('a value in the address that is no number or out of range is ignored, and nothing is written for it',
-    valueLabel('House zoom') === '1.00' && valueLabel('House height') === '26%' && valueLabel('Floor plan size') === '70%' && valueLabel('Title up/down') === 'normal'
+    valueLabel('House zoom') === '1.00' && valueLabel('House height') === '26%' && valueLabel('Floor plan size') === '55%' && valueLabel('Title up/down') === 'normal'
     && valueLabel('Glow size') === '34 px' && valueLabel('Darkness') === '97%'
     && document.getElementById('cc-house-base').value !== '400' && where === '?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg',
     `${where} | zoom ${valueLabel('House zoom')} | height ${valueLabel('House height')} | plan ${valueLabel('Floor plan size')} | base ${document.getElementById('cc-house-base').value}`)
 
   console.log('12. Spacing shows the three gaps of the card as numbers')
   await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur&planBottom=90')
+  await act(async () => byText('button', 'Clear').click()) // the automatic cut: its cut-out is the one the numbers below were measured with
+  await settle(400)
   check('the three gaps are shown, and the one from the house is marked as a first guess until the base of the house is placed',
     /^\d+%$/.test(spacingRows()['Title to roof']) && /^~\d+%$/.test(spacingRows()['House to floor plans']) && spacingRows()['Floor plans to bottom edge'] === '10%',
     JSON.stringify(spacingRows()))
