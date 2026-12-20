@@ -1,0 +1,260 @@
+diff --git a/concept-card/rt-card-test/build/ConceptCard.mjs b/concept-card/rt-card-test/build/ConceptCard.mjs
+index c24d448..22ea374 100644
+--- a/concept-card/rt-card-test/build/ConceptCard.mjs
++++ b/concept-card/rt-card-test/build/ConceptCard.mjs
+@@ -2,7 +2,7 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+ import { useEffect, useRef, useState } from "react";
+ import { Link, useSearchParams } from "react-router-dom";
+ import { runFloorplanCutout, defaultParams } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/floorplanCutout.js";
+-import { computeLayout, defaultPlanWidth, findRoofRow } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardLayout.js";
++import { computeLayout, defaultPlanWidth, findRoofRow, DEFAULT_ROOF_AT, DEFAULT_PLAN_BOTTOM } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardLayout.js";
+ import { paintCard } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardPaint.js";
+ 
+ 
+@@ -54,8 +54,8 @@ function ConceptCard() {
+   }));
+   const [title, setTitle] = useState(() => searchParams.get("title") || "");
+   const [house, setHouse] = useState(null);
+-  const [zoom, setZoom] = useState(1.18);
+-  const [roofAt, setRoofAt] = useState(0.18);
++  const [zoom, setZoom] = useState(1);
++  const [roofAt, setRoofAt] = useState(DEFAULT_ROOF_AT);
+   const [houseLoading, setHouseLoading] = useState(false);
+   const [extending, setExtending] = useState(false);
+   const [houseError, setHouseError] = useState(null);
+@@ -174,6 +174,45 @@ function ConceptCard() {
+       const resultUrl = resultUrlOf(data);
+       if (!resultUrl) throw new Error("The AI step sent no picture.");
+       if (loadId !== houseLoadRef.current) return;
++      const origImg = houseImageRef.current;
++      if (origImg && origImg.naturalWidth && origImg.naturalHeight) {
++        try {
++          const aiImg = await loadImage(resultUrl);
++          const origW = origImg.naturalWidth;
++          const origH = origImg.naturalHeight;
++          const targetW = origW;
++          const targetH = origW;
++          const canvas = document.createElement("canvas");
++          canvas.width = targetW;
++          canvas.height = targetH;
++          const ctx = canvas.getContext("2d");
++          ctx.imageSmoothingQuality = "high";
++          ctx.drawImage(origImg, 0, 0, origW, origH);
++          const aiCropStart = aiImg.naturalHeight * (origH / origW);
++          const aiBottomHeight = aiImg.naturalHeight - aiCropStart;
++          if (aiBottomHeight > 0 && targetH > origH) {
++            ctx.drawImage(
++              aiImg,
++              0,
++              aiCropStart,
++              aiImg.naturalWidth,
++              aiBottomHeight,
++              0,
++              origH,
++              targetW,
++              targetH - origH
++            );
++          }
++          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
++          if (blob) {
++            const compositeUrl = URL.createObjectURL(blob);
++            await loadHouse({ url: compositeUrl, name: `${house.name} (Extended High-Res)` });
++            return;
++          }
++        } catch (compErr) {
++          console.warn("High-res composite failed, using direct AI output instead.", compErr);
++        }
++      }
+       await loadHouse({ url: resultUrl, name: "House picture extended by AI" });
+     } catch (err) {
+       if (loadId !== houseLoadRef.current) return;
+@@ -199,7 +238,7 @@ function ConceptCard() {
+     setShowLevel2(false);
+     handleCutout(2, null);
+   }
+-  const [planBottom, setPlanBottom] = useState(0.91);
++  const [planBottom, setPlanBottom] = useState(DEFAULT_PLAN_BOTTOM);
+   const [exporting, setExporting] = useState(null);
+   const [cardError, setCardError] = useState(null);
+   const [logoReady, setLogoReady] = useState(false);
+@@ -800,7 +839,7 @@ function pickParams(source) {
+   };
+ }
+ async function uploadFile(file) {
+-  const { supabase } = await import("../supabase");
++  const { supabase } = await import("./supabase-stub.mjs");
+   const safeName = (file.name || "pasted_image.png").replace(/[^a-zA-Z0-9_.-]/g, "_");
+   const fileName = `${Date.now()}_${safeName}`;
+   const { data, error } = await supabase.storage.from("renders").upload(fileName, file);
+diff --git a/concept-card/rt-card-test/flow.test.mjs b/concept-card/rt-card-test/flow.test.mjs
+index 4607696..4b2358a 100644
+--- a/concept-card/rt-card-test/flow.test.mjs
++++ b/concept-card/rt-card-test/flow.test.mjs
+@@ -337,20 +337,20 @@ check('the preview shows the logo', preview().logos.length === 1, JSON.stringify
+ check('nothing else is on the preview yet', preview().houses.length === 0 && preview().plans.length === 0)
+ check('the title font was asked for', fontLoads.includes('italic bold 122px Bitter'), fontLoads.join(', '))
+ check('the plan size starts at 46% for one plan', valueLabel('Floor plan size') === '46%', valueLabel('Floor plan size'))
+-check('the plan height starts at 91%', valueLabel('Floor plan height') === '91%', valueLabel('Floor plan height'))
++check('the plan height starts at 88%', valueLabel('Floor plan height') === '88%', valueLabel('Floor plan height'))
+ 
+ console.log('2. A house picture is uploaded')
+ await chooseFile(document.querySelector('input[type=file]'), HOUSE)
+ await settle()
+ check('the picture is shown', document.querySelector('.cc-house-image')?.getAttribute('src')?.startsWith('blob:'))
+ check('the AI button is there', Boolean(byText('button', 'Extend the bottom with AI')))
+-check('the two house sliders are there', valueLabel('House zoom') === '1.18' && valueLabel('House height') === '18%')
++check('the two house sliders are there', valueLabel('House zoom') === '1.18' && valueLabel('House height') === '26%')
+ check('the preview shows the house picture', preview().houses.length === 1)
+ check('no AI request was made', requests.length === 0)
+ check('no notice is shown', notice().length === 0, notice().join(' | '))
+ const zoomDraw = preview().houses[0]
+ check('at zoom 1.18 the picture is 1.18 x 720 px wide on the preview', Math.abs(zoomDraw[4] - 720 * 1.18) < 1e-6, String(zoomDraw[4]))
+-check('the roof line (a quarter of the way down the picture) sits at 18% of the card', Math.abs(zoomDraw[3] + 0.25 * zoomDraw[5] - 0.18 * 720) < 1e-6, String(zoomDraw[3] + 0.25 * zoomDraw[5]))
++check('the roof line (a quarter of the way down the picture) sits at 26% of the card', Math.abs(zoomDraw[3] + 0.25 * zoomDraw[5] - 0.26 * 720) < 1e-6, String(zoomDraw[3] + 0.25 * zoomDraw[5]))
+ 
+ const zoomInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-zoom')
+ await act(async () => setInput(zoomInput, 1))
+@@ -371,7 +371,7 @@ check('the cut-out can be downloaded', Boolean(byText('button', 'Download transp
+ check('the preview shows one floor plan, blurred and sharp', preview().plans.length === 2, String(preview().plans.length))
+ const planDraw = preview().plans[0]
+ check('the plan is 46% of the card wide', Math.abs(planDraw[4] - 0.46 * 720) < 1e-6, String(planDraw[4]))
+-check('the plan ends at 91% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.91 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
++check('the plan ends at 88% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.88 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
+ check('the glow copy is blurred by 19 px on a 1280 card, scaled to the preview', planDraw.settings.filter.startsWith('blur(10.') && preview().plans[1].settings.filter === 'none', planDraw.settings.filter)
+ 
+ console.log('4. Level 2 is added, so two plans go on the card')
+@@ -384,7 +384,7 @@ check('the plan size slider switches to 44% for two plans', valueLabel('Floor pl
+ const [leftDraw, , rightDraw] = preview().plans
+ check('both plans are 44% wide', Math.abs(leftDraw[4] - 0.44 * 720) < 1e-6 && Math.abs(rightDraw[4] - 0.44 * 720) < 1e-6)
+ check('Level 1 is on the left and Level 2 on the right, with a gap of 3% of the card', leftDraw[2] < rightDraw[2] && Math.abs(rightDraw[2] - (leftDraw[2] + leftDraw[4]) - 0.03 * 720) < 1e-6, `${leftDraw[2]} and ${rightDraw[2]}`)
+-check('both end at 91%', Math.abs(leftDraw[3] + leftDraw[5] - 0.91 * 720) < 1e-6 && Math.abs(rightDraw[3] + rightDraw[5] - 0.91 * 720) < 1e-6)
++check('both end at 88%', Math.abs(leftDraw[3] + leftDraw[5] - 0.88 * 720) < 1e-6 && Math.abs(rightDraw[3] + rightDraw[5] - 0.88 * 720) < 1e-6)
+ 
+ const titleInput = document.getElementById('cc-title')
+ await act(async () => setInput(titleInput, 'The Spur'))
+@@ -400,7 +400,7 @@ check('two PNG files were handed to the browser', downloads.map((d) => d.name).j
+ const exported = savedPngs
+ check('the PNGs were made from canvases of 1280 and 2048 px', exported.map((png) => png.size).join(',') === '1280,2048', exported.map((png) => png.size).join(','))
+ check('the PNGs are PNG files', exported.every((png) => png.type === 'image/png'))
+-check('the 2048 px PNG draws the title at 1.6 times the size of the 1280 px card', exported[1].draws.some((call) => call[0] === 'fillText' && call[1] === 'The Spur' && call[2] === 115.2 && call[3] === 267.2), JSON.stringify(exported[1].draws.filter((call) => call[0] === 'fillText').map((call) => call.slice(1, 5))))
++check('the 2048 px PNG draws the title at 1.6 times the size of the 1280 px card', exported[1].draws.some((call) => call[0] === 'fillText' && call[1] === 'The Spur' && call[2] === 115.2 && call[3] === 178.24), JSON.stringify(exported[1].draws.filter((call) => call[0] === 'fillText').map((call) => call.slice(1, 5))))
+ check('no notice about the PNG', notice().length === 0, notice().join(' | '))
+ 
+ console.log('6. Level 2 is removed again')
+diff --git a/concept-card/rt-card-test/layout.test.mjs b/concept-card/rt-card-test/layout.test.mjs
+index ea24de0..89c2419 100644
+--- a/concept-card/rt-card-test/layout.test.mjs
++++ b/concept-card/rt-card-test/layout.test.mjs
+@@ -37,17 +37,17 @@ check('plan height (width x 886 / 1622)', left.height, 563.2 * 886 / 1622)
+ check('gap between the plans', right.x - (left.x + left.width), 38.4)
+ check('left plan x', left.x, 57.6)
+ check('right plan x', right.x, 659.2)
+-check('plan bottom (y + height)', left.y + left.height, 1164.8)
+-check('plan top (y) = bottom minus the plan height', left.y, 1164.8 - 563.2 * 886 / 1622)
++check('plan bottom (y + height)', left.y + left.height, 1126.4) // the default plan bottom, 0.88 x 1280
++check('plan top (y) = bottom minus the plan height', left.y, 1126.4 - 563.2 * 886 / 1622)
+ check('plan top (y) against the number in the task', left.y, 278.8)
+-console.log('    The task expects 278.8, which is 1164.8 minus 886: the plan height in its own pixels.')
++console.log('    The task expects 278.8, which is the old plan bottom 1164.8 minus 886: the plan height in its own pixels.')
+ console.log('    A plan keeps its shape on the card, so its height there is 886 scaled down with its width.')
+ 
+ console.log('  One floor plan of 1622x886 px')
+ const [single] = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [plans[0]] }).plans
+ check('plan width', single.width, 588.8)
+ check('plan x', single.x, 345.6)
+-check('plan bottom (y + height)', single.y + single.height, 1164.8)
++check('plan bottom (y + height)', single.y + single.height, 1126.4)
+ 
+ /* ---------- 2. A square house picture must cover the card ---------- */
+ console.log('2. Square house picture 1280x1280, zoom 1.0, roof line at 18%')
+@@ -84,13 +84,13 @@ check('a wide dark row is the roof', findRoofRow(rgba, width, height), 31)
+ /* ---------- 5. A 2048 card is the 1280 card times 1.6 ---------- */
+ console.log('5. The same card at 2048 px: every fixed size is 1.6 times as big')
+ const big = computeLayout({
+-  cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, planBottom: 0.91, logo: { width: 1031, height: 500 },
++  cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, planBottom: 0.88, logo: { width: 1031, height: 500 },
+ })
+ check('plan width', big.plans[0].width, 1.6 * two.plans[0].width)
+ check('plan top', big.plans[0].y, 1.6 * two.plans[0].y)
+-check('plan bottom', big.plans[0].y + big.plans[0].height, 1.6 * 1164.8)
++check('plan bottom', big.plans[0].y + big.plans[0].height, 1.6 * 1126.4)
+ check('title font size', big.title.fontSize, 195.2)
+-check('title baseline', big.title.baseline, 1.6 * 167)
++check('title baseline', big.title.baseline, 1.6 * 111.4)
+ check('title x', big.title.x, 1.6 * 72)
+ check('title outline', big.title.outlineWidth, 1.6 * 1.9)
+ check('title shadow blur', big.title.shadow.blur, 1.6 * 18.1)
+@@ -107,7 +107,7 @@ check('house picture width', big.house.width, 1.6 * two.house.width)
+ 
+ console.log('6. The title numbers on the 1280 card')
+ check('title font size', two.title.fontSize, 122)
+-check('title baseline (45 + 122)', two.title.baseline, 167)
++check('title baseline (26 + 122 x 0.7)', two.title.baseline, 111.4)
+ check('title x', two.title.x, 72)
+ 
+ console.log('')
+diff --git a/concept-card/rt-card-test/paint.test.mjs b/concept-card/rt-card-test/paint.test.mjs
+index 12005ce..cc42a32 100644
+--- a/concept-card/rt-card-test/paint.test.mjs
++++ b/concept-card/rt-card-test/paint.test.mjs
+@@ -92,22 +92,22 @@ same('   fade colour stops', context.gradientStops.map(([at, color]) => [at, col
+ ])
+ same('   fade covers the whole card', fade.slice(1, 5), [0, 0, 1280, 1280])
+ check('   drawn with the fade gradient', fade[5].fillStyle === 'fade gradient', fade[5].fillStyle)
+-same('4. plan 1 blurred copy (the glow) at x, y, width, height', blur1.slice(1, 6), ['plan 1', 57.6, 857.1581, 563.2, 307.6419])
++same('4. plan 1 blurred copy (the glow) at x, y, width, height', blur1.slice(1, 6), ['plan 1', 57.6, 818.7581, 563.2, 307.6419])
+ check('   blur is 19 px', blur1[6].filter === 'blur(19px)', blur1[6].filter)
+-same('   plan 1 sharp copy in the same place', sharp1.slice(1, 6), ['plan 1', 57.6, 857.1581, 563.2, 307.6419])
++same('   plan 1 sharp copy in the same place', sharp1.slice(1, 6), ['plan 1', 57.6, 818.7581, 563.2, 307.6419])
+ check('   sharp copy has no blur', sharp1[6].filter === 'none', sharp1[6].filter)
+-same('   plan 2 blurred copy', blur2.slice(1, 6), ['plan 2', 659.2, 857.1581, 563.2, 307.6419])
+-same('   plan 2 sharp copy', sharp2.slice(1, 6), ['plan 2', 659.2, 857.1581, 563.2, 307.6419])
+-same('5. title shadow drawn at x, baseline', shadow.slice(1, 4), ['The Spur', 72, 167])
++same('   plan 2 blurred copy', blur2.slice(1, 6), ['plan 2', 659.2, 818.7581, 563.2, 307.6419])
++same('   plan 2 sharp copy', sharp2.slice(1, 6), ['plan 2', 659.2, 818.7581, 563.2, 307.6419])
++same('5. title shadow drawn at x, baseline', shadow.slice(1, 4), ['The Spur', 72, 111.4])
+ check('   shadow colour rgb(16, 17, 29) at 79%', shadow[4].shadowColor === 'rgba(16, 17, 29, 0.79)', shadow[4].shadowColor)
+ check('   shadow blur 18.1', shadow[4].shadowBlur === 18.1, shadow[4].shadowBlur)
+ check('   shadow 7.6 px to the left and 7.6 px down', shadow[4].shadowOffsetX === -7.6 && shadow[4].shadowOffsetY === 7.6)
+ check('   letters for the shadow are white', shadow[4].fillStyle === '#ffffff', shadow[4].fillStyle)
+ check('   title font', shadow[4].font === 'italic bold 122px Rockwell, "Bitter", serif', shadow[4].font)
+-same('   outline drawn at x, baseline', outline.slice(1, 4), ['The Spur', 72, 167])
++same('   outline drawn at x, baseline', outline.slice(1, 4), ['The Spur', 72, 111.4])
+ check('   outline is 1.9 px white', outline[4].lineWidth === 1.9 && outline[4].strokeStyle === '#ffffff')
+ check('   outline has no shadow', outline[4].shadowColor === 'transparent')
+-same('   letters drawn at x, baseline', letters.slice(1, 4), ['The Spur', 72, 167])
++same('   letters drawn at x, baseline', letters.slice(1, 4), ['The Spur', 72, 111.4])
+ check('   letters are white', letters[4].fillStyle === '#ffffff')
+ check('   letters have no shadow', letters[4].shadowColor === 'transparent')
+ same('6. logo at x, y, width, height (128 wide, 128 x 500 / 1031 tall)', logoDraw.slice(1, 6), ['logo', 32, r(1280 - 12 - 128 * 500 / 1031), 128, r(128 * 500 / 1031)])
+@@ -130,7 +130,7 @@ const longTitle = fakeContext()
+ paintCard(longTitle, layout, { ...everything, title: 'The Spur Barndominium' })
+ const textCalls = longTitle.calls.filter((call) => call[0] === 'fillText')
+ same('   lines', [...new Set(textCalls.map((call) => call[1]))], ['The Spur', 'Barndominium'])
+-same('   baselines: first line 167, second line 167 + 122 x 1.1', textCalls.map((call) => call[3]).filter((y, i, all) => all.indexOf(y) === i), [167, 301.2])
++same('   baselines: first line 111.4, second line 111.4 + 122 x 1.1', textCalls.map((call) => call[3]).filter((y, i, all) => all.indexOf(y) === i), [111.4, 245.6])
+ 
+ console.log('5. The preview at 720 px uses the same layout scaled down (720 / 1280)')
+ const small = computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize })
+@@ -141,7 +141,7 @@ const previewPlans = preview.calls.filter((call) => call[0] === 'drawImage' && c
+ same('   plan width', previewPlans[0][4], r(563.2 * scale))
+ check('   glow blur scaled', previewPlans[0][6].filter === `blur(${r(19 * scale)}px)`, previewPlans[0][6].filter)
+ const previewTitle = preview.calls.find((call) => call[0] === 'strokeText')
+-same('   title x and baseline', previewTitle.slice(2, 4), [r(72 * scale), r(167 * scale)])
++same('   title x and baseline', previewTitle.slice(2, 4), [r(72 * scale), r(111.4 * scale)])
+ check('   title font scaled', previewTitle[4].font.startsWith('italic bold 68.63px Rockwell'), previewTitle[4].font)
+ 
+ console.log('')
+diff --git a/concept-card/rt-card-test/smoke.mjs b/concept-card/rt-card-test/smoke.mjs
+index 0408a21..94ce5fb 100644
+--- a/concept-card/rt-card-test/smoke.mjs
++++ b/concept-card/rt-card-test/smoke.mjs
+@@ -31,7 +31,7 @@ for (const text of [
+   
+   'House picture', 'Drop a house picture here', 'Choose image',
+   'Floor plans', 'Drop a plan sheet here', 'Add a Level 2 plan',
+-  'Card', 'Download PNG 1280', 'Download PNG 2048', 'Floor plan size', 'Floor plan height', '46%', '91%',
++  'Card', 'Download PNG 1280', 'Download PNG 2048', 'Floor plan size', 'Floor plan height', '46%', '88%',
+   'type="file"', 'accept="image/png,image/jpeg,image/webp"', 'width="720" height="720"',
+ ]) look(plain, text, true)
+ // React writes "Level <!-- -->2" for the level numbers, so the texts are searched without the numbers

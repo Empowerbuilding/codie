@@ -7,7 +7,7 @@ const MODULE = process.env.CUTOUT_MODULE || '/home/node/.openclaw/workspace/repo
 const { runFloorplanCutout } = await import(MODULE)
 const DIR = '/home/node/.openclaw/workspace/concept-card/rt-cutout-test/random'
 const cases = JSON.parse(readFileSync(`${DIR}/cases.json`, 'utf8'))
-const params = { thinRadius: 3, bridgeGap: 9, outerMargin: 4 } // mergeRadius 3 and wallReach 6 come from the defaults
+const params = { thinRadius: 3, bridgeGap: 9, outerMargin: 4, hollowRooms: 'paper' } // mergeRadius 3 and wallReach 6 come from the defaults; hollowRooms 'paper' is the rule the Python reference has for the inside of the thin-line rooms (the usual rule of the page, 'outline', is checked by outline_test.mjs and outline_sheets.mjs)
 const summary = []
 for (const c of cases) {
   const rgba = new Uint8ClampedArray(readFileSync(`${DIR}/${c.name}.rgba`))

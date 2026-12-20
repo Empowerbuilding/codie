@@ -1,1 +1,1 @@
-{"name":"synth_d","overrides":{},"timeMs":137,"error":"No floor plan was found on this sheet. Open Adjust and lower \"Ignore lines thinner than\"."}
+{"name":"synth_d","overrides":{"hollowRooms":"paper"},"timeMs":101,"error":"No floor plan was found on this sheet. Open Adjust and lower \"Ignore lines thinner than\"."}

@@ -1,7 +1,9 @@
 {
  "name": "deubner_3600",
- "overrides": {},
- "timeMs": 11621,
+ "overrides": {
+  "hollowRooms": "paper"
+ },
+ "timeMs": 9790,
  "width": 1818,
  "height": 2144,
  "bbox": {

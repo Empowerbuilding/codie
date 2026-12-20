@@ -1,7 +1,9 @@
 {
  "name": "deubner_5400",
- "overrides": {},
- "timeMs": 24254,
+ "overrides": {
+  "hollowRooms": "paper"
+ },
+ "timeMs": 25292,
  "width": 2726,
  "height": 3220,
  "bbox": {

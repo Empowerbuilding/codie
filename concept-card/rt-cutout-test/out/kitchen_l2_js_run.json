@@ -1,7 +1,9 @@
 {
  "name": "kitchen_l2",
- "overrides": {},
- "timeMs": 3970,
+ "overrides": {
+  "hollowRooms": "paper"
+ },
+ "timeMs": 4491,
  "width": 1613,
  "height": 858,
  "bbox": {

@@ -7,7 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { findCleanCut, autoCutCandidates, showsWholePlan, autoCutNote } from '../../repos/render-tool/src/lib/conceptCardCut.js'
+import { findCleanCut, autoCutCandidates, showsWholePlan, autoCutNote, drawnShare } from '../../repos/render-tool/src/lib/conceptCardCut.js'
 import { runFloorplanCutout, defaultParams } from '../../repos/render-tool/src/lib/floorplanCutout.js'
 
 let failures = 0
@@ -16,7 +16,12 @@ function check(name, condition, detail = '') {
   console.log(`  ${condition ? 'ok      ' : 'WRONG   '}  ${name}${condition || detail === '' ? '' : `   ${detail}`}`)
 }
 
-const cut = (holes, { width = 900, height = 900, footprint = 0.16 } = {}) => ({ width, height, stats: { holes, footprintFraction: footprint } })
+// A made-up cut-out of the sheet from its top left corner. `drawn` is the share of its area that has something drawn in it.
+const cut = (holes, { width = 900, height = 900, footprint = 0.16, drawn = 0.3 } = {}) => {
+  const rgba = new Uint8Array(width * height * 4)
+  for (let i = 0; i < Math.round(width * height * drawn); i++) rgba[i * 4 + 3] = 255
+  return { width, height, bbox: { x: 0, y: 0, width, height }, rgba, stats: { holes, footprintFraction: footprint } }
+}
 
 console.log('1. The settings tried after the usual ones')
 const usual = { thinRadius: 1, bridgeGap: 7, outerMargin: 4 } // the usual settings of a sheet about 1400 px wide
@@ -35,11 +40,17 @@ check('a clean cut of less than four fifths of the first cut is refused (it clea
   !showsWholePlan(cut(0, { width: 700, height: 700 }), cut(93)), `${700 * 700} against ${900 * 900}`)
 check('a clean cut with a clearly smaller footprint is refused', !showsWholePlan(cut(0, { footprint: 0.1 }), cut(93, { footprint: 0.16 })))
 
-console.log('3. The first clean cut is kept')
+console.log('3. Of the spotless cuts, the one that keeps the most of the plan is kept')
+check('how much of the first cut\'s area a cut draws something in', Math.abs(drawnShare(cut(0, { drawn: 0.25 }), cut(93)) - 0.25) < 0.001)
 const tried = []
-const found = await findCleanCut(async (params) => { tried.push(params.bridgeGap); return params.bridgeGap === 12 ? cut(0) : cut(5) }, usual, cut(93))
-check('it stops at the first try that gives a clean cut', found && found.clean === true && found.params.bridgeGap === 12 && tried.join() === '12', JSON.stringify(tried))
-check('it says which setting did it', found && found.label === 'a wider "Gap to close"', found && found.label)
+const found = await findCleanCut(async (params) => {
+  tried.push(params.bridgeGap)
+  // the wider the gap, the more of the plan is kept solid (as on the real sheet of part 6)
+  return cut(0, { drawn: params.bridgeGap === 12 ? 0.27 : params.bridgeGap === 21 ? 0.51 : 0.13 })
+}, usual, cut(93))
+check('every try is made', tried.join() === '12,21,7', JSON.stringify(tried))
+check('the spotless cut that keeps the most of the plan is kept, not the first spotless one', found && found.clean === true && found.params.bridgeGap === 21, found && found.params.bridgeGap)
+check('it says which setting did it', found && found.label === 'an even wider "Gap to close"', found && found.label)
 
 console.log('4. A clean cut that is too small is passed over')
 const passed = await findCleanCut(async (params) => (params.bridgeGap === 12 ? cut(0, { width: 500, height: 500 }) : cut(0, { width: 950, height: 950 })), usual, cut(93))
@@ -70,7 +81,11 @@ if (!existsSync(sheet)) {
   check('the usual settings leave spots in the cut-out (the picture Michael saw)', first.stats.holes === 93, String(first.stats.holes))
   const runs = []
   const real = await findCleanCut(async (params) => { const outcome = await run(params); runs.push(params.bridgeGap); return outcome }, defaultParams(width), first)
-  check('the plan is cut again by itself, and the first try already gives a clean cut', real && real.clean === true && runs.join() === '12' && real.outcome.stats.holes === 0, JSON.stringify(runs))
+  check('the plan is cut again by itself, and the cut kept has no spots', real && real.clean === true && real.outcome.stats.holes === 0, JSON.stringify(runs))
+  const narrow = await run({ ...defaultParams(width), bridgeGap: 12 })
+  check('a spotless cut that leaves the shop of this sheet hollow is passed over: it draws in only a small part of the plan',
+    narrow.stats.holes === 0 && drawnShare(narrow, first) < 0.35, `spots ${narrow.stats.holes}, drawn share ${drawnShare(narrow, first).toFixed(2)}`)
+  check('the cut kept draws in most of the plan', real && drawnShare(real.outcome, first) > 0.5, real && drawnShare(real.outcome, first).toFixed(2))
   check('the clean cut is not smaller than the first one: it shows the whole plan', real && showsWholePlan(real.outcome, first),
     real && `${real.outcome.width}x${real.outcome.height} with footprint ${(real.outcome.stats.footprintFraction * 100).toFixed(1)}%, against ${first.width}x${first.height} and ${(first.stats.footprintFraction * 100).toFixed(1)}%`)
 }

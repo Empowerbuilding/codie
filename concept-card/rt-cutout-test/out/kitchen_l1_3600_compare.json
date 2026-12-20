@@ -18,6 +18,6 @@
   "rooms": 0,
   "footprint": 0
  },
- "cutout_identical": true,
+ "cutout_identical": false,
  "pass": true
 }

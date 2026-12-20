@@ -1,7 +1,9 @@
 {
  "name": "synth_a",
- "overrides": {},
- "timeMs": 417,
+ "overrides": {
+  "hollowRooms": "paper"
+ },
+ "timeMs": 322,
  "width": 282,
  "height": 192,
  "bbox": {

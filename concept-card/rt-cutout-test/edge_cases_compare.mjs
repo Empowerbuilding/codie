@@ -2,6 +2,10 @@
 // touches the image border. Runs every case through the module under test and
 // (for comparison) through a copy of the module as it was before the thin-line
 // rooms were added. Usage: node edge_cases_compare.mjs [path of the old module]
+//
+// The new module runs with hollowRooms = 'paper', the rule for the inside of the thin-line
+// rooms that it had when those rooms were added, so that only the rooms themselves are compared.
+// What its usual rule ('outline') makes of these cases is checked by outline_test.mjs.
 import { pathToFileURL } from 'node:url'
 
 const NEW = '/home/node/.openclaw/workspace/repos/render-tool/src/lib/floorplanCutout.js'
@@ -59,7 +63,7 @@ const attempt = (mod, rgba, w, h, params) => {
 let same = 0
 let changed = 0
 for (const [label, make, w, h, params] of cases) {
-  const a = attempt(mods.new, make(), w, h, params)
+  const a = attempt(mods.new, make(), w, h, { ...(params || {}), hollowRooms: 'paper' })
   const b = attempt(mods.old, make(), w, h, params)
   let identical
   if (a.ok !== b.ok) identical = false
