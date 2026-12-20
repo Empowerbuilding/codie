@@ -117,3 +117,33 @@ Working mockup tool: `concept-card/card_mockup.py`.
 - Built in the Render Tool page the same day (v1.2.13.2): `houseBox` in `src/lib/conceptCardLayout.js` no
   longer enlarges the picture, and the page adds sky from the top of the picture itself (`drawSky` in
   `src/lib/conceptCardPaint.js`).
+
+## 11. Straight cuts of the floor plan (2026-12-20, Michael)
+
+The floor plan is cut out of its sheet with straight lines: boxes, or one outline with straight
+sides. On the page these are the box tool and the Outline tool; for a program they are
+`concept-card/box_cut.sh` and `concept-card/outline_cut.sh`. Michael approved this kind of cut on
+two sheets on 2026-12-20 (a house with a shop, and a barndominium with a porte-cochere).
+
+1. **Draw loose.** The lines sit well outside the outermost lines of the plan (about 30 to 40 px on a
+   sheet 1300 px wide; scale with the sheet), never tight on a wall. The paper inside becomes
+   see-through, so extra room costs nothing. A tight line clips a wall.
+2. **One figure for joined parts.** Parts of the building that touch (a house and its attached shop or
+   garage) go in one box or one outline. A line between them cuts through the building.
+3. **Include what is attached outdoors:** patios, covered porches, a porte-cochere, decks. Their
+   outermost line is the edge of the plan ("patios or exterior walls, whichever is furthest").
+4. **Step the outline in and out.** Where the plan has steps (a porte-cochere hanging below a patio, a
+   patio that sticks out, an L-shaped house with a shop), use the Outline tool and follow those steps.
+   One big rectangle around parts that do not line up leaves empty space inside the cut.
+5. **Overlap figures that must join.** Boxes that should read as one part overlap by a few pixels, so
+   that no white edge is drawn between them.
+6. **Blue dimension strings are left out** ("Leave out blue dimension lines", on by default). This is
+   why the lines may be drawn loose even where blue measurements cross the plan.
+7. **A little dark space, then the white edge.** The straight white edge lies a few pixels outside the
+   lines; the tool does this by itself.
+8. **Look before showing a cut.** Check it part by part (each side, the shop, the patios, the
+   porte-cochere) with vision or by measuring, before it is sent.
+
+Finding the lines: the thick black walls show up as rows and columns of dark pixels. Read the
+outermost walls on each side, then the outline lines of the patios and the other outdoor parts, and
+place each line about 30 to 40 px outside them (scaled with the sheet).
