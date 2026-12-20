@@ -33,10 +33,10 @@ if want flow; then
 fi
 if want syntax; then
   echo "== syntax check of the files of the feature =="
-  for f in src/pages/ConceptCard.jsx src/App.jsx; do
+  for f in src/pages/ConceptCard.jsx src/pages/Library.jsx src/App.jsx; do
     "$REPO/node_modules/.bin/esbuild" "$REPO/$f" --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null > /dev/null && echo "OK $f"
   done
-  for f in src/lib/conceptCardLayout.js src/lib/conceptCardPaint.js; do
+  for f in src/lib/conceptCardLayout.js src/lib/conceptCardPaint.js src/lib/conceptCardRender.js; do
     node --check "$REPO/$f" && echo "OK $f"
   done
 fi

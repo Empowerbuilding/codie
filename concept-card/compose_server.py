@@ -15,7 +15,8 @@ Rockwell, the template's glow and title shadow.
            "title": "The Spur",
            "layout": "single" | "pair",                default: single for 1 plan, pair for 2
            "planWidth": 0.46,                          fraction of the card width (optional)
-           "zoom": 1.18, "roofAt": 0.18                house picture placement (optional)
+           "zoom": 1.0, "roofAt": 0.26                 house picture placement (optional; the defaults are the
+                                                       Render Tool page's, Michael 2026-12-20)
          }
 
 Only Cloudinary and Supabase picture URLs are fetched, so the service cannot be
@@ -40,6 +41,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import card_mockup  # noqa: E402  (builds the card's SVG from the layout rules)
+import card_recipe  # noqa: E402  (builds it from the card's own numbers, as the Render Tool page sends them)
 
 CARD_W = card_mockup.CARD_W
 ALLOWED_HOSTS = ("res.cloudinary.com", "supabase.co")
@@ -81,10 +83,21 @@ def compose(request, folder):
         raise ValueError("layout must be single or pair")
     hero = fetch_image(request["hero"], "hero", folder)
     plan_paths = [fetch_image(p, f"plan{i}", folder) for i, p in enumerate(plans)]
+    if request.get("card"):
+        # The page has worked out the card itself (the download buttons do): its numbers decide everything
+        return card_recipe.draw(request, hero, plan_paths, LOGO, folder)
     plan_width = request.get("planWidth") or {"single": 0.46, "pair": 0.44}[layout]
     svg = card_mockup.build_svg(
         hero, plan_paths, request.get("title") or "", layout, CARD_W,
-        float(request.get("zoom", 1.18)), float(request.get("roofAt", 0.18)), LOGO, float(plan_width),
+        float(request.get("zoom", 1.0)), float(request.get("roofAt", 0.26)), LOGO, float(plan_width),
+        glow_blur=float(request.get("glowBlur", request.get("glowSize", card_mockup.GLOW_BLUR))),
+        title_shift_x=float(request.get("titleShiftX", 0)),
+        title_shift_y=float(request.get("titleShiftY", 0)),
+        house_shift=float(request.get("houseShift", 0)),
+        plan_bottom=float(request.get("planBottom", card_mockup.PLAN_BOTTOM)),
+        plan_shift=float(request.get("planShift", 0)),
+        fade_start=float(request.get("fadeStart", card_mockup.FADE_START)),
+        darkness=float(request.get("darkness", 0.97)),
     )
     svg_path = os.path.join(folder, "card.svg")
     with open(svg_path, "w") as handle:

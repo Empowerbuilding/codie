@@ -9,7 +9,11 @@
 //   - files go in through the "Choose image" inputs
 //   - the plan sheets are cut out by the real cut-out code
 //   - every drawing of the card preview is recorded
-//   - the AI step answers with a made-up picture, and nothing is sent over the network
+//   - the AI step answers with a made-up picture. The page then draws the original picture
+//     and the AI answer on a canvas (the composite), saves it and loads it back from a
+//     blob: address, as in a browser. Nothing is sent over the network.
+//   - the storage and the renders table are stand-ins too (supabase-stub.mjs): "Save to Library" and
+//     opening a saved card write down what they would upload and save.
 //
 // What this cannot show: how the card looks. Colours, fonts and the blur need a real browser.
 import { createRequire } from 'node:module'
@@ -48,6 +52,7 @@ made.files = {
 }
 const pictures = new Map() // address -> { kind, width, height, blocked }
 const blobFiles = new Map() // address of an uploaded file -> the file
+const savedPictures = new Map() // a canvas that was saved as a picture file -> the pretend picture that file "contains"
 const realCreateObjectURL = URL.createObjectURL.bind(URL)
 URL.createObjectURL = (blob) => {
   const url = realCreateObjectURL(blob)
@@ -78,8 +83,10 @@ function paint(width, height, shade) {
 
 function pictureFor(address) {
   if (pictures.has(address)) return pictures.get(address)
-  const file = blobFiles.get(address)
-  return file ? made.files[file.name] : undefined
+  // A blob: address made in this test belongs to an uploaded file or to a canvas that was saved as a picture
+  const created = blobFiles.get(address)
+  if (!created) return undefined
+  return savedPictures.get(created) || made.files[created.name]
 }
 
 /** A pretend picture: it "loads" a moment after its address is set. */
@@ -123,11 +130,13 @@ window.HTMLCanvasElement.prototype.getContext = function () {
     fillStyle: '#000000', strokeStyle: '#000000', lineWidth: 1, lineJoin: 'miter', font: '10px sans-serif',
     textBaseline: 'alphabetic', textAlign: 'start', shadowColor: 'transparent', shadowBlur: 0,
     shadowOffsetX: 0, shadowOffsetY: 0, filter: 'none', imageSmoothingQuality: 'low',
+    globalAlpha: 1, // the opacity of a draw; the glow of a floor plan is the only thing drawn with another value
     fillRect: (...args) => context.calls.push(['fillRect', ...args]),
-    drawImage: (image, x, y, width, height) => {
-      // One record: ['drawImage', picture, x, y, width, height], with the settings attached
-      const record = ['drawImage', image, x, y, width, height].map((n) => (typeof n === 'number' ? Number(n.toFixed(4)) : n))
-      record.settings = { filter: context.filter, fillStyle: context.fillStyle, shadowColor: context.shadowColor }
+    drawImage: (image, ...args) => {
+      // One record: ['drawImage', picture, x, y, width, height], or with a source rectangle first
+      // ['drawImage', picture, sx, sy, sw, sh, x, y, width, height], with the settings attached
+      const record = ['drawImage', image, ...args].map((n) => (typeof n === 'number' ? Number(n.toFixed(4)) : n))
+      record.settings = { filter: context.filter, fillStyle: context.fillStyle, shadowColor: context.shadowColor, globalAlpha: context.globalAlpha }
       context.calls.push(record)
       lastDrawn = image
     },
@@ -162,11 +171,15 @@ globalThis.ImageData = class {
   }
 }
 
-// Saving a canvas as a PNG: the size is written down and a pretend PNG file is handed back at once
+// Saving a canvas as a picture: the size is written down and a pretend picture file is handed back at once.
+// That file "contains" a picture as large as the canvas. The AI step saves its composite this way
+// and then loads it back from a blob: address (see pictureFor).
 const savedPngs = [] // every canvas handed in for saving, with its size
 window.HTMLCanvasElement.prototype.toBlob = function (callback, type) {
   savedPngs.push({ size: this.width, type, draws: this._context.calls })
-  setTimeout(() => callback(new Blob(['pretend PNG'], { type })), 0)
+  const blob = new Blob(['pretend picture'], { type })
+  savedPictures.set(blob, { kind: 'house', width: this.width, height: this.height, compositeOf: this })
+  setTimeout(() => callback(blob), 0)
 }
 
 // "Download" buttons hand the picture to a link, which is clicked; the click is written down instead
@@ -220,39 +233,119 @@ document.fonts = {
   },
 }
 
-// The AI step: answers with a made-up picture and writes the request down
+// The AI step: answers with a made-up picture and writes the request down.
+// The finished card the Inkscape worker drew (see section 5): asked for without a body, answered with a known file.
 const requests = []
-globalThis.fetch = async (address, options) => {
+const fetched = [] // every address asked for without a body
+const WORKER_FILE = 'the card drawn by inkscape'
+const fetchStandIn = async (address, options = {}) => {
+  if (options.method !== 'POST') {
+    fetched.push(address)
+    return { ok: true, status: 200, blob: async () => new Blob([WORKER_FILE], { type: 'image/png' }) }
+  }
   requests.push({ address, method: options.method, headers: options.headers, body: JSON.parse(options.body) })
   return { ok: true, status: 200, json: async () => ({ url: 'https://example.com/ai-result.png' }) }
 }
+globalThis.fetch = fetchStandIn
 
-// The storage used before the AI step: a stand-in that only writes down the upload
+// The storage and the renders table, as stand-ins: everything is only written down, nothing is sent anywhere.
+// The stand-in is used by the AI step (uploading), by "Save to Library" (uploading and saving a row) and
+// by opening a saved card (reading a row). The helper that saves a row is the real one (see build_page.mjs).
 const build = fileURLToPath(new URL('./build/', import.meta.url))
 writeFileSync(path.join(build, 'supabase-stub.mjs'), `
-  export const uploads = []
+  export const uploads = [] // every upload: { name, fileName, size }
+  export const inserts = [] // every row handed in for saving, written down when the attempt is over
+  export const updates = [] // every change handed in for a row: { changes, column, value }
+  export const library = {
+    rows: [], // the rows the Library page lists
+    byId: {}, // the rows a saved card is opened from, by id
+    jobs: {}, // the rows handed to the Inkscape worker, by id, as the worker leaves them
+    jobAnswer: { status: 'done', cardUrl: 'https://example.com/storage/inkscape-card.png' }, // what "the worker" writes into a job
+    refuseInserts: false, // when true, saving a row is refused
+    holdInsert: null, // a promise; while it is pending a row is not saved yet
+  }
+
+  // A query on the renders table. It can be waited for at any point. Every filter given with eq() is applied then.
+  const select = () => {
+    const filters = []
+    const query = {
+      eq(column, value) {
+        filters.push([column, value])
+        return query
+      },
+      order() {
+        return query
+      },
+      async maybeSingle() {
+        return { data: library.byId[filters[0][1]] || library.jobs[filters[0][1]] || null, error: null }
+      },
+      then(resolve, reject) {
+        const rows = library.rows.filter((row) => filters.every(([column, value]) => row[column] === value))
+        return Promise.resolve({ data: rows, error: null }).then(resolve, reject)
+      },
+    }
+    return query
+  }
+
   export const supabase = {
     storage: {
       from: () => ({
         async upload(name, file) {
-          uploads.push({ name, fileName: file.name })
+          uploads.push({ name, fileName: file.name, size: file.size, text: await file.text() })
           return { data: { path: name }, error: null }
         },
         getPublicUrl: (path) => ({ data: { publicUrl: 'https://example.com/storage/' + path } }),
       }),
     },
+    from: () => ({
+      // Saving a row: refused when the test says so, held back while the test asks for that
+      insert(rows) {
+        const [row] = Array.isArray(rows) ? rows : [rows]
+        const save = async () => {
+          if (library.holdInsert) await library.holdInsert
+          inserts.push(row) // written down once the attempt is over
+          if (row.metadata && row.metadata.status === 'queued') {
+            // A job for the Inkscape worker: it gets a number of its own, and "the worker" answers at once
+            const id = 'render-job-' + (Object.keys(library.jobs).length + 1)
+            library.jobs[id] = { id, metadata: Object.assign({}, row.metadata, library.jobAnswer) }
+            return { data: [{ ...row, id }], error: null }
+          }
+          if (library.refuseInserts) return { data: null, error: { message: 'refused by the stand-in' } }
+          return { data: [{ ...row, id: 'saved-card-1' }], error: null }
+        }
+        return { select: save }
+      },
+      select,
+      update(changes) {
+        return {
+          async eq(column, value) {
+            updates.push({ changes, column, value })
+            return { error: null }
+          },
+        }
+      },
+    }),
   }
 `)
 
 /* ---------------- load the real page and React ---------------- */
 
-const { buildPage, BUILD } = await import('./build_page.mjs')
+const { buildPage, buildLibrary, BUILD } = await import('./build_page.mjs')
 const ConceptCard = await buildPage({ supabaseStub: true })
-const { uploads } = await import(pathToFileURL(path.join(BUILD, 'supabase-stub.mjs')).href)
+const { uploads, inserts, updates, library } = await import(pathToFileURL(path.join(BUILD, 'supabase-stub.mjs')).href)
 
 const React = await import('react')
 const { createRoot } = await import('react-dom/client')
-const { MemoryRouter } = await import('react-router-dom')
+const { MemoryRouter, useLocation } = await import('react-router-dom')
+
+// The page address as the router has it, reported by a part that draws nothing
+let where = ''
+let wherePath = ''
+function LocationProbe() {
+  where = useLocation().search
+  wherePath = useLocation().pathname
+  return null
+}
 const { act } = React
 
 /* ---------------- helpers that act like a user ---------------- */
@@ -264,11 +357,12 @@ function check(name, condition, detail = '') {
 }
 
 let root = null
-async function openPage(address = '/concept-card') {
+// `props` are the props Home.jsx gives the page, such as profileId
+async function openPage(address = '/concept-card', props = {}) {
   if (root) await act(async () => root.unmount())
   root = createRoot(document.getElementById('root'))
   await act(async () => {
-    root.render(React.createElement(MemoryRouter, { initialEntries: [address] }, React.createElement(ConceptCard)))
+    root.render(React.createElement(MemoryRouter, { initialEntries: [address] }, React.createElement(ConceptCard, props), React.createElement(LocationProbe)))
   })
   await settle()
 }
@@ -281,6 +375,12 @@ function settle(milliseconds = 80) {
 }
 
 const all = (selector) => [...document.querySelectorAll(selector)]
+/** Waits (in steps a user would not notice) until `condition` holds, for up to `milliseconds`. Returns whether it holds. */
+async function waitFor(condition, milliseconds = 8000) {
+  const until = Date.now() + milliseconds
+  while (!condition() && Date.now() < until) await settle(100)
+  return Boolean(condition())
+}
 const byText = (selector, text) => all(selector).find((element) => element.textContent.trim() === text)
 const notice = () => all('.cc-notice').map((element) => element.textContent.trim())
 const valueLabel = (label) => {
@@ -310,22 +410,53 @@ function preview() {
     if (call[0] === 'fillRect' && calls[index - 1]?.[0] !== 'gradient') start = index
   })
   const last = calls.slice(start)
+  // Two kinds of drawing use a canvas as their picture: the sky above the house picture and the
+  // floor plans. The fade divides the drawing in two: the sky comes before it, the floor plans after it.
+  const fadeAt = last.findIndex((call) => call[0] === 'gradient')
+  const canvases = (after, before) => last.filter((call, index) => call[0] === 'drawImage' && call[1] instanceof window.HTMLCanvasElement && index > after && index < before)
+  // After the fade, every floor plan is drawn twice: first its glow, then the sharp plan. The glow is drawn
+  // from a second canvas that the page makes for it, larger than the plan's box by three times the blur on
+  // every side: the plan itself is drawn on that canvas, blurred. A floor plan is a cut-out: nothing is ever
+  // drawn on it with drawImage. That is how the two kinds of canvas are told apart here.
+  const afterFade = canvases(fadeAt, last.length)
   return {
     calls: last,
+    skies: canvases(-1, fadeAt),
     houses: last.filter((call) => call[0] === 'drawImage' && call[1].picture?.kind === 'house'),
-    plans: last.filter((call) => call[0] === 'drawImage' && call[1] instanceof window.HTMLCanvasElement),
+    glows: afterFade.filter((call) => isGlowCanvas(call[1])), // one entry per draw of a glow; at 150% strength a glow is drawn twice
+    plans: afterFade.filter((call) => !isGlowCanvas(call[1])), // the sharp floor plans, Level 1 first
     logos: last.filter((call) => call[0] === 'drawImage' && call[1].picture?.kind === 'logo'),
     titles: last.filter((call) => call[0] === 'fillText').map((call) => call[1]),
+    // Where the title is drawn: one [text, x, baseline] per fillText. Each line is filled twice (shadow, then letters).
+    titleDraws: last.filter((call) => call[0] === 'fillText').map((call) => call.slice(1, 4)),
+    // The colour stops of the dark fade of this drawing, as [place, colour]: 0 is the top of the card, 1 the bottom
+    fadeStops: last.find((call) => call[0] === 'gradient')?.at(-1).stops,
   }
 }
 
+/** True for a canvas that was made to hold the glow of a floor plan: the plan was drawn on it (blurred). */
+// A floor plan saved with a card is made by drawing its saved picture onto a canvas once. That drawing is
+// of a picture, not of a plan, so it does not make the canvas a glow canvas.
+const isGlowCanvas = (canvas) => canvas._context.calls.some((call) => call[0] === 'drawImage' && !call[1].picture)
+
+/** The labels of the sliders inside a part of the page, in the order they are shown. */
+const sliderLabels = (scope) => [...scope.querySelectorAll('.cc-slider > label')].map((node) => node.textContent)
+const cardControls = () => document.querySelector('.cc-card-controls') // the controls next to the card preview
+const sliderNamed = (id) => all('input[type=range]').find((input) => input.id === id) // a slider, by the id of its input
+const rangeOf = (input) => ['type', 'min', 'max', 'step', 'value'].map((name) => input?.getAttribute(name)).join(' ') // what a slider's tag says about its range
+
 /* ---------------- the tests ---------------- */
+
+// What the two AI buttons say to the AI. The same texts as EXTEND_PROMPT and ZOOMOUT_PROMPT in ConceptCard.jsx.
+const EXTEND_PROMPT = 'Extend this image DOWNWARD to fill a square 1:1 frame: seamlessly continue the front lawn, grass, driveway and landscaping from the existing bottom edge down to the new bottom. CRITICAL: (a) the house, sky, lighting and ALL existing content must remain EXACTLY unchanged - same design, materials, colors and camera; (b) the new lawn must be SHARP and photorealistic - no blur, no bokeh, no soft focus - matching the existing grass texture, color and lighting exactly; (c) no visible seam or tone shift where old meets new. No text, no watermarks.'
+const ZOOMOUT_PROMPT = 'Pull the camera back: zoom OUT so the house spans about 88-90% of the frame width with a visible strip of lawn margin on BOTH the left and right sides - fully visible, not touching or clipped at either edge. Keep the exact same house design, materials, colors, lighting and sky. Keep the house high in the frame (roofline in the upper fifth to quarter). Extend the lawn and driveway naturally below. Photorealistic, seamless, no text, no watermarks.'
 
 const HOUSE = file('house.png')
 const SHEET = file('plan1.png')
 const SHEET2 = file('plan2.png')
 pictures.set('https://example.com/ai-result.png', { kind: 'house', width: 1080, height: 1920 })
-pictures.set('https://example.com/house.jpg', { kind: 'house', width: 400, height: 400 })
+// The picture from the web is wider than it is tall, so the AI step has rows to add below it on the composite
+pictures.set('https://example.com/house.jpg', { kind: 'house', width: 400, height: 300 })
 pictures.set('https://example.com/blocked.png', { kind: 'house', width: 400, height: 400, blocked: true })
 pictures.set('https://example.com/level1.png', { kind: 'sheet', width: 400, height: 300 })
 pictures.set('https://example.com/missing.png', null)
@@ -334,33 +465,94 @@ pictures.set(pathToFileURL(path.join('/home/node/.openclaw/workspace/repos/rende
 console.log('1. The page as it opens')
 await openPage()
 check('the preview shows the logo', preview().logos.length === 1, JSON.stringify(preview().calls.map((c) => c[0])))
-check('nothing else is on the preview yet', preview().houses.length === 0 && preview().plans.length === 0)
+check('nothing else is on the preview yet', preview().houses.length === 0 && preview().plans.length === 0 && preview().glows.length === 0)
 check('the title font was asked for', fontLoads.includes('italic bold 122px Bitter'), fontLoads.join(', '))
-check('the plan size starts at 46% for one plan', valueLabel('Floor plan size') === '46%', valueLabel('Floor plan size'))
-check('the plan height starts at 91%', valueLabel('Floor plan height') === '91%', valueLabel('Floor plan height'))
+// Since v1.2.13.7 a card with one plan shows it 70% of the card wide (it was 46%), and the slider goes from 30 to 85.
+check('the plan size starts at 70% for one plan', valueLabel('Floor plan size') === '70%', valueLabel('Floor plan size'))
+check('the plan size slider goes from 30 to 85', rangeOf(sliderNamed('cc-slider-floor-plan-size')) === 'range 30 85 1 70', rangeOf(sliderNamed('cc-slider-floor-plan-size')))
+check('the plan height starts at 88%', valueLabel('Floor plan height') === '88%', valueLabel('Floor plan height'))
+check('the card controls show the three floor plan sliders and the two title sliders of the Positioning group, then the four "Dark and glow" sliders; the house sliders come once a picture is loaded',
+  cardControls().querySelector('.cc-sub-title')?.textContent === 'Positioning'
+  && JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(['Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']),
+  JSON.stringify(sliderLabels(cardControls())))
+check('"Floor plans left/right" starts centered', valueLabel('Floor plans left/right') === 'centered', valueLabel('Floor plans left/right'))
+check('"Title left/right" starts centered', valueLabel('Title left/right') === 'centered', valueLabel('Title left/right'))
+check('"Title up/down" starts at "normal"', valueLabel('Title up/down') === 'normal', valueLabel('Title up/down'))
+check('the Step 1 block shows no slider', all('.cc-step')[0].querySelectorAll('.cc-slider').length === 0)
 
 console.log('2. A house picture is uploaded')
 await chooseFile(document.querySelector('input[type=file]'), HOUSE)
 await settle()
 check('the picture is shown', document.querySelector('.cc-house-image')?.getAttribute('src')?.startsWith('blob:'))
 check('the AI button is there', Boolean(byText('button', 'Extend the bottom with AI')))
-check('the two house sliders are there', valueLabel('House zoom') === '1.18' && valueLabel('House height') === '18%')
+// The house sliders used to be in Step 1. They are now part of the Positioning group of Step 3.
+const houseSliderCount = (label) => all('label').filter((node) => node.textContent === label).length
+check('the two house sliders are there, once each on the page (in Step 3 now)', houseSliderCount('House zoom') === 1 && houseSliderCount('House height') === 1, `${houseSliderCount('House zoom')} and ${houseSliderCount('House height')}`)
+check('the Step 1 block no longer shows "House zoom"', !all('.cc-step')[0].textContent.includes('House zoom'))
+check('the twelve sliders are shown in the card controls, in this order: the eight of the Positioning group, then the four of the "Dark and glow" group',
+  JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(['House zoom', 'House height', 'House left/right', 'Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']),
+  JSON.stringify(sliderLabels(cardControls())))
+check('the two house sliders are there', valueLabel('House zoom') === '1.00' && valueLabel('House height') === '26%', `${valueLabel('House zoom')} and ${valueLabel('House height')}`)
+check('"House left/right" starts centered', valueLabel('House left/right') === 'centered', valueLabel('House left/right'))
 check('the preview shows the house picture', preview().houses.length === 1)
 check('no AI request was made', requests.length === 0)
 check('no notice is shown', notice().length === 0, notice().join(' | '))
 const zoomDraw = preview().houses[0]
-check('at zoom 1.18 the picture is 1.18 x 720 px wide on the preview', Math.abs(zoomDraw[4] - 720 * 1.18) < 1e-6, String(zoomDraw[4]))
-check('the roof line (a quarter of the way down the picture) sits at 18% of the card', Math.abs(zoomDraw[3] + 0.25 * zoomDraw[5] - 0.18 * 720) < 1e-6, String(zoomDraw[3] + 0.25 * zoomDraw[5]))
+check('at zoom 1.00 the picture is 1.00 x 720 px wide on the preview', Math.abs(zoomDraw[4] - 720) < 1e-6, String(zoomDraw[4]))
+check('the roof line (a quarter of the way down the picture) sits at 26% of the card', Math.abs(zoomDraw[3] + 0.25 * zoomDraw[5] - 0.26 * 720) < 1e-6, String(zoomDraw[3] + 0.25 * zoomDraw[5]))
+// The picture has a quarter of its height as sky. A roof line at 26% is lower than that, so the picture
+// starts 7.2 px below the top of the card and the tool fills the space above it with sky.
+check('the picture starts 7.2 px below the top of the card, 720 px wide (not enlarged to reach the roof line)', Math.abs(zoomDraw[3] - 7.2) < 1e-6 && Math.abs(zoomDraw[4] - 720) < 1e-6, `${zoomDraw[3]} and ${zoomDraw[4]}`)
+const skyDraw = preview().skies[0]
+check('the space above the picture is filled with sky: from the top of the card, as wide as the picture, down over the top of it (7.2 px of gap + 7.2 px of overlap)',
+  Boolean(skyDraw) && skyDraw[3] === 0 && Math.abs(skyDraw[2] - zoomDraw[2]) < 1e-6 && Math.abs(skyDraw[4] - zoomDraw[4]) < 1e-6 && Math.abs(skyDraw[5] - 14.4) < 1e-6,
+  skyDraw ? String(skyDraw.slice(2, 6)) : 'no sky drawn')
+check('only one sky is drawn per drawing', preview().skies.length === 1, String(preview().skies.length))
+const skyCalls = skyDraw[1]._context.calls // what was drawn on the second canvas that holds the sky
+check('the sky is the top 5% of the house picture, stretched', skyCalls[0][0] === 'drawImage' && skyCalls[0][1].picture?.kind === 'house' && skyCalls[0].slice(2, 6).join(',') === '0,0,400,20', JSON.stringify(skyCalls[0]?.slice(0, 6)))
+check('   blurred on its own canvas', skyCalls[0].settings.filter === 'blur(8.64px)', skyCalls[0].settings.filter)
+check('   and faded out where it meets the picture', skyCalls.at(-1)[0] === 'fillRect' && skyCalls.at(-2)[0] === 'gradient' && skyCalls.at(-2).at(-1).stops.at(-1)[1] === 'rgba(0, 0, 0, 0)', JSON.stringify(skyCalls.map((call) => call[0])))
 
 const zoomInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-zoom')
+await act(async () => setInput(zoomInput, 1.3))
+await settle()
+check('at zoom 1.3 the picture is 1.3 x 720 px wide on the preview', Math.abs(preview().houses.at(-1)[4] - 720 * 1.3) < 1e-6, String(preview().houses.at(-1)[4]))
 await act(async () => setInput(zoomInput, 1))
 await settle()
 const zoomedOut = preview().houses.at(-1)
-check('at zoom 1.0 the square picture is enlarged to cover the bottom of the card', zoomedOut[3] + zoomedOut[5] >= 720, `bottom at ${zoomedOut[3] + zoomedOut[5]}`)
+check('at zoom 1.0 the picture is 720 px wide and its bottom is not above the bottom of the card', Math.abs(zoomedOut[4] - 720) < 1e-6 && zoomedOut[3] + zoomedOut[5] >= 720, `${zoomedOut[4]} and bottom at ${zoomedOut[3] + zoomedOut[5]}`)
 const heightInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-height')
 await act(async () => setInput(heightInput, 30))
 await settle()
+const lowered = preview().houses.at(-1)
 check('the roof line follows the "House height" slider', valueLabel('House height') === '30%')
+check('a higher number moves the house down without zooming in: same width, top 28.8 px lower (from 7.2 to 36 px), roof line at 30% of the card',
+  Math.abs(lowered[4] - zoomedOut[4]) < 1e-6 && Math.abs(lowered[3] - zoomedOut[3] - 28.8) < 1e-6 && Math.abs(lowered[3] + 0.25 * lowered[5] - 0.3 * 720) < 1e-6,
+  `${lowered[3]} and ${lowered[4]}`)
+check('more sky is added above the house: 36 px of gap, faded out over the next 36 px', Math.abs(preview().skies.at(-1)[5] - 72) < 1e-6, String(preview().skies.at(-1)?.[5]))
+// The lowest roof line: the picture alone is not tall enough to reach the bottom of the card, so it is enlarged for that
+await act(async () => setInput(heightInput, 12))
+await settle()
+const lowest = preview().houses.at(-1)
+check('at 12% the picture is enlarged to 844.8 px so that it still reaches the bottom of the card', Math.abs(lowest[4] - 844.8) < 1e-6 && Math.abs(lowest[3] + lowest[5] - 720) < 1e-6, `${lowest[4]} and bottom at ${lowest[3] + lowest[5]}`)
+check('   and no sky is needed, because the picture also reaches the top of the card', lowest[3] <= 0 && preview().skies.length === 0)
+await act(async () => setInput(heightInput, 30))
+await settle()
+
+const shiftInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-left/right')
+await act(async () => setInput(shiftInput, 10))
+await settle()
+const moved = preview().houses.at(-1)
+check('moving "House left/right" moves the house picture sideways in what is drawn: 10% = 72 px to the right, same height',
+  Math.abs(moved[2] - (lowered[2] + 72)) < 1e-6 && Math.abs(moved[3] - lowered[3]) < 1e-6 && Math.abs(moved[4] - lowered[4]) < 1e-6, `${moved[2]} and ${moved[3]}`)
+check('   the value reads "10% right"', valueLabel('House left/right') === '10% right', valueLabel('House left/right'))
+check('   the sky above the picture moves with it', Math.abs(preview().skies.at(-1)[2] - moved[2]) < 1e-6, String(preview().skies.at(-1)?.[2]))
+await act(async () => setInput(shiftInput, -10))
+await settle()
+check('   a negative value moves it to the left and reads "10% left"', Math.abs(preview().houses.at(-1)[2] - (lowered[2] - 72)) < 1e-6 && valueLabel('House left/right') === '10% left', `${preview().houses.at(-1)[2]} and ${valueLabel('House left/right')}`)
+await act(async () => setInput(shiftInput, 0))
+await settle()
+check('   back at 0 it reads "centered" and the picture is centred again', valueLabel('House left/right') === 'centered' && Math.abs(preview().houses.at(-1)[2] - lowered[2]) < 1e-6)
 
 console.log('3. A plan sheet is uploaded for Level 1 (cut out through the Web Worker path)')
 await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
@@ -368,11 +560,125 @@ await settle(400)
 check('a worker was started', made.workers === 1, String(made.workers))
 check('the cut-out is shown with the inside check', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
 check('the cut-out can be downloaded', Boolean(byText('button', 'Download transparent PNG')))
-check('the preview shows one floor plan, blurred and sharp', preview().plans.length === 2, String(preview().plans.length))
-const planDraw = preview().plans[0]
-check('the plan is 46% of the card wide', Math.abs(planDraw[4] - 0.46 * 720) < 1e-6, String(planDraw[4]))
-check('the plan ends at 91% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.91 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
-check('the glow copy is blurred by 19 px on a 1280 card, scaled to the preview', planDraw.settings.filter.startsWith('blur(10.') && preview().plans[1].settings.filter === 'none', planDraw.settings.filter)
+check('the preview shows one floor plan, blurred and sharp', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
+const planDraw = preview().plans[0] // the sharp plan
+check('the plan is 70% of the card wide (504 px of 720)', Math.abs(planDraw[4] - 0.70 * 720) < 1e-6, String(planDraw[4]))
+check('the plan ends at 88% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.88 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
+// The glow is not drawn straight onto the card (there a blur is cut off at the edges of the plan's box). The page makes a
+// second canvas for it, larger than the box by three times the blur on every side, draws the plan on it with the blur,
+// and draws that canvas onto the card with no filter. On the 720 px preview a glow size of 34 px on a 1280 card (the usual size since v1.2.13.7) is 19.125 px.
+const blurOnPreview = 34 * 720 / 1280
+const margin = 3 * blurOnPreview // 57.375 px
+const [glowDraw] = preview().glows
+const drawnOnGlow = glowDraw[1]._context.calls // what was drawn on the second canvas that holds the glow
+check('the glow copy is blurred by 34 px on a 1280 card, scaled to the preview, on a canvas of its own',
+  drawnOnGlow.length === 1 && drawnOnGlow[0][0] === 'drawImage' && drawnOnGlow[0][1] === planDraw[1] && drawnOnGlow[0].settings.filter === `blur(${blurOnPreview}px)`,
+  JSON.stringify(drawnOnGlow.map((call) => [call[0], call[1] === planDraw[1] ? 'the plan' : 'something else', call.settings.filter])))
+check('   that canvas is larger than the plan box by 3 x 19.125 px on every side (619 px wide for a 504 px plan)',
+  Math.abs(glowDraw[1].width - (planDraw[4] + 2 * margin)) < 1 && Math.abs(glowDraw[1].height - (planDraw[5] + 2 * margin)) < 1, `${glowDraw[1].width} x ${glowDraw[1].height} for a plan ${planDraw[4]} px wide`)
+check('   and the plan is drawn on it in the middle, a margin of 57.375 px from every edge',
+  Math.abs(drawnOnGlow[0][2] - margin) < 1e-6 && Math.abs(drawnOnGlow[0][3] - margin) < 1e-6 && Math.abs(drawnOnGlow[0][4] - planDraw[4]) < 1e-6 && Math.abs(drawnOnGlow[0][5] - planDraw[5]) < 1e-6,
+  drawnOnGlow[0].slice(2, 6).join(', '))
+check('the glow canvas is drawn onto the card over the plan box and the margin around it (the glow is not cut off at the edges of the box), with no filter and at full opacity',
+  Math.abs(glowDraw[2] - (planDraw[2] - margin)) < 1e-6 && Math.abs(glowDraw[3] - (planDraw[3] - margin)) < 1e-6 && Math.abs(glowDraw[4] - (planDraw[4] + 2 * margin)) < 1e-6 && Math.abs(glowDraw[5] - (planDraw[5] + 2 * margin)) < 1e-6
+  && glowDraw.settings.filter === 'none' && glowDraw.settings.globalAlpha === 1,
+  `${glowDraw.slice(2, 6).join(', ')}, filter ${glowDraw.settings.filter}, opacity ${glowDraw.settings.globalAlpha}`)
+check('   just before the sharp plan, which is drawn in its box with no filter and at full opacity',
+  preview().calls.indexOf(glowDraw) < preview().calls.indexOf(planDraw) && preview().calls.indexOf(glowDraw) === preview().calls.indexOf(planDraw) - 1
+  && planDraw.settings.filter === 'none' && planDraw.settings.globalAlpha === 1,
+  `${planDraw.settings.filter} and ${planDraw.settings.globalAlpha}`)
+
+console.log('   The "Dark and glow" sliders')
+// The four sliders of the second group of the card controls. On the 720 px preview, one percent of the card is 7.2 px,
+// and a glow size of 34 px on a 1280 card is 34 x 720 / 1280 = 19.125 px.
+const glowSizeInput = sliderNamed('cc-slider-glow-size')
+const glowStrengthInput = sliderNamed('cc-slider-glow-strength')
+const fadeStartInput = sliderNamed('cc-slider-dark-starts-at')
+const darknessInput = sliderNamed('cc-slider-darkness')
+const groupTitles = () => [...cardControls().querySelectorAll('.cc-sub-title')].map((node) => node.textContent)
+check('the "Dark and glow" group is the second group of the card controls, right after Positioning and before Spacing', JSON.stringify(groupTitles()) === JSON.stringify(['Positioning', 'Dark and glow', 'Spacing']), JSON.stringify(groupTitles()))
+// What the blocks of the card controls are, from the title field to the buttons. The Spacing block holds the control for the base of the house.
+const blockKinds = () => [...cardControls().children].map((child) => child.classList.contains('cc-positioning') ? `group "${child.querySelector('.cc-sub-title')?.textContent}"` : child.classList.contains('cc-spacing') ? `block "${child.querySelector('.cc-sub-title')?.textContent}"` : child.classList.contains('cc-buttons') ? 'buttons' : 'title field')
+check('   each group is a block of its own, in that order, after the title field and before the Spacing block and the download buttons',
+  blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | block "Spacing" | buttons', blockKinds().join(' | '))
+check('the four sliders are range inputs with the right ranges, steps and start values (34 px, 100%, 40%, 97%)',
+  rangeOf(glowSizeInput) === 'range 0 60 1 34' && rangeOf(glowStrengthInput) === 'range 0 200 10 100' && rangeOf(fadeStartInput) === 'range 20 60 1 40' && rangeOf(darknessInput) === 'range 50 100 1 97',
+  [glowSizeInput, glowStrengthInput, fadeStartInput, darknessInput].map(rangeOf).join(' | '))
+check('the values read "34 px", "100%", "40%" and "97%"',
+  valueLabel('Glow size') === '34 px' && valueLabel('Glow strength') === '100%' && valueLabel('Dark starts at') === '40%' && valueLabel('Darkness') === '97%',
+  [valueLabel('Glow size'), valueLabel('Glow strength'), valueLabel('Dark starts at'), valueLabel('Darkness')].join(', '))
+check('while the four are at their usual values, none of them is in the page address',
+  !/glowSize=|glowStrength=|fadeStart=|darkness=/.test(where), where)
+
+// Glow size: the blur used on the glow canvas of the plan, and the size of that canvas
+const previewBlur = (glowSize) => glowSize * 720 / 1280 // a glow size is in pixels on a 1280 card
+const blurOnGlowCanvas = (glow) => glow[1]._context.calls[0].settings.filter // the filter the plan was drawn with on the glow canvas
+await act(async () => setInput(glowSizeInput, 40))
+await settle()
+const wideGlow = preview().glows[0]
+const wideMargin = 3 * previewBlur(40) // 67.5 px
+check('moving "Glow size" to 40 changes the blur used on the glow canvas: 40 px on a 1280 card is 22.5 px on the preview', blurOnGlowCanvas(wideGlow) === 'blur(22.5px)', blurOnGlowCanvas(wideGlow))
+check('   the glow canvas grows with it: drawn 67.5 px beyond the plan box on every side, and that much larger',
+  Math.abs(wideGlow[2] - (planDraw[2] - wideMargin)) < 1e-6 && Math.abs(wideGlow[3] - (planDraw[3] - wideMargin)) < 1e-6 && Math.abs(wideGlow[4] - (planDraw[4] + 2 * wideMargin)) < 1e-6 && Math.abs(wideGlow[5] - (planDraw[5] + 2 * wideMargin)) < 1e-6
+  && Math.abs(wideGlow[1].width - (planDraw[4] + 2 * wideMargin)) < 1 && Math.abs(wideGlow[1].height - (planDraw[5] + 2 * wideMargin)) < 1,
+  `${wideGlow.slice(2, 6).join(', ')}`)
+check('   the sharp plan does not move', Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6 && Math.abs(preview().plans[0][4] - planDraw[4]) < 1e-6)
+check('   the value reads "40 px"', valueLabel('Glow size') === '40 px', valueLabel('Glow size'))
+check('   and the setting is written into the page address: glowSize=40', where.includes('glowSize=40'), where)
+await act(async () => setInput(glowSizeInput, 0))
+await settle()
+check('at 0 px no glow is drawn: only the sharp plan, in its usual place', preview().glows.length === 0 && preview().plans.length === 1 && Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6, `${preview().glows.length} glow draw(s)`)
+await act(async () => setInput(glowSizeInput, 34))
+await settle()
+check('   back at 34 px the glow is drawn again, blurred by 19.125 px', preview().glows.length === 1 && blurOnGlowCanvas(preview().glows[0]) === 'blur(19.125px)', preview().glows.length ? blurOnGlowCanvas(preview().glows[0]) : 'no glow')
+check('   and it is left out of the page address again, back at its usual value', !where.includes('glowSize='), where)
+
+// Glow strength: how many times the glow is drawn, and at what opacity
+const glowOpacities = () => preview().glows.map((draw) => draw.settings.globalAlpha)
+check('at 100% the glow is drawn once, at full opacity', preview().glows.length === 1 && glowOpacities().join() === '1', glowOpacities().join())
+await act(async () => setInput(glowStrengthInput, 50))
+await settle()
+check('moving "Glow strength" to 50 draws the glow once at half opacity; the sharp plan is still drawn at full opacity',
+  preview().glows.length === 1 && glowOpacities().join() === '0.5' && preview().plans.length === 1 && preview().plans[0].settings.globalAlpha === 1,
+  `${preview().glows.length} glow draw(s) at ${glowOpacities().join()}`)
+check('   the value reads "50%"', valueLabel('Glow strength') === '50%', valueLabel('Glow strength'))
+check('   and the setting is written into the page address: glowStrength=50', where.includes('glowStrength=50'), where)
+await act(async () => setInput(glowStrengthInput, 150))
+await settle()
+check('   to 150 draws it twice, at full opacity and then at half', preview().glows.length === 2 && glowOpacities().join() === '1,0.5', glowOpacities().join())
+check('   both draws come from the same glow canvas, just before the sharp plan',
+  preview().glows[0][1] === preview().glows[1][1] && preview().calls.indexOf(preview().glows[1]) === preview().calls.indexOf(preview().plans[0]) - 1)
+await act(async () => setInput(glowStrengthInput, 0))
+await settle()
+check('   to 0 draws no glow: only the sharp plan', preview().glows.length === 0 && preview().plans.length === 1, `${preview().glows.length} glow draw(s)`)
+await act(async () => setInput(glowStrengthInput, 100))
+await settle()
+check('   back at 100% the glow is drawn once at full opacity', preview().glows.length === 1 && glowOpacities().join() === '1', glowOpacities().join())
+check('   and it is left out of the page address again', !where.includes('glowStrength='), where)
+
+// Dark starts at, and Darkness: the colour stops of the fade gradient
+const fadeStops = () => preview().fadeStops.map(([at, color]) => `${at} ${color}`).join(', ')
+const usualStops = '0.4 rgba(0, 0, 0, 0), 0.6 rgba(0, 0, 0, 0.74), 0.85 rgba(0, 0, 0, 0.93), 1 rgba(0, 0, 0, 0.97)'
+check('at the start values the fade gradient has the four usual stops', fadeStops() === usualStops, fadeStops())
+await act(async () => setInput(fadeStartInput, 20))
+await settle()
+check('moving "Dark starts at" to 20 moves the stops of the fade gradient up the card: 0.2, 0.4667, 0.8 and 1, with the same colours',
+  fadeStops() === '0.2 rgba(0, 0, 0, 0), 0.4667 rgba(0, 0, 0, 0.74), 0.8 rgba(0, 0, 0, 0.93), 1 rgba(0, 0, 0, 0.97)', fadeStops())
+check('   the value reads "20%"', valueLabel('Dark starts at') === '20%', valueLabel('Dark starts at'))
+check('   and the setting is written into the page address: fadeStart=20', where.includes('fadeStart=20'), where)
+await act(async () => setInput(fadeStartInput, 40))
+await settle()
+check('   back at 40 the stops are the usual ones', fadeStops() === usualStops, fadeStops())
+await act(async () => setInput(darknessInput, 100))
+await settle()
+check('moving "Darkness" to 100 makes the bottom of the card fully black: the colours become 0, 0.7629, 0.9588 and 1 at the usual places',
+  fadeStops() === '0.4 rgba(0, 0, 0, 0), 0.6 rgba(0, 0, 0, 0.7629), 0.85 rgba(0, 0, 0, 0.9588), 1 rgba(0, 0, 0, 1)', fadeStops())
+check('   the value reads "100%"', valueLabel('Darkness') === '100%', valueLabel('Darkness'))
+check('   and the setting is written into the page address: darkness=100', where.includes('darkness=100'), where)
+await act(async () => setInput(darknessInput, 97))
+await settle()
+check('   back at 97 the colours are the usual ones', fadeStops() === usualStops, fadeStops())
+check('none of the four sliders moves the floor plan', Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6 && Math.abs(preview().plans[0][3] - planDraw[3]) < 1e-6 && Math.abs(preview().plans[0][4] - planDraw[4]) < 1e-6)
 
 console.log('4. Level 2 is added, so two plans go on the card')
 await act(async () => byText('button', 'Add a Level 2 plan').click())
@@ -381,59 +687,207 @@ check('a second plan block appears', all('.cc-plan').length === 2)
 await chooseFile(all('.cc-plan input[type=file]')[1], SHEET2)
 await settle(400)
 check('the plan size slider switches to 44% for two plans', valueLabel('Floor plan size') === '44%', valueLabel('Floor plan size'))
-const [leftDraw, , rightDraw] = preview().plans
+const [leftDraw, rightDraw] = preview().plans // the sharp plans; their glows are drawn just before them
 check('both plans are 44% wide', Math.abs(leftDraw[4] - 0.44 * 720) < 1e-6 && Math.abs(rightDraw[4] - 0.44 * 720) < 1e-6)
 check('Level 1 is on the left and Level 2 on the right, with a gap of 3% of the card', leftDraw[2] < rightDraw[2] && Math.abs(rightDraw[2] - (leftDraw[2] + leftDraw[4]) - 0.03 * 720) < 1e-6, `${leftDraw[2]} and ${rightDraw[2]}`)
-check('both end at 91%', Math.abs(leftDraw[3] + leftDraw[5] - 0.91 * 720) < 1e-6 && Math.abs(rightDraw[3] + rightDraw[5] - 0.91 * 720) < 1e-6)
+check('both end at 88%', Math.abs(leftDraw[3] + leftDraw[5] - 0.88 * 720) < 1e-6 && Math.abs(rightDraw[3] + rightDraw[5] - 0.88 * 720) < 1e-6)
+check('each plan has its own glow canvas, drawn just before the plan: two glows and two sharp plans',
+  preview().glows.length === 2 && preview().glows[0][1] !== preview().glows[1][1]
+  && preview().calls.indexOf(preview().glows[0]) === preview().calls.indexOf(leftDraw) - 1 && preview().calls.indexOf(preview().glows[1]) === preview().calls.indexOf(rightDraw) - 1,
+  `${preview().glows.length} glow draw(s)`)
+check('each glow canvas holds its own plan, blurred by 19.125 px',
+  preview().glows.every((glow, index) => glow[1]._context.calls.length === 1 && glow[1]._context.calls[0][1] === preview().plans[index][1] && blurOnGlowCanvas(glow) === 'blur(19.125px)'),
+  preview().glows.map((glow) => blurOnGlowCanvas(glow)).join(' | '))
+
+// The "Floor plans left/right" slider moves both plans sideways, by a share of the card width
+const planShiftInput = all('input[type=range]').find((input) => input.id === 'cc-slider-floor-plans-left/right')
+await act(async () => setInput(planShiftInput, 5))
+await settle()
+const [shiftLeft, shiftRight] = preview().plans // the sharp plans
+check('moving "Floor plans left/right" moves both floor plans sideways in what is drawn: 5% = 36 px to the right',
+  Math.abs(shiftLeft[2] - (leftDraw[2] + 36)) < 1e-6 && Math.abs(shiftRight[2] - (rightDraw[2] + 36)) < 1e-6 && Math.abs(shiftLeft[3] - leftDraw[3]) < 1e-6,
+  `${shiftLeft[2]} and ${shiftRight[2]}`)
+check('   the value reads "5% right"', valueLabel('Floor plans left/right') === '5% right', valueLabel('Floor plans left/right'))
+await act(async () => setInput(planShiftInput, 0))
+await settle()
+check('   back at 0 it reads "centered" and the plans are where they were', valueLabel('Floor plans left/right') === 'centered' && Math.abs(preview().plans[0][2] - leftDraw[2]) < 1e-6, valueLabel('Floor plans left/right'))
 
 const titleInput = document.getElementById('cc-title')
 await act(async () => setInput(titleInput, 'The Spur'))
 await settle()
 check('the title is drawn on the preview', preview().titles.includes('The Spur'), preview().titles.join(' | '))
 
-console.log('5. Downloads')
-await act(async () => byText('button', 'Download PNG 1280').click())
+// The two title sliders move the title that is drawn. On the 720 px preview the title starts at
+// x = 72 x 720 / 1280 = 40.5 and baseline = 111.4 x 720 / 1280 = 62.6625. One percent of the card is 7.2 px.
+console.log('   The two title sliders')
+const titleXInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-left/right')
+const titleYInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-up/down')
+const titleDraws = () => preview().titleDraws
+const titleXs = () => titleDraws().map((draw) => draw[1])
+const titleBaselines = () => titleDraws().map((draw) => draw[2])
+const titlePlaces = () => titleDraws().map(([text, x, baseline]) => `${text} at x ${x}, baseline ${baseline}`).join(' | ')
+// True when every number in `values` is within a millionth of `expected`
+const allNear = (values, expected) => values.length > 0 && values.every((value) => Math.abs(value - expected) < 1e-6)
+const attribute = (input, name) => input?.getAttribute(name)
+check('both title sliders are range inputs: left/right from -10 to 20 and up/down from -2 to 15, in steps of 1',
+  attribute(titleXInput, 'type') === 'range' && attribute(titleXInput, 'min') === '-10' && attribute(titleXInput, 'max') === '20' && attribute(titleXInput, 'step') === '1'
+  && attribute(titleYInput, 'type') === 'range' && attribute(titleYInput, 'min') === '-2' && attribute(titleYInput, 'max') === '15' && attribute(titleYInput, 'step') === '1',
+  `${attribute(titleXInput, 'min')} to ${attribute(titleXInput, 'max')} and ${attribute(titleYInput, 'min')} to ${attribute(titleYInput, 'max')}`)
+check('with no shift the title is drawn at x 40.5 and baseline 62.6625 (twice: shadow and letters)', allNear(titleXs(), 40.5) && allNear(titleBaselines(), 62.6625) && titleDraws().length === 2, titlePlaces())
+await act(async () => setInput(titleXInput, 10))
 await settle()
-await act(async () => byText('button', 'Download PNG 2048').click())
+check('moving "Title left/right" moves the title sideways in what is drawn: 10% = 72 px to the right (x 112.5), same baseline',
+  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 62.6625), titlePlaces())
+check('   the value reads "10% right"', valueLabel('Title left/right') === '10% right', valueLabel('Title left/right'))
+await act(async () => setInput(titleXInput, -5))
 await settle()
-check('two PNG files were handed to the browser', downloads.map((d) => d.name).join(', ') === 'concept-card-1280.png, concept-card-2048.png', downloads.map((d) => d.name).join(', '))
-const exported = savedPngs
-check('the PNGs were made from canvases of 1280 and 2048 px', exported.map((png) => png.size).join(',') === '1280,2048', exported.map((png) => png.size).join(','))
-check('the PNGs are PNG files', exported.every((png) => png.type === 'image/png'))
-check('the 2048 px PNG draws the title at 1.6 times the size of the 1280 px card', exported[1].draws.some((call) => call[0] === 'fillText' && call[1] === 'The Spur' && call[2] === 115.2 && call[3] === 267.2), JSON.stringify(exported[1].draws.filter((call) => call[0] === 'fillText').map((call) => call.slice(1, 5))))
-check('no notice about the PNG', notice().length === 0, notice().join(' | '))
+check('   a negative value moves it to the left (x 4.5) and reads "5% left"', allNear(titleXs(), 40.5 - 36) && valueLabel('Title left/right') === '5% left', `${titlePlaces()} and ${valueLabel('Title left/right')}`)
+await act(async () => setInput(titleXInput, 0))
+await settle()
+check('   back at 0 it reads "centered" and the title is drawn where it was', valueLabel('Title left/right') === 'centered' && allNear(titleXs(), 40.5), valueLabel('Title left/right'))
+await act(async () => setInput(titleYInput, 5))
+await settle()
+check('moving "Title up/down" moves the title up or down in what is drawn: 5% = 36 px down (baseline 98.6625), same x',
+  allNear(titleBaselines(), 62.6625 + 36) && allNear(titleXs(), 40.5), titlePlaces())
+check('   the value reads "5% down"', valueLabel('Title up/down') === '5% down', valueLabel('Title up/down'))
+await act(async () => setInput(titleYInput, -2))
+await settle()
+check('   a negative value moves it up (2% = 14.4 px, baseline 48.2625) and reads "2% up"', allNear(titleBaselines(), 62.6625 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+await act(async () => setInput(titleYInput, 0))
+await settle()
+check('   back at 0 it reads "normal" and the title is drawn where it was', valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 62.6625), valueLabel('Title up/down'))
 
+console.log('5. Downloads')
+// Since 2026-12-20 the finished PNG is drawn by Inkscape (see renderedCardPng in ConceptCard.jsx): the page hands the
+// Inkscape worker the card's numbers in a queued row of the renders table and waits for the PNG. In this stand-in
+// the worker answers at once, with a known file (library.jobAnswer in the stand-in for the table).
+const U5 = uploads.length
+const savedBeforeDownloads = savedPngs.length // canvases handed in for saving before the downloads
+const toReference = 1280 / 720 // the preview is 720 px wide; the numbers in a job are for a 1280 px card
+const round4 = (value) => Math.round(value * 10000) / 10000
+// The preview's numbers are rounded to 4 decimals, so a scaled one can be a few ten-thousandths off
+const nearly = (a, b) => Math.abs(a - b) < 0.002
+const boxSides = ['x', 'y', 'width', 'height']
+const buttonTextsNow = () => all('.cc-buttons button').map((button) => `${button.textContent.trim()}${button.disabled ? ' (switched off)' : ''}`)
+const jobRows = () => inserts.filter((row) => row.metadata?.status === 'queued')
+const savedRows = () => inserts.filter((row) => row.is_favorited === true)
+const fileBehind = (download) => blobFiles.get(download.address) // the file behind a download
+
+await act(async () => byText('button', 'Download PNG 1280').click())
+check('while Inkscape draws, that button says so, and the other download button is switched off until it is done',
+  buttonTextsNow().join(' | ') === 'Rendering in Inkscape... (switched off) | Download PNG 2048 (switched off) | 💾 Save to Library', buttonTextsNow().join(' | '))
+await waitFor(() => downloads.length === 1)
+await act(async () => byText('button', 'Download PNG 2048').click())
+await waitFor(() => downloads.length === 2)
+check('two PNG files were handed to the browser', downloads.map((d) => d.name).join(', ') === 'concept-card-1280.png, concept-card-2048.png', downloads.map((d) => d.name).join(', '))
+const handedFiles = await Promise.all(downloads.map(async (download) => ({ type: fileBehind(download)?.type, text: await fileBehind(download)?.text() })))
+check('both are the PNG Inkscape drew (the worker\'s file, fetched from its address); no card was drawn in the browser for them',
+  handedFiles.map((file) => `${file.type} ${file.text}`).join(' | ') === `image/png ${WORKER_FILE} | image/png ${WORKER_FILE}`
+  && savedPngs.slice(savedBeforeDownloads).every((png) => png.size !== 1280 && png.size !== 2048),
+  `${JSON.stringify(handedFiles)} and canvases handed in since: ${savedPngs.slice(savedBeforeDownloads).map((png) => png.size).join(', ')}`)
+check('the worker\'s file was fetched from the address it wrote into the row, once per download',
+  fetched.join(' | ') === 'https://example.com/storage/inkscape-card.png | https://example.com/storage/inkscape-card.png', fetched.join(' | '))
+check('each download is one job for Inkscape: two rows marked as queued, for a 1280 and a 2048 px card',
+  jobRows().length === 2 && jobRows().map((row) => `${row.metadata.size}/${row.options.size}`).join(',') === '1280/1280,2048/2048',
+  JSON.stringify(jobRows().map((row) => [row.metadata.size, row.options.size])))
+const firstJob = jobRows()[0]
+check('a job is not a saved card: of the same kind, not a favourite, queued, in the page\'s profile',
+  firstJob.render_type === 'concept-card' && firstJob.is_favorited === false && firstJob.metadata.status === 'queued' && firstJob.metadata.profile_id === 'maca',
+  JSON.stringify({ render_type: firstJob.render_type, is_favorited: firstJob.is_favorited, metadata: firstJob.metadata }))
+const storageUrl = (fileName) => 'https://example.com/storage/' + uploads.slice(U5).find((u) => u.fileName === fileName).name
+check('the job carries the title and the pictures at web addresses: the house picture and the two finished cut-outs, each put in storage once for both downloads',
+  firstJob.options.title === 'The Spur' && firstJob.options.hero === storageUrl('house.png') && firstJob.options.plans.join() === [storageUrl('level-1-plan.png'), storageUrl('level-2-plan.png')].join()
+  && uploads.slice(U5).map((u) => u.fileName).join(',') === 'house.png,level-1-plan.png,level-2-plan.png',
+  `${firstJob.options.title} | ${firstJob.options.hero} | ${firstJob.options.plans} | ${uploads.slice(U5).map((u) => u.fileName)}`)
+
+// What the preview shows is what the job says: every number of the job is the preview's, scaled from 720 to 1280 px
+const jobCard = firstJob.options.card
+const previewNow = preview()
+const houseNow = previewNow.houses.at(-1) // the house picture as last drawn on the preview: [kind, picture, x, y, width, height]
+const skyNow = previewNow.skies[0] // the sky above the picture, if any: as high as the gap above the picture and the fade over its top
+const skyTopNow = skyNow ? (skyNow[5] / 2 <= 0.06 * houseNow[5] ? skyNow[5] / 2 : skyNow[5] - 0.06 * houseNow[5]) : 0
+check('the job\'s card is a 1280 px card, with every number in its pixels', jobCard.cardSize === 1280 && jobRows()[1].options.card.cardSize === 1280, String(jobCard.cardSize))
+check('the house box in the job is the one the preview shows, with the sky above it',
+  boxSides.every((name, index) => nearly(jobCard.house[name], houseNow[2 + index] * toReference)) && nearly(jobCard.house.skyTop, skyTopNow * toReference),
+  `${JSON.stringify(jobCard.house)} for a preview box ${houseNow.slice(2, 6)} and a sky ${skyNow?.slice(2, 6)}`)
+check('the floor plan boxes in the job are the ones the preview shows',
+  jobCard.plans.length === previewNow.plans.length && jobCard.plans.every((box, index) => boxSides.every((name, side) => nearly(box[name], previewNow.plans[index][2 + side] * toReference))),
+  `${JSON.stringify(jobCard.plans)} for preview boxes ${JSON.stringify(previewNow.plans.map((draw) => draw.slice(2, 6)))}`)
+check('the dark fade in the job is the preview\'s four stops',
+  JSON.stringify(jobCard.fade) === JSON.stringify([{ at: 0.4, opacity: 0 }, { at: 0.6, opacity: 0.74 }, { at: 0.85, opacity: 0.93 }, { at: 1, opacity: 0.97 }]), JSON.stringify(jobCard.fade))
+check('the glow in the job is the usual one: 34 px on the 1280 px card, at full strength (Inkscape scales it with the card)',
+  jobCard.glowBlur === 34 && jobCard.glowStrength === 1 && jobRows()[1].options.card.glowBlur === 34, `${jobCard.glowBlur} and ${jobCard.glowStrength}`)
+const titleNow = previewNow.titleDraws[0] // [text, x, baseline]
+check('the title in the job is where the preview draws it, broken into lines with the title font',
+  jobCard.title.lines.join('/') === 'The Spur' && nearly(jobCard.title.x, titleNow[1] * toReference) && nearly(jobCard.title.baseline, titleNow[2] * toReference) && jobCard.title.fontSize === 122,
+  `${JSON.stringify(jobCard.title)} for a preview title at ${titleNow.slice(1)}`)
+const logoNow = previewNow.logos[0]
+check('the logo in the job is where the preview shows it',
+  logoNow && boxSides.every((name, index) => nearly(jobCard.logo[name], logoNow[2 + index] * toReference)), `${JSON.stringify(jobCard.logo)} for ${logoNow?.slice(2, 6)}`)
+check('both downloads asked for the same card, in two sizes',
+  JSON.stringify(jobCard) === JSON.stringify(jobRows()[1].options.card) && firstJob.options.hero === jobRows()[1].options.hero && firstJob.options.plans.join() === jobRows()[1].options.plans.join())
+check('after the downloads the buttons are back', buttonTextsNow().join(' | ') === 'Download PNG 1280 | Download PNG 2048 | 💾 Save to Library', buttonTextsNow().join(' | '))
+check('no notice about the PNG', notice().length === 0, notice().join(' | '))
 console.log('6. Level 2 is removed again')
 await act(async () => byText('button', 'Remove Level 2').click())
 await settle()
 check('one plan block is left', all('.cc-plan').length === 1)
-check('the preview shows one plan again', preview().plans.length === 2)
-check('the plan size goes back to 46%', valueLabel('Floor plan size') === '46%', valueLabel('Floor plan size'))
+check('the preview shows one plan again', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
+check('the plan size goes back to 70%', valueLabel('Floor plan size') === '70%', valueLabel('Floor plan size'))
 
 console.log('7. The AI step with an uploaded file')
+// Since commit 6d1a0fa the AI answer is not used as it comes: the page draws the original picture and the
+// AI answer on a canvas (the composite), saves it and loads that back from a blob: address.
+const houseSrc = () => document.querySelector('.cc-house-image')?.getAttribute('src')
+const houseName = () => document.querySelector('.cc-house .cc-file-name')?.textContent
+const drawnHouse = () => preview().houses.at(-1)?.[1] // the picture that was last drawn as the house
+const beforeAi = houseSrc()
 await act(async () => byText('button', 'Extend the bottom with AI').click())
 await settle()
-check('the file was put in storage first', uploads.length === 1 && uploads[0].fileName === 'house.png', JSON.stringify(uploads))
+check('the file was put in storage first', uploads.length === U5 + 4 && uploads[U5 + 3].fileName === 'house.png', JSON.stringify(uploads.slice(U5)))
 check('one request went to the AI step', requests.length === 1 && requests[0].address === 'https://n8n.empowerbuilding.ai/webhook/rt-image-edit')
-check('the request asks for a 9:16 picture with the bottom extended', JSON.stringify(requests[0].body) === JSON.stringify({
-  imageUrl: 'https://example.com/storage/' + uploads[0].name,
-  targetRatio: '9:16',
+// Since commit 4bdafb1 the AI is asked for a square picture (1:1) with the bottom extended
+check('the request asks for a 1:1 picture with the bottom extended', JSON.stringify({ ...requests[0].body, prompt: '' }) === JSON.stringify({
+  imageUrl: 'https://example.com/storage/' + uploads[U5 + 3].name, // the house picture the AI step put in storage (the downloads put two before it)
+  targetRatio: '1:1',
   expandDirection: 'bottom',
   prompt: '',
   maskBase64: null,
-  options: { targetRatio: '9:16', expandDirection: 'bottom', hasMask: false },
+  options: { targetRatio: '1:1', expandDirection: 'bottom', hasMask: false },
   profileId: 'maca',
 }), JSON.stringify(requests[0].body))
-check('the AI result becomes the house picture', document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/ai-result.png')
-check('the AI result is used as it comes (the old picture is not drawn next to it)', preview().houses.length === 1)
+// Since 2026-12-19 (Tony, on Mitch's word) the AI is also told what to keep. The wording is the one of the
+// desktop card script that made the approved catalog cards; before, the request went out with an empty prompt.
+// Since 2026-12-19 (Tony, on Mitch's word) the AI is also told what to keep. The wording is the one of the
+// desktop card script that made the approved catalog cards; before, the request went out with an empty prompt.
+if (byText('button', 'Add room around the house with AI')) {
+  check('the request tells the AI to keep the house as it is and to make the new lawn sharp (the wording of the catalog card script)',
+    requests[0].body.prompt === EXTEND_PROMPT, requests[0].body.prompt)
+} else {
+  console.log('  skipped  the wording sent to the AI: this copy of the page is from before 2026-12-19 (git pull brings it)')
+}
+const composite = drawnHouse()?.picture // the pretend picture behind the blob: address, with the canvas it was saved from
+const compositeDraws = composite?.compositeOf?._context.calls || []
+check('after the AI step the house picture is the composite, loaded back from a blob: address (not the AI answer as it came)',
+  houseSrc()?.startsWith('blob:') && houseSrc() !== beforeAi && Boolean(composite?.compositeOf) && composite.width === 400 && composite.height === 400,
+  `${houseSrc()} and ${JSON.stringify(composite && { width: composite.width, height: composite.height })}`)
+check('its name ends with "(Extended High-Res)"', houseName()?.endsWith('(Extended High-Res)'), houseName())
+check('the original picture is drawn on top of the composite, at its full size',
+  compositeDraws[0]?.[0] === 'drawImage' && compositeDraws[0][1].picture?.kind === 'house' && !compositeDraws[0][1].picture.compositeOf && compositeDraws[0].slice(2, 6).join(',') === '0,0,400,400',
+  JSON.stringify(compositeDraws[0]?.slice(0, 6)))
+check('this original is square, so no rows are left for the AI part below it', compositeDraws.length === 1, JSON.stringify(compositeDraws.map((call) => call[0])))
+check('the AI answer itself is not the house picture', preview().houses.every((call) => call[1].src !== 'https://example.com/ai-result.png'), String(drawnHouse()?.src))
+check('the composite is the only house picture drawn (the old picture is not drawn next to it)', preview().houses.length === 1)
 check('no notice after the AI step', notice().length === 0, notice().join(' | '))
 
 console.log('8. The AI step fails: the picture stays and a plain message appears')
 requests.length = 0
 globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => null })
+const beforeFailure = houseSrc()
 await act(async () => byText('button', 'Extend the bottom with AI').click())
 await settle()
-check('the picture is still the one from before', document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/ai-result.png')
+check('the picture is still the one from before', houseSrc() === beforeFailure && houseSrc()?.startsWith('blob:'), houseSrc())
+check('nothing was uploaded for this try: the house picture is no longer an uploaded file', uploads.length === U5 + 4, String(uploads.length - U5))
 check('a plain message is shown', notice()[0] === 'The AI step did not finish. Your picture is unchanged. Please try again.', notice().join(' | '))
 
 console.log('9. Another tool sends a card: hero, plan sheets and title')
@@ -445,11 +899,18 @@ await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=h
 check('the house picture was loaded from the address', document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/house.jpg')
 check('the title was filled in', document.getElementById('cc-title').value === 'The Spur', document.getElementById('cc-title').value)
 check('the plan sheet was loaded from its address and cut out', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
-check('the card shows house, plan and title', preview().houses.length === 1 && preview().plans.length === 2 && preview().titles.includes('The Spur'))
+check('the card shows house, plan and title', preview().houses.length === 1 && preview().glows.length === 1 && preview().plans.length === 1 && preview().titles.includes('The Spur'))
 await act(async () => byText('button', 'Extend the bottom with AI').click())
 await settle()
-check('with a picture from the web nothing is uploaded; its address is sent to the AI step', uploads.length === 1 && requests.at(-1).body.imageUrl === 'https://example.com/house.jpg', requests.at(-1).body.imageUrl)
-check('the answer is also understood when it is called enhanced_image_url', document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/ai-result.png')
+check('with a picture from the web nothing is uploaded; its address is sent to the AI step', uploads.length === U5 + 4 && requests.at(-1).body.imageUrl === 'https://example.com/house.jpg', requests.at(-1).body.imageUrl)
+// This picture is 400 x 300 px. The composite is 400 x 400 px: the original on top, the AI rows below it.
+const webComposite = drawnHouse()?.picture
+const webDraws = webComposite?.compositeOf?._context.calls || []
+check('the original stays on top of the composite, at its own size (400 x 300)', webDraws[0]?.slice(2, 6).join(',') === '0,0,400,300', JSON.stringify(webDraws[0]?.slice(0, 6)))
+check('the answer is also understood when it is called enhanced_image_url: the AI picture is drawn below the original (its lower quarter, over the last 100 rows)',
+  webDraws[1]?.[1].src === 'https://example.com/ai-result.png' && webDraws[1].slice(2, 10).join(',') === '0,1440,1080,480,0,300,400,100', JSON.stringify(webDraws[1]?.slice(0, 10)))
+check('the composite is square and is the house picture now', webComposite?.width === 400 && webComposite?.height === 400 && houseSrc()?.startsWith('blob:') && houseName()?.endsWith('(Extended High-Res)'), houseName())
+check('no notice after this AI step', notice().length === 0, notice().join(' | '))
 
 console.log('10. A picture whose server does not allow export')
 await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fblocked.png')
@@ -459,12 +920,335 @@ await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fmissing.png&plan1
 check('a picture that cannot be loaded at all gets its own message', notice()[0]?.startsWith('That picture could not be loaded'), notice().join(' | '))
 check('a plan sheet that cannot be loaded gets the same message', notice()[1]?.startsWith('That picture could not be loaded'), notice().join(' | '))
 
-console.log('11. Without a Web Worker the cut-out still runs on the page itself')
+// The three sections below try the parts added on 2026-12-19. They are skipped on a copy of the page from
+// before that day, so that this test also passes on a checkout that has not pulled them yet.
+await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg')
+if (byText('button', 'Add room around the house with AI')) {
+  console.log('11. The slider settings and the title are kept in the page address')
+  // Since 2026-12-19 (Tony, on Mitch's word) the address of a tuned card opens the same card again.
+  const range = (label) => all('input[type=range]').find((input) => input.id === `cc-slider-${label.toLowerCase().replace(/\s+/g, '-')}`)
+  const spacingRows = () => Object.fromEntries(all('.cc-spacing-row').map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]))
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur&zoom=1.2&roofAt=30&houseShift=10&houseBase=48&planWidth=40&planBottom=90&planShift=5&titleShiftX=10&titleShiftY=5&glowSize=30&glowStrength=80&fadeStart=35&darkness=90')
+  check('every setting sent in the address is used',
+    valueLabel('House zoom') === '1.20' && valueLabel('House height') === '30%' && valueLabel('House left/right') === '10% right'
+    && valueLabel('House base') === '48%' && valueLabel('Floor plan size') === '40%' && valueLabel('Floor plan height') === '90%'
+    && valueLabel('Floor plans left/right') === '5% right' && valueLabel('Title left/right') === '10% right' && valueLabel('Title up/down') === '5% down'
+    && valueLabel('Glow size') === '30 px' && valueLabel('Glow strength') === '80%' && valueLabel('Dark starts at') === '35%' && valueLabel('Darkness') === '90%',
+    JSON.stringify(all('label').filter((node) => /House|Floor|Title/.test(node.textContent)).map((node) => `${node.textContent}=${node.nextElementSibling?.textContent}`)))
+  check('and the address still holds all of them',
+    ['zoom=1.2', 'roofAt=30', 'houseShift=10', 'houseBase=48', 'planWidth=40', 'planBottom=90', 'planShift=5', 'titleShiftX=10', 'titleShiftY=5', 'glowSize=30', 'glowStrength=80', 'fadeStart=35', 'darkness=90', 'title=The+Spur'].every((part) => where.includes(part)), where)
+  await act(async () => setInput(range('House zoom'), 1.3))
+  await settle()
+  check('a moved slider is written into the address', where.includes('zoom=1.3'), where)
+  await act(async () => setInput(range('House zoom'), 1))
+  await settle()
+  check('back at its usual value, the setting is left out of the address', !where.includes('zoom='), where)
+  const titleBox = document.getElementById('cc-title')
+  await act(async () => setInput(titleBox, 'Stonebridge'))
+  check('a title typed on the page is written into the address', where.includes('title=Stonebridge'), where)
+  await act(async () => setInput(titleBox, ''))
+  check('an emptied title is taken out of the address', !where.includes('title='), where)
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&zoom=9&roofAt=abc&houseBase=400&planWidth=-1&titleShiftY=99&glowSize=999&darkness=abc')
+  check('a value in the address that is no number or out of range is ignored, and nothing is written for it',
+    valueLabel('House zoom') === '1.00' && valueLabel('House height') === '26%' && valueLabel('Floor plan size') === '70%' && valueLabel('Title up/down') === 'normal'
+    && valueLabel('Glow size') === '34 px' && valueLabel('Darkness') === '97%'
+    && document.getElementById('cc-house-base').value !== '400' && where === '?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg',
+    `${where} | zoom ${valueLabel('House zoom')} | height ${valueLabel('House height')} | plan ${valueLabel('Floor plan size')} | base ${document.getElementById('cc-house-base').value}`)
+
+  console.log('12. Spacing shows the three gaps of the card as numbers')
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur&planBottom=90')
+  check('the three gaps are shown, and the one from the house is marked as a first guess until the base of the house is placed',
+    /^\d+%$/.test(spacingRows()['Title to roof']) && /^~\d+%$/.test(spacingRows()['House to floor plans']) && spacingRows()['Floor plans to bottom edge'] === '10%',
+    JSON.stringify(spacingRows()))
+  // The base of the house is placed at 40% of the card (at 48% until v1.2.13.7, when one plan was 46% of the card wide).
+  // Since v1.2.13.7 one plan is 70% wide, and its top then reaches 46.5% of the card when the plans end at 92%:
+  // at 48% the house and the floor plans would overlap, here and in the checks below.
+  await act(async () => setInput(document.getElementById('cc-house-base'), 40))
+  check('once the base of the house is placed, its gap is a measured number', /^\d+%$/.test(spacingRows()['House to floor plans']) && valueLabel('House base') === '40%', JSON.stringify(spacingRows()))
+  const gapFromHouse = Number(spacingRows()['House to floor plans'].replace('%', ''))
+  await act(async () => setInput(range('Floor plan height'), 92))
+  check('floor plans moved down by 2% of the card: the gap from the house is 2% wider and the gap to the bottom edge 2% smaller',
+    Math.abs(Number(spacingRows()['House to floor plans'].replace('%', '')) - gapFromHouse - 2) <= 1 && spacingRows()['Floor plans to bottom edge'] === '8%', JSON.stringify(spacingRows()))
+  check('with room everywhere the numbers say so', byText('.cc-check', 'No gap is too tight.') !== undefined, all('.cc-check').map((node) => node.textContent).join(' | '))
+  await act(async () => setInput(range('House height'), 12))
+  check('when the title comes too close to the roof, a warning names the two of them',
+    document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the title and the roof. Move them apart before you use the card.',
+    document.querySelector('.cc-spacing [role=alert]')?.textContent)
+  await act(async () => setInput(range('House height'), 26))
+  check('with room again the warning is gone', document.querySelector('.cc-spacing [role=alert]') === null, document.querySelector('.cc-spacing')?.textContent)
+  await act(async () => setInput(range('Title up/down'), 15))
+  const gapFromTitle = Number(spacingRows()['Title to roof'].replace('%', ''))
+  await act(async () => setInput(range('Title up/down'), 0))
+  check('the gap from the title is measured to where the title is drawn: 15% further down, it is 15% smaller',
+    Math.abs(gapFromTitle - (Number(spacingRows()['Title to roof'].replace('%', '')) - 15)) <= 1, `${gapFromTitle}% -> ${spacingRows()['Title to roof']}`)
+  check('the positioning sliders are the twelve, in their order: the eight of the Positioning group, then the four of the "Dark and glow" group. The base of the house has its own control under Spacing',
+    JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(['House zoom', 'House height', 'House left/right', 'Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']), JSON.stringify(sliderLabels(cardControls())))
+  check('the base of the house is marked on a layer of its own over the preview; the card itself is drawn as before',
+    document.querySelectorAll('canvas.cc-card-base-line').length === 1 && document.querySelector('canvas.cc-card-base-line')._context.calls.some((call) => call[0] === 'fillRect') && preview().houses.length === 1 && preview().glows.length === 1 && preview().plans.length === 1, // one floor plan is drawn twice: its glow, then the plan
+    JSON.stringify(document.querySelector('canvas.cc-card-base-line')._context.calls.map((call) => call[0])))
+
+  console.log('13. "Add room around the house with AI": the AI pulls back a little')
+  requests.length = 0
+  await act(async () => byText('button', 'Add room around the house with AI').click())
+  await settle()
+  check('one request went to the AI step', requests.length === 1, String(requests.length))
+  const { prompt: zoomOutPrompt, ...zoomOutRest } = requests[0].body
+  check('the picture is asked for in its own shape (neither stretched nor extended), and its address is sent',
+    JSON.stringify(zoomOutRest) === JSON.stringify({
+      imageUrl: 'https://example.com/house.jpg',
+      targetRatio: 'original',
+      expandDirection: 'none',
+      maskBase64: null,
+      options: { targetRatio: 'original', expandDirection: 'none', hasMask: false },
+      profileId: 'maca',
+    }), JSON.stringify(zoomOutRest))
+  check('the AI is told to pull back so that there is room on both sides of the house', zoomOutPrompt === ZOOMOUT_PROMPT, zoomOutPrompt)
+  check('nothing was put in storage for it', uploads.length === U5 + 4, String(uploads.length - U5))
+  check('the AI answer is the new house picture, used as it came', houseSrc() === 'https://example.com/ai-result.png' && houseName()?.endsWith('(room added by AI)'), `${houseSrc()} | ${houseName()}`)
+  await act(async () => byText('button', 'Extend the bottom with AI').click())
+  await settle()
+  check('the other AI button still works after it: the picture is now one that only exists in this browser', houseSrc()?.startsWith('blob:'), houseSrc())
+  await act(async () => byText('button', 'Add room around the house with AI').click())
+  await settle()
+  check('so that picture is put in storage first, and its address is sent',
+    uploads.length === U5 + 5 && uploads[U5 + 4].fileName === 'house-picture.png' && requests.at(-1).body.imageUrl === 'https://example.com/storage/' + uploads[U5 + 4].name,
+    `${uploads.length - U5} | ${uploads.at(-1)?.fileName} | ${requests.at(-1)?.body.imageUrl}`)
+  check('no notice after the two AI steps', notice().length === 0, notice().join(' | '))
+
+  console.log('14. Without a Web Worker the cut-out still runs on the page itself')
+} else {
+  console.log('11 to 13 skipped: settings in the page address, Spacing numbers and the second AI button. This copy of the page is from before 2026-12-19 (git pull brings them).')
+}
+const WorkerOfClass = globalThis.Worker // kept for section 15, which needs the Worker path again
 globalThis.Worker = undefined
 await openPage()
 await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
 await settle(600)
 check('the cut-out is ready', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
+
+// The sections below try "Save to Library" and the opening of a saved card, added on 2026-12-20. They are
+// skipped on a copy of the page from before that day, so that this test also passes on a checkout that has
+// not pulled them yet.
+globalThis.Worker = WorkerOfClass
+await openPage('/concept-card', { profileId: 'maca' })
+const saveButtons = () => all('.cc-buttons button').map((button) => `${button.textContent.trim()}${button.disabled ? ' (switched off)' : ''}`)
+if (saveButtons().some((text) => text.includes('Save to Library'))) {
+  console.log('15. Save to Library')
+  // The same message as SAVE_FAILED in ConceptCard.jsx.
+  const SAVE_FAILED = 'The card could not be saved to the library. Please try again.'
+  const range = (id) => all('input[type=range]').find((input) => input.id === id)
+  const setRange = async (id, value) => {
+    await act(async () => setInput(range(id), value))
+    await settle()
+  }
+  // The numbers of a drawing, with every picture replaced by a word: two drawings of the same card give the same text
+  const shapeOf = (draws) => JSON.stringify(draws.map((call) => call.map((part) => (typeof part === 'number' ? part : part instanceof window.HTMLCanvasElement ? 'canvas' : part?.picture ? `picture ${part.picture.kind}` : typeof part === 'string' ? part : 'something else'))))
+  const box = (draw) => draw.slice(2, 6) // x, y, width and height of a drawing
+  // What the card is now: the value next to every label of the card controls, the base of the house, and the numbers of the drawing
+  const cardState = () => ({
+    labels: all('.cc-card-controls label').map((node) => `${node.textContent}=${node.nextElementSibling?.textContent}`),
+    base: document.getElementById('cc-house-base').value,
+    title: document.getElementById('cc-title').value,
+    house: box(preview().houses.at(-1)),
+    plans: preview().plans.map(box),
+    glows: preview().glows.map(box),
+    titlePlace: preview().titleDraws,
+    fade: preview().fadeStops,
+  })
+
+  globalThis.fetch = fetchStandIn // the stand-in that also answers the finished card (section 9 put another one in its place)
+  // A card with a house picture from an uploaded file and two plan sheets, and every slider moved
+  await chooseFile(document.querySelector('input[type=file]'), HOUSE)
+  await settle()
+  await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
+  await settle(400)
+  await act(async () => byText('button', 'Add a Level 2 plan').click())
+  await settle()
+  await chooseFile(all('.cc-plan input[type=file]')[1], SHEET2)
+  await settle(400)
+  await act(async () => setInput(document.getElementById('cc-title'), 'The Spur'))
+  for (const [id, value] of [
+    ['cc-slider-house-zoom', 1.2], ['cc-slider-house-height', 30], ['cc-slider-house-left/right', 10], ['cc-house-base', 48],
+    ['cc-slider-floor-plan-size', 40], ['cc-slider-floor-plan-height', 90], ['cc-slider-floor-plans-left/right', 5],
+    ['cc-slider-title-left/right', 10], ['cc-slider-title-up/down', 5],
+    ['cc-slider-glow-size', 30], ['cc-slider-glow-strength', 80], ['cc-slider-dark-starts-at', 35], ['cc-slider-darkness', 90],
+  ]) await setRange(id, value)
+  const before = cardState()
+  check('the card controls read every setting that was set (twelve sliders, then the base of the house under Spacing)',
+    before.labels.join(' | ') === 'Title= | House zoom=1.20 | House height=30% | House left/right=10% right | Floor plan size=40% | Floor plan height=90% | Floor plans left/right=5% right | Title left/right=10% right | Title up/down=5% down | Glow size=30 px | Glow strength=80% | Dark starts at=35% | Darkness=90% | House base=48%' && before.base === '48',
+    before.labels.join(' | '))
+  check('the card shows the house, two floor plans with their glow, and the title', preview().houses.length === 1 && preview().plans.length === 2 && preview().glows.length === 2 && preview().titles.includes('The Spur'))
+  const cutSizes = preview().plans.map((draw) => [draw[1].width, draw[1].height]) // the size in pixels of each cut-out
+
+  // The button, next to the two download buttons
+  check('the "Save to Library" button is next to the two download buttons', saveButtons().join(' | ') === 'Download PNG 1280 | Download PNG 2048 | 💾 Save to Library', saveButtons().join(' | '))
+  // The event that tells the Library page and the sidebar to read their rows again
+  let libraryEvents = 0
+  window.addEventListener('libraryUpdated', () => { libraryEvents++ })
+  // The row is held back for a moment, so that the button can be looked at while it works
+  let releaseSave
+  library.holdInsert = new Promise((resolve) => { releaseSave = resolve })
+  const pngsBefore = savedPngs.length
+  const uploadsBefore = uploads.length
+  await act(async () => all('.cc-buttons button')[2].click())
+  await settle(300)
+  check('while it works the button is switched off and says so', saveButtons().join(' | ') === 'Download PNG 1280 | Download PNG 2048 | Saving... (switched off)', saveButtons().join(' | '))
+  check('the card is not saved yet', savedRows().length === 0 && jobRows().length === 2, `${savedRows().length} saved and ${jobRows().length} job(s)`)
+  releaseSave()
+  library.holdInsert = null
+  await waitFor(() => saveButtons().at(-1) === '✅ Saved')
+
+  const savedPngsNow = savedPngs.slice(pngsBefore)
+  const uploadsNow = uploads.slice(uploadsBefore)
+  check('the house picture, the two finished cut-outs and the card were put in storage: four uploads',
+    uploadsNow.map((u) => u.fileName).join(', ') === 'house.png, level-1-plan.png, level-2-plan.png, concept-card.png', JSON.stringify(uploadsNow.map((u) => u.fileName)))
+  check('the cut-outs were saved as PNG files of their own size; the card itself was not drawn in the browser',
+    savedPngsNow.map((png) => `${png.size} ${png.type}`).join(', ') === `${cutSizes[0][0]} image/png, ${cutSizes[1][0]} image/png`, savedPngsNow.map((png) => `${png.size} ${png.type}`).join(', '))
+  check('the card put in storage is the PNG Inkscape drew for a 2048 px card',
+    uploadsNow.find((u) => u.fileName === 'concept-card.png')?.text === WORKER_FILE && jobRows().length === 3 && jobRows().at(-1).metadata.size === 2048 && fetched.at(-1) === 'https://example.com/storage/inkscape-card.png',
+    JSON.stringify([uploadsNow.find((u) => u.fileName === 'concept-card.png')?.text, jobRows().length, jobRows().at(-1)?.metadata.size, fetched.at(-1)]))
+  check('exactly one card was saved (the job for Inkscape is a row too, but not a card)', savedRows().length === 1, String(savedRows().length))
+  const row = savedRows()[0]
+  const sortedNames = (value) => JSON.stringify(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+  const storageUrlOf = (fileName) => 'https://example.com/storage/' + uploadsNow.find((u) => u.fileName === fileName).name
+  check('the row is a concept card of the page, marked as a favourite, and nothing else was saved with it',
+    row && row.render_type === 'concept-card' && row.profile_id === 'maca' && row.is_favorited === true && row.metadata?.profile_id === 'maca',
+    JSON.stringify(row && { render_type: row.render_type, profile_id: row.profile_id, is_favorited: row.is_favorited, metadata: row.metadata }))
+  check('the card itself is the picture of the row, and the house picture is its original picture',
+    row.enhanced_image_url === storageUrlOf('concept-card.png') && row.original_image_url === storageUrlOf('house.png'), `${row.original_image_url} | ${row.enhanced_image_url}`)
+  check('the title is the text of the row, which the library shows next to the card', row.prompt === 'The Spur', row.prompt)
+  check('the options hold the kind, the three picture addresses, the title and every setting under its page-address name',
+    sortedNames(row.options) === sortedNames({
+      kind: 'concept-card', zoom: '1.2', roofAt: '30', houseShift: '10', houseBase: '48', planWidth: '40', planBottom: '90', planShift: '5',
+      titleShiftX: '10', titleShiftY: '5', glowSize: '30', glowStrength: '80', fadeStart: '35', darkness: '90', title: 'The Spur',
+      hero: storageUrlOf('house.png'), cut1: storageUrlOf('level-1-plan.png'), cut2: storageUrlOf('level-2-plan.png'),
+    }), JSON.stringify(row.options))
+  check('the button reads "Saved" and can be pressed again', saveButtons().join(' | ') === 'Download PNG 1280 | Download PNG 2048 | ✅ Saved', saveButtons().join(' | '))
+  check('the "libraryUpdated" event was sent once', libraryEvents === 1, String(libraryEvents))
+  check('no notice after saving', notice().length === 0, notice().join(' | '))
+  const downloadsBefore = downloads.length
+  await act(async () => byText('button', 'Download PNG 2048').click())
+  await waitFor(() => downloads.length === downloadsBefore + 1)
+  check('the saved card is exactly the card the 2048 px download draws: the same numbers handed to Inkscape',
+    JSON.stringify(jobRows().at(-1).options) === JSON.stringify(jobRows().at(-2).options) && downloads.at(-1).name === 'concept-card-2048.png',
+    JSON.stringify(jobRows().slice(-2).map((job) => job.metadata.size)))
+  await setRange('cc-slider-glow-size', 31)
+  check('when a setting is moved afterwards, the button comes back, since the card is no longer the saved one', saveButtons().at(-1) === '💾 Save to Library', saveButtons().join(' | '))
+  await setRange('cc-slider-glow-size', 30)
+
+  console.log('16. Saving fails: the button comes back and a plain message appears')
+  library.refuseInserts = true
+  libraryEvents = 0
+  await act(async () => all('.cc-buttons button')[2].click())
+  await waitFor(() => notice().includes(SAVE_FAILED))
+  check('a plain message appears in the notice box', notice().includes(SAVE_FAILED), notice().join(' | '))
+  check('the button is back to "Save to Library" and can be pressed again', saveButtons().at(-1) === '💾 Save to Library', saveButtons().join(' | '))
+  check('the card was asked for once more and refused; no "libraryUpdated" event was sent', savedRows().length === 2 && libraryEvents === 0, `${savedRows().length} and ${libraryEvents}`)
+  library.refuseInserts = false
+
+  console.log('16b. Inkscape does not answer: the browser draws the PNG, and the page says so')
+  // (The other way Inkscape can fail, not answering for four minutes, is not waited for here: the page then does the same.)
+  library.jobAnswer = { status: 'failed', error: 'Inkscape failed: no such filter' }
+  const downloadsBeforeMiss = downloads.length
+  const pngsBeforeMiss = savedPngs.length
+  await act(async () => byText('button', 'Download PNG 2048').click())
+  await waitFor(() => downloads.length === downloadsBeforeMiss + 1)
+  check('a PNG is still handed to the browser', downloads.length === downloadsBeforeMiss + 1, String(downloads.length - downloadsBeforeMiss))
+  check('its file name says that the browser drew it, so that it cannot be mistaken for Inkscape\'s', downloads.at(-1).name === 'concept-card-2048-browser.png', downloads.at(-1).name)
+  check('it was drawn in the browser, as a 2048 px card', savedPngs.length === pngsBeforeMiss + 1 && savedPngs.at(-1).size === 2048, savedPngs.slice(pngsBeforeMiss).map((png) => png.size).join(','))
+  check('a plain message says that Inkscape did not draw it', notice()[0]?.startsWith('Inkscape did not draw this card'), notice().join(' | '))
+  check('the buttons come back', saveButtons().join(' | ') === 'Download PNG 1280 | Download PNG 2048 | 💾 Save to Library', saveButtons().join(' | '))
+  library.jobAnswer = { status: 'done', cardUrl: 'https://example.com/storage/inkscape-card.png' }
+  await act(async () => byText('button', 'Download PNG 2048').click())
+  await waitFor(() => downloads.length === downloadsBeforeMiss + 2)
+  check('the next download is drawn by Inkscape again, and the message is gone', downloads.at(-1).name === 'concept-card-2048.png' && notice().length === 0, `${downloads.at(-1).name} | ${notice().join(' | ')}`)
+
+  console.log('17. A saved card is opened again with ?render=<id>')
+  // The pictures in storage "contain" the same pictures as before saving: the house picture from the file, and each cut-out at its own size
+  pictures.set(row.options.hero, { ...made.files['house.png'] })
+  ;[row.options.cut1, row.options.cut2].forEach((address, index) => pictures.set(address, { kind: 'sheet', width: cutSizes[index][0], height: cutSizes[index][1] }))
+  library.byId['saved-card-1'] = { ...row, id: 'saved-card-1' }
+  const uploadsBeforeOpening = uploads.length
+  const insertsBeforeOpening = inserts.length
+  await openPage('/concept-card?render=saved-card-1', { profileId: 'maca' })
+  await settle(300)
+  const after = cardState()
+  check('the page address now holds the saved card itself (its pictures, its title and its settings) and no longer the number of the row',
+    !where.includes('render=') && where.includes('hero=https%3A%2F%2Fexample.com%2Fstorage%2F') && where.includes('cut1=') && where.includes('cut2=') && where.includes('title=The+Spur') && where.includes('darkness=90'), where)
+  check('the title is back', after.title === 'The Spur', after.title)
+  check('every slider is back at its saved value, the dark and glow sliders included', JSON.stringify(after.labels) === JSON.stringify(before.labels) && after.base === before.base, after.labels.join(' | '))
+  check('the house picture is the saved one', document.querySelector('.cc-house-image')?.getAttribute('src') === row.options.hero, document.querySelector('.cc-house-image')?.getAttribute('src'))
+  check('both floor plans are back, used as they were saved',
+    all('.cc-plan').length === 2 && all('.cc-result').length === 2 && all('.cc-result').every((block) => block.textContent.includes('Saved with the card as a finished cut-out.')) && !document.body.textContent.includes('Adjust'),
+    all('.cc-result').map((block) => block.textContent).join(' | '))
+  check('the card shows the house, both floor plans with their glow, and the title', preview().houses.length === 1 && preview().plans.length === 2 && preview().glows.length === 2 && preview().titles.includes('The Spur'))
+  check('the house box is the same as before saving', JSON.stringify(after.house) === JSON.stringify(before.house), `${JSON.stringify(after.house)} vs ${JSON.stringify(before.house)}`)
+  check('the two plan boxes are the same as before saving', JSON.stringify(after.plans) === JSON.stringify(before.plans), `${JSON.stringify(after.plans)} vs ${JSON.stringify(before.plans)}`)
+  check('the two glow boxes are the same as before saving', JSON.stringify(after.glows) === JSON.stringify(before.glows), `${JSON.stringify(after.glows)} vs ${JSON.stringify(before.glows)}`)
+  check('the title is drawn at the same place', JSON.stringify(after.titlePlace) === JSON.stringify(before.titlePlace), `${JSON.stringify(after.titlePlace)} vs ${JSON.stringify(before.titlePlace)}`)
+  check('the dark fade has the same stops', JSON.stringify(after.fade) === JSON.stringify(before.fade), `${JSON.stringify(after.fade)} vs ${JSON.stringify(before.fade)}`)
+  check('the floor plans were not cut out again: each is drawn from the saved picture of its level',
+    preview().plans.every((draw, index) => {
+      const draws = draw[1]._context.calls
+      return draws.length === 1 && draws[0][0] === 'drawImage' && draws[0][1].src === [row.options.cut1, row.options.cut2][index]
+    }),
+    preview().plans.map((draw) => `${draw[1].width}x${draw[1].height}, drawn from ${draw[1]._context.calls[0]?.[1]?.src}`).join(' | '))
+  check('nothing was put in storage or saved for opening the card', uploads.length === uploadsBeforeOpening && inserts.length === insertsBeforeOpening, `${uploads.length - uploadsBeforeOpening} upload(s) and ${inserts.length - insertsBeforeOpening} row(s)`)
+  check('no notice after opening', notice().length === 0, notice().join(' | '))
+  await openPage('/concept-card?render=missing', { profileId: 'maca' })
+  check('a row that is not there gives a plain message and no card page', notice()[0] === 'That saved card could not be opened. It may have been removed from the library.' && document.querySelector('.cc-step') === null, notice().join(' | '))
+  library.byId['other-kind'] = { id: 'other-kind', render_type: 'concept-card', profile_id: 'maca', options: { hero: 'https://example.com/x.png' } }
+  await openPage('/concept-card?render=other-kind', { profileId: 'maca' })
+  check('a row of the same type that was not made on this page is not opened', notice()[0] === 'That saved card could not be opened. It was not made on this page.' && document.querySelector('.cc-step') === null, notice().join(' | '))
+  library.byId['elsewhere'] = { id: 'elsewhere', render_type: 'concept-card', profile_id: 'another-profile', options: { kind: 'concept-card', title: 'Elsewhere' } }
+  await openPage('/concept-card?render=elsewhere', { profileId: 'maca' })
+  check('a card of another profile is not opened inside this one', notice()[0] === 'That card belongs to another profile.' && document.querySelector('.cc-step') === null, notice().join(' | '))
+
+  console.log('18. The library window: a concept card opens on its own page')
+  const Library = await buildLibrary({ supabaseStub: true })
+  const cardRow = { ...row, id: 'saved-card-1', created_at: '2026-12-20T04:00:00Z', profile_id: 'maca', is_favorited: true }
+  const exteriorRow = { id: 'exterior-1', created_at: '2026-12-20T03:00:00Z', render_type: 'exterior', profile_id: 'maca', is_favorited: true, original_image_url: 'https://example.com/house.jpg', enhanced_image_url: 'https://example.com/exterior.png', prompt: 'A house', options: {} }
+  library.rows = [cardRow, exteriorRow]
+  updates.length = 0
+  if (root) await act(async () => root.unmount())
+  root = createRoot(document.getElementById('root'))
+  await act(async () => {
+    root.render(React.createElement(MemoryRouter, { initialEntries: ['/library'] }, React.createElement(Library, { profileId: 'maca' }), React.createElement(LocationProbe)))
+  })
+  await settle()
+  const modalButtons = () => all('.modal-actions button').map((button) => button.textContent.trim())
+  const cardOf = (type) => all('.gallery-card').find((card) => card.querySelector('.badge')?.textContent === type)
+  const loadButtonOf = (type) => [...cardOf(type).querySelectorAll('button')].find((button) => button.textContent.trim() === 'Load ↻')
+  check('the library lists the concept card with the card as its picture', all('.gallery-card').length === 2 && cardOf('concept-card')?.querySelector('img')?.getAttribute('src') === row.enhanced_image_url)
+  await act(async () => cardOf('concept-card').querySelector('.image-wrapper').click())
+  await settle()
+  check('the window of a concept card offers opening it on the Concept Card page, downloading and removing, and no Edit, Video or Studio',
+    JSON.stringify(modalButtons()) === JSON.stringify(['Download Image 💾', '🎴 Open Concept Card ↻', '🗑️ Remove from Library']), JSON.stringify(modalButtons()))
+  await act(async () => byText('.modal-actions button', '🎴 Open Concept Card ↻').click())
+  await settle()
+  check('it opens the Concept Card page with the number of the row, and the window is closed', wherePath === '/concept-card' && where === '?render=saved-card-1' && document.querySelector('.modal-overlay') === null, `${wherePath}${where}`)
+  await act(async () => cardOf('exterior').querySelector('.image-wrapper').click())
+  await settle()
+  check('the window of another kind of render still offers the Generator, Edit, Video and Studio',
+    JSON.stringify(modalButtons()) === JSON.stringify(['Download Image 💾', 'Load to Generator ↻', '✨ Edit / Square Up', '🎬 Load to Video', '✦ Load to Studio', '🗑️ Remove from Library']), JSON.stringify(modalButtons()))
+  await act(async () => byText('.modal-actions button', 'Load to Generator ↻').click())
+  await settle()
+  check('   and still sends it to the Generator', wherePath === '/' && where === '', `${wherePath}${where}`)
+  await act(async () => loadButtonOf('concept-card').click())
+  await settle()
+  check('the "Load" button of a concept card opens the Concept Card page too', wherePath === '/concept-card' && where === '?render=saved-card-1', `${wherePath}${where}`)
+  await act(async () => cardOf('concept-card').querySelector('.image-wrapper').click())
+  await settle()
+  await act(async () => byText('.modal-actions button', '🗑️ Remove from Library').click())
+  await settle()
+  check('Remove works as for every other row: the row is unfavourited, the window closes and the card leaves the library',
+    JSON.stringify(updates) === JSON.stringify([{ changes: { is_favorited: false }, column: 'id', value: 'saved-card-1' }]) && document.querySelector('.modal-overlay') === null && all('.gallery-card').length === 1,
+    JSON.stringify(updates))
+  await act(async () => root.unmount())
+  root = null
+} else {
+  console.log('15 to 18 skipped: Save to Library and opening a saved card. This copy of the page is from before 2026-12-20 (git pull brings them).')
+}
 
 console.log('')
 console.log(failures === 0 ? 'Every page check passed.' : `${failures} page check(s) failed (see WRONG above).`)

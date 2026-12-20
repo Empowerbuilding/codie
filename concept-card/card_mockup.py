@@ -28,10 +28,11 @@ import numpy as np
 from PIL import Image
 
 CARD_W = 1280
-FADE_START = 0.36   # the dark fade starts here (fraction of the card height)
+FADE_START = 0.40   # the dark fade starts here (fraction of the card height); the same as the Render Tool page
 GLOW_BLUR = 18.9    # template "Dark and Glow" blur, in px on this card size
 TITLE_SIZE = 122    # title size in px, the template's own size (Michael wants it kept)
-PLAN_BOTTOM = 0.91   # floor plans end here, leaving a dark strip for the logo
+TITLE_TOP = 26      # space above the capital letters of the title, in px (Michael, 2026-12-20: the title sits higher)
+PLAN_BOTTOM = 0.88  # floor plans end here (Michael, 2026-12-20: they do not need to sit as low as possible); dark strip below for the logo
 LOGO_WIDTH = 0.10    # logo width as a fraction of the card width
 SHADOW_BLUR = 18.1  # template title "Drop Shadow" blur, in px
 SHADOW_SHIFT = 7.6  # template title "Drop Shadow" offset, in px
@@ -69,23 +70,24 @@ def title_font_size(title, target_width):
     return 100 * target_width / width_at_100 if width_at_100 else TITLE_SIZE
 
 
-def plan_boxes(plan_paths, card_h, layout, plan_width=0.80):
+def plan_boxes(plan_paths, card_h, layout, plan_width=0.80, plan_bottom=PLAN_BOTTOM, plan_shift=0):
     """Boxes (x, y, width, height) for the plans, in px."""
+    shift_px = (plan_shift / 100.0) * CARD_W
     if layout == "single":
         width = plan_width * CARD_W
         w, h = size_of(plan_paths[0])
         height = min(width * h / w, 0.40 * card_h)
-        return [(0.5 * (CARD_W - width), PLAN_BOTTOM * card_h - height, width, height)]
+        return [(0.5 * (CARD_W - width) + shift_px, plan_bottom * card_h - height, width, height)]
     if layout == "pair":
         # Like the top-performing two-story cards: two plans side by side, each
         # `plan_width` of the card wide, ending above the dark strip at the bottom.
         column, gap = plan_width * CARD_W, 0.03 * CARD_W
         total = len(plan_paths) * column + (len(plan_paths) - 1) * gap
-        boxes, x = [], 0.5 * (CARD_W - total)
+        boxes, x = [], 0.5 * (CARD_W - total) + shift_px
         for path in plan_paths:
             w, h = size_of(path)
             height = column * h / w
-            boxes.append((x, PLAN_BOTTOM * card_h - height, column, height))
+            boxes.append((x, plan_bottom * card_h - height, column, height))
             x += column + gap
         return boxes
     if layout == "stack":
@@ -95,13 +97,15 @@ def plan_boxes(plan_paths, card_h, layout, plan_width=0.80):
         for path in plan_paths:
             w, h = size_of(path)
             height = width * h / w
-            boxes.append((0.5 * (CARD_W - width), y, width, height))
+            boxes.append((0.5 * (CARD_W - width) + shift_px, y, width, height))
             y += height + gap
         return boxes
     raise ValueError(f"Unknown layout {layout!r}")
 
 
-def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_width):
+def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_width,
+              glow_blur=GLOW_BLUR, title_shift_x=0, title_shift_y=0, house_shift=0,
+              plan_bottom=PLAN_BOTTOM, plan_shift=0, fade_start=FADE_START, darkness=0.97):
     hero_px_w, hero_px_h = size_of(hero)
     scale = (CARD_W * zoom) / hero_px_w
     rf_row = roof_line(hero)
@@ -110,20 +114,30 @@ def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_widt
     scale = max(scale, (card_h - roof_at * card_h) / max(1, hero_px_h - rf_row))
     hero_w = hero_px_w * scale
     hero_h = hero_px_h * scale
-    hero_x = 0.5 * (CARD_W - hero_w)
+    hero_x = 0.5 * (CARD_W - hero_w) + (house_shift / 100.0) * CARD_W
     hero_y = roof_at * card_h - rf_row * scale
+
+    stop1 = f"{fade_start:.2f}"
+    stop2 = f"{(fade_start + (1.0 - fade_start) * 0.33):.2f}"
+    stop3 = f"{(fade_start + (1.0 - fade_start) * 0.75):.2f}"
+    op1 = f"{(darkness * 0.76):.2f}"
+    op2 = f"{(darkness * 0.95):.2f}"
+    op3 = f"{darkness:.2f}"
+
+    title_x = 0.056 * CARD_W + (title_shift_x / 100.0) * CARD_W
+    title_y = (TITLE_TOP / 1280) * CARD_W + 0.7 * TITLE_SIZE + (title_shift_y / 100.0) * card_h
 
     pieces = [f'''
   <defs>
     <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="{FADE_START}" stop-color="#000000" stop-opacity="0"/>
-      <stop offset="0.60" stop-color="#000000" stop-opacity="0.74"/>
-      <stop offset="0.85" stop-color="#000000" stop-opacity="0.93"/>
-      <stop offset="1" stop-color="#000000" stop-opacity="0.97"/>
+      <stop offset="{stop1}" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="{stop2}" stop-color="#000000" stop-opacity="{op1}"/>
+      <stop offset="{stop3}" stop-color="#000000" stop-opacity="{op2}"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="{op3}"/>
     </linearGradient>
     <filter id="plan-glow" inkscape:label="Dark and Glow" inkscape:menu="Shadows and Glows"
-            style="color-interpolation-filters:sRGB;" x="-12%" y="-18%" width="124%" height="136%">
-      <feGaussianBlur stdDeviation="{GLOW_BLUR}" result="result6"/>
+            style="color-interpolation-filters:sRGB;" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="{glow_blur:.2f}" result="result6"/>
       <feComposite result="result8" in="SourceGraphic" operator="atop" in2="result6"/>
       <feComposite result="result9" operator="over" in2="SourceAlpha" in="result8"/>
       <feColorMatrix values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0 " result="result10"/>
@@ -141,7 +155,7 @@ def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_widt
         f'<image xlink:href="{data_uri(hero)}" x="{hero_x:.1f}" y="{hero_y:.1f}" width="{hero_w:.1f}" height="{hero_h:.1f}" preserveAspectRatio="xMidYMid slice"/>',
         f'<rect width="{CARD_W}" height="{card_h}" fill="url(#fade)"/>',
     ]
-    for (x, y, w, h), path in zip(plan_boxes(plans, card_h, layout, plan_width), plans):
+    for (x, y, w, h), path in zip(plan_boxes(plans, card_h, layout, plan_width, plan_bottom, plan_shift), plans):
         pieces.append(f'<image xlink:href="{data_uri(path)}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
                       'preserveAspectRatio="xMidYMid meet" filter="url(#plan-glow)"/>')
     if logo:
@@ -150,7 +164,7 @@ def build_svg(hero, plans, title, layout, card_h, zoom, roof_at, logo, plan_widt
         pieces.append(f'<image xlink:href="{data_uri(logo)}" x="{0.025 * CARD_W:.1f}" y="{0.988 * card_h - logo_w * lh / lw:.1f}" '
                       f'width="{logo_w:.1f}" height="{logo_w * lh / lw:.1f}"/>')
     pieces.append(
-        f'<text x="{0.056 * CARD_W:.1f}" y="{0.035 * CARD_W + TITLE_SIZE:.1f}" style="font-style:italic;font-weight:bold;font-size:{TITLE_SIZE}px;'
+        f'<text x="{title_x:.1f}" y="{title_y:.1f}" style="font-style:italic;font-weight:bold;font-size:{TITLE_SIZE}px;'
         f'font-family:Rockwell;fill:#ffffff;stroke:#ffffff;stroke-width:1.9;paint-order:markers stroke fill" '
         f'filter="url(#title-shadow)">{title}</text>'
     )
@@ -172,12 +186,12 @@ def main():
     ap.add_argument("--height", type=int, default=1280, help="card height in px (width is always 1280)")
     ap.add_argument("--zoom", type=float, default=1.0, help="hero picture width as a multiple of the card width")
     ap.add_argument("--roof-at", type=float, default=None,
-                    help="roof line as a fraction of the card height (default 0.18 for a square card, 0.10 for taller)")
+                    help="roof line as a fraction of the card height (default 0.26 for a square card, 0.10 for taller)")
     ap.add_argument("--logo", help="logo picture for the bottom left corner")
     ap.add_argument("--plan-width", type=float, default=None,
                     help="plan width as a fraction of the card width (defaults: single 0.46, pair 0.44)")
     args = ap.parse_args()
-    roof_at = args.roof_at if args.roof_at is not None else (0.18 if args.height <= 1280 else 0.10)
+    roof_at = args.roof_at if args.roof_at is not None else (0.26 if args.height <= 1280 else 0.10)
     plan_width = args.plan_width if args.plan_width is not None else {"single": 0.46, "pair": 0.44, "stack": 0.67}[args.layout]
     if args.layout == "stack" and len(args.plans) != 2:
         sys.exit("ERROR: --layout stack needs exactly two plans")

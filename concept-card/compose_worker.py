@@ -36,7 +36,7 @@ import share_upload    # noqa: E402  (knows the app's publishable key and the st
 
 PROJECT = share_upload.PROJECT
 TABLE = f"{PROJECT}/rest/v1/renders"
-CHECK_EVERY_SECONDS = 3
+CHECK_EVERY_SECONDS = 1
 STATUS = {"queued": "queued", "working": "working", "done": "done", "failed": "failed"}
 
 
