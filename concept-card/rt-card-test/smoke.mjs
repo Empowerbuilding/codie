@@ -48,12 +48,14 @@ for (const text of [
 ]) look(plain, text, true)
 // The three buttons for the place of the title (v1.2.13.26): Left, Center and Right, with Left on
 look(plain, '<div class="cc-segmented" role="group" aria-labelledby="cc-title-align-name"><button type="button" class="is-on" aria-pressed="true">Left</button><button type="button" class="" aria-pressed="false">Center</button><button type="button" class="" aria-pressed="false">Right</button></div>', true)
-// The two title sliders: the value shown at 0, and how far each one goes. Since v1.2.13.26 the title's sideways
+// The two title sliders: the value shown at their usual value, and how far each one goes. Since v1.2.13.26 the title's sideways
 // shift reads "no shift" at 0 (the title sits at the left, the middle or the right by the three buttons above).
 look(plain, '<label for="cc-slider-title-left/right">Title left/right</label><span class="cc-slider-value">no shift</span>', true)
 sliderAttributes(plain, 'cc-slider-title-left/right', { type: 'range', min: '-10', max: '20', step: '1', value: '0' })
+// The usual value of "Title up/down" is 3 (3% of the card down: the capital letters of the title then start 7.4% below the top edge;
+// Michael, 2026-12-21: "i would default the title to 2-3% down"). The page says "normal" at that value, and the slider sits at 3.
 look(plain, '<label for="cc-slider-title-up/down">Title up/down</label><span class="cc-slider-value">normal</span>', true)
-sliderAttributes(plain, 'cc-slider-title-up/down', { type: 'range', min: '-2', max: '15', step: '1', value: '0' })
+sliderAttributes(plain, 'cc-slider-title-up/down', { type: 'range', min: '-2', max: '15', step: '1', value: '3' })
 // The "Dark and glow" group comes after the Positioning group. Its four sliders are always shown, like the floor plan sliders.
 look(plain, '<h4 class="cc-sub-title">Dark and glow</h4>', true)
 for (const text of ['Glow size', 'Glow strength', 'Dark starts at', 'Darkness']) look(plain, `<label for="cc-slider-${text.toLowerCase().replace(/\s+/g, '-')}">${text}</label>`, true)
@@ -64,13 +66,14 @@ look(plain, '<label for="cc-slider-glow-size">Glow size</label><span class="cc-s
 sliderAttributes(plain, 'cc-slider-glow-size', { type: 'range', min: '0', max: '60', step: '1', value: '19' })
 look(plain, '<label for="cc-slider-glow-strength">Glow strength</label><span class="cc-slider-value">100%</span>', true)
 sliderAttributes(plain, 'cc-slider-glow-strength', { type: 'range', min: '0', max: '200', step: '10', value: '100' })
-// The dark fade begins a little below the house base line until its slider is moved: with no house picture, and until the
-// "House base" line is placed, that is 55% (3% below the 52% assumed for the base). The bottom of the card is 75% dark (it was 97%).
-look(plain, '<label for="cc-slider-dark-starts-at">Dark starts at</label><span class="cc-slider-value">55%</span>', true)
-sliderAttributes(plain, 'cc-slider-dark-starts-at', { type: 'range', min: '20', max: '60', step: '1', value: '55' })
+// The dark fade begins at 40% of the card, a fixed number (as before v1.2.13.26; Michael, 2026-12-21: "keep dark default what u have is
+// good": it does not follow the house base line). The bottom of the card is 75% dark (it was 97%).
+look(plain, '<label for="cc-slider-dark-starts-at">Dark starts at</label><span class="cc-slider-value">40%</span>', true)
+sliderAttributes(plain, 'cc-slider-dark-starts-at', { type: 'range', min: '20', max: '60', step: '1', value: '40' })
 look(plain, '<label for="cc-slider-darkness">Darkness</label><span class="cc-slider-value">75%</span>', true)
 sliderAttributes(plain, 'cc-slider-darkness', { type: 'range', min: '50', max: '100', step: '1', value: '75' })
-// While a setting follows the card there is no button to put it back to following (those come once its slider was moved)
+// While the zoom follows the roof there is no button to put it back to following (it comes once its slider was moved).
+// The start of the dark fade no longer follows the house base line, so its button is never on the page.
 for (const text of ['Fit the house', 'Follow the house base line']) look(plain, text, false)
 // The card controls, from the title to the buttons, hold the two slider groups in this order: Positioning, then Dark and glow,
 // then the download buttons. Since v1.2.13.26 the Spacing block is not among them: it sits under the card preview (see below).

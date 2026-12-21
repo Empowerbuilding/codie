@@ -8,11 +8,12 @@
 // numbers from the page's own code and nothing made up in between:
 //   1. the job the page hands to the Inkscape worker (renderJob in
 //      src/lib/conceptCardRender.js): the place of the title (align and x) and
-//      the usual numbers of a fresh card;
+//      the usual numbers of a fresh card (the title 3% lower than before, the
+//      dark fade from 40%);
 //   2. what the Inkscape drawing makes of that job (build_svg in
 //      concept-card/card_recipe.py), run through python3 by recipe_title.py on
-//      made-up pictures: the text anchor of every line of the title, the stops
-//      of the dark fade and the blur of the glow.
+//      made-up pictures: the text anchor and the place of every line of the
+//      title, the stops of the dark fade and the blur of the glow.
 //
 // The modules are loaded as a whole, so that on a copy of the page from before
 // these changes every check below reports by itself instead of the file stopping.
@@ -58,8 +59,12 @@ function jobOf(settings = {}, { title = TITLE, size = 2048 } = {}) {
 
 /* ---------- 1. The job for Inkscape carries the place of the title ---------- */
 console.log('1. The job for Inkscape (renderJob) carries the place of the title: left, center or right, with the x of the preview')
-const hasNewCode = typeof layoutMaths.fittedZoom === 'function' && typeof layoutMaths.followedFadeStart === 'function' && typeof jobMaths.renderJob === 'function'
-check('this copy of the page has the code of v1.2.13.26 (fittedZoom and followedFadeStart in the layout, renderJob)', hasNewCode)
+const hasNewCode = typeof layoutMaths.fittedZoom === 'function' && typeof jobMaths.renderJob === 'function'
+check('this copy of the page has the code of v1.2.13.26 (fittedZoom in the layout, renderJob)', hasNewCode)
+// The first build of v1.2.13.26 made the start of the dark fade follow the house base line (followedFadeStart). Michael then said
+// "keep dark default what u have is good", so it was taken out: the start is the fixed number 40% again.
+check('nothing in the layout works out a start of the fade that follows the house base line any more (followedFadeStart is gone)', typeof layoutMaths.followedFadeStart === 'undefined' ? 1 : 0, 1)
+check('the usual start of the dark fade is 40% of the card', layoutMaths.DEFAULT_FADE_START === 0.4 ? 1 : 0, 1)
 if (hasNewCode) {
   for (const [align, x, word] of [['left', 72, 'starts at'], ['center', 640, 'has its middle at'], ['right', 1208, 'ends at']]) {
     const { layout, job } = jobOf({ titleAlign: align })
@@ -87,11 +92,17 @@ if (hasNewCode) {
   check('a job is still refused when the numbers are not worked out for the 1280 px card', typeof refused === 'string', String(refused))
 
   console.log('   The usual numbers of a fresh card, as the page sends them when nobody has moved a slider')
-  const fresh = jobOf({ zoom: layoutMaths.fittedZoom(ROOF), fadeStart: layoutMaths.followedFadeStart(null) })
+  // The page sends the zoom that fits the roof while the "House zoom" slider was not moved; every other setting is its usual number.
+  const fresh = jobOf({ zoom: layoutMaths.fittedZoom(ROOF) })
   const card = fresh.job.card
-  same('the dark fade begins at 55% (3% below the base assumed at 52%) and ends at 75% dark', card.fade, [{ at: 0.55, opacity: 0 }, { at: 0.7, opacity: 0.5722 }, { at: 0.8875, opacity: 0.7191 }, { at: 1, opacity: 0.75 }])
+  same('the dark fade begins at 40% (a fixed number: it does not follow the house base line) and ends at 75% dark', card.fade, [{ at: 0.4, opacity: 0 }, { at: 0.6, opacity: 0.5722 }, { at: 0.85, opacity: 0.7191 }, { at: 1, opacity: 0.75 }])
   check('the glow is 19 px on the 1280 px card', card.glowBlur === 19, String(card.glowBlur))
-  check('the title starts 2.5% below the top edge: its baseline is at 117.4 px', card.title.baseline === 117.4 || Math.abs(card.title.baseline - 117.4) < 1e-9, String(card.title.baseline))
+  // The capitals of the title start 56 px (4.4%) below the top edge plus the usual 3% of the card (38.4 px): 94.4 px, 7.375% of the card.
+  // The baseline is 0.7 x 122 = 85.4 px lower: 179.8 px.
+  const capitalsTop = card.title.baseline - 0.7 * card.title.fontSize
+  check('the title sits at its usual place, 3% lower than before: its capital letters start at 94.4 px, 7.375% of the card (about 7.4%)', Math.abs(capitalsTop - 94.4) < 1e-9 && Math.abs(capitalsTop / 1280 - 0.07375) < 1e-12, `${capitalsTop} px and ${(capitalsTop / 1280 * 100).toFixed(3)}%`)
+  check('   so its baseline is at 179.8 px (56 + 0.7 x 122 + 0.03 x 1280)', Math.abs(card.title.baseline - 179.8) < 1e-9, String(card.title.baseline))
+  check('   3% (38.4 px) lower than the place the title had before this change', Math.abs(capitalsTop - layoutMaths.TITLE_TOP - 0.03 * 1280) < 1e-9, String(capitalsTop - layoutMaths.TITLE_TOP))
   check('   at the left, as before: x 72 and align "left"', card.title.x === 72 && card.title.align === 'left', `${card.title.x} and ${card.title.align}`)
   check('the house picture is zoomed so that its roof is about 90% of the card wide: 1.06 x 1280 = 1356.8 px wide', Math.abs(card.house.width - 1356.8) < 1e-9, String(card.house.width))
   check('   so the roof, 85% of the picture, is 1153.28 px wide: 90.1% of the card', Math.abs(0.85 * card.house.width - 1153.28) < 1e-9, String(0.85 * card.house.width))
@@ -114,28 +125,27 @@ try {
     delete noPlace.card.title.align // a job from a page before v1.2.13.26
     const strangePlace = JSON.parse(JSON.stringify(left))
     strangePlace.card.title.align = 'middle' // a word that is not one of the three
-    const followed = jobOf({ fadeStart: layoutMaths.followedFadeStart(0.4) }).job
     const moved = jobOf({ fadeStart: 0.3, glowBlur: 0 }).job
-    written = inkscapeWrites([jobOf({ titleAlign: 'left' }).job, jobOf({ titleAlign: 'center' }).job, jobOf({ titleAlign: 'right' }).job, noPlace, strangePlace, followed, moved])
+    written = inkscapeWrites([jobOf({ titleAlign: 'left' }).job, jobOf({ titleAlign: 'center' }).job, jobOf({ titleAlign: 'right' }).job, noPlace, strangePlace, moved])
   }
 } catch (error) {
   pythonError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
 }
-check('python3 ran the Inkscape drawing on seven made-up cards', Array.isArray(written) && written.length === 7, pythonError || String(written && written.length))
-if (Array.isArray(written) && written.length === 7) {
-  const [left, centre, right, noPlace, strangePlace, followed, moved] = written
-  // Each line is placed at x and anchored there: the first line has its baseline at 117.4, the second 122 x 1.1 = 134.2 px lower
-  same('left: every line starts at x 72 (text-anchor "start"), the first at y 117.4 and the second at y 251.6', left.texts,
-    [{ x: 72, y: 117.4, anchor: 'start', text: 'The Spur' }, { x: 72, y: 251.6, anchor: 'start', text: 'Barndominium' }])
+check('python3 ran the Inkscape drawing on six made-up cards', Array.isArray(written) && written.length === 6, pythonError || String(written && written.length))
+if (Array.isArray(written) && written.length === 6) {
+  const [left, centre, right, noPlace, strangePlace, moved] = written
+  // Each line is placed at x and anchored there: the first line has its baseline at 179.8 (the usual place of the title), the second
+  // 122 x 1.1 = 134.2 px lower
+  same('left: every line starts at x 72 (text-anchor "start"), the first at y 179.8 and the second at y 314', left.texts,
+    [{ x: 72, y: 179.8, anchor: 'start', text: 'The Spur' }, { x: 72, y: 314, anchor: 'start', text: 'Barndominium' }])
   same('center: every line has its middle at x 640 (text-anchor "middle")', centre.texts,
-    [{ x: 640, y: 117.4, anchor: 'middle', text: 'The Spur' }, { x: 640, y: 251.6, anchor: 'middle', text: 'Barndominium' }])
+    [{ x: 640, y: 179.8, anchor: 'middle', text: 'The Spur' }, { x: 640, y: 314, anchor: 'middle', text: 'Barndominium' }])
   same('right: every line ends at x 1208 (text-anchor "end")', right.texts,
-    [{ x: 1208, y: 117.4, anchor: 'end', text: 'The Spur' }, { x: 1208, y: 251.6, anchor: 'end', text: 'Barndominium' }])
+    [{ x: 1208, y: 179.8, anchor: 'end', text: 'The Spur' }, { x: 1208, y: 314, anchor: 'end', text: 'Barndominium' }])
   check('the x of the Inkscape card is the x of the preview in every place', [left, centre, right].map((answer) => answer.texts[0].x).join() === '72,640,1208', [left, centre, right].map((answer) => answer.texts[0].x).join())
   same('a job without the place of the title (an older saved card) still starts its title at x: text-anchor "start" at 72', noPlace.texts.map((text) => [text.x, text.anchor]), [[72, 'start'], [72, 'start']])
   same('and a job with a word that is not one of the three places too', strangePlace.texts.map((text) => [text.x, text.anchor]), [[72, 'start'], [72, 'start']])
-  same('the fade of a fresh card: transparent down to 55%, 57% black at 70%, 72% at 88.75% and 75% at the bottom', left.fade, [[0.55, 0], [0.7, 0.5722], [0.8875, 0.7191], [1, 0.75]])
-  same('the fade that follows a house base line placed at 40% begins at 43%', followed.fade.map(([place]) => place), [0.43, 0.62, 0.8575, 1])
+  same('the fade of a fresh card: transparent down to 40%, 57% black at 60%, 72% at 85% and 75% at the bottom', left.fade, [[0.4, 0], [0.6, 0.5722], [0.85, 0.7191], [1, 0.75]])
   same('the fade of a card whose "Dark starts at" slider was moved to 30% begins at 30%', moved.fade.map(([place]) => place), [0.3, 0.5333, 0.825, 1])
   check('the glow filter of the floor plans blurs by 19 px (the usual glow size)', left.glowBlur === 19, String(left.glowBlur))
   check('   and there is no glow filter at all when the glow size is 0', moved.glowBlur === null, String(moved.glowBlur))

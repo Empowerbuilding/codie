@@ -552,6 +552,10 @@ check('"Floor plans left/right" starts centered', valueLabel('Floor plans left/r
 // Since v1.2.13.26 the title's sideways shift reads "no shift" at 0: its place from left to right is chosen with the Left, Center and Right buttons
 check('"Title left/right" starts at "no shift" (the title sits at the left by the Left button, see section 20)', valueLabel('Title left/right') === 'no shift', valueLabel('Title left/right'))
 check('"Title up/down" starts at "normal"', valueLabel('Title up/down') === 'normal', valueLabel('Title up/down'))
+// The usual value of "Title up/down" is 3 (3% of the card down; Michael, 2026-12-21: "i would default the title to 2-3% down"), so the
+// capital letters of the title start 7.4% below the top edge. The page says "normal" at that value, and the slider sits at 3.
+check('   its slider sits at 3, its usual value (the title starts 3% lower than before)', rangeOf(sliderNamed('cc-slider-title-up/down')) === 'range -2 15 1 3', rangeOf(sliderNamed('cc-slider-title-up/down')))
+check('   and titleShiftY is not in the page address at that value', !where.includes('titleShiftY='), where)
 check('the Step 1 block shows no slider', all('.cc-step')[0].querySelectorAll('.cc-slider').length === 0)
 check('Step 1 has no "Remove" button while there is no house picture', byText('button', 'Remove') === undefined && all('.cc-house-picture').length === 0)
 
@@ -812,15 +816,17 @@ check('the "Dark and glow" group is the second group of the card controls, right
 const blockKinds = () => [...cardControls().children].map((child) => child.classList.contains('cc-positioning') ? `group "${child.querySelector('.cc-sub-title')?.textContent}"` : child.classList.contains('cc-spacing') ? `block "${child.querySelector('.cc-sub-title')?.textContent}"` : child.classList.contains('cc-buttons') ? 'buttons' : 'title field')
 check('   each group is a block of its own, in that order, after the title field and before the download buttons, with no Spacing block among them',
   blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | buttons', blockKinds().join(' | '))
-// The usual values since v1.2.13.26: the glow is 19 px; the dark fade begins at 55% (it follows the house base line until its slider is moved);
-// and the bottom of the card is 75% dark. (Before: 34 px, 40% and 97%.)
-check('the four sliders are range inputs with the right ranges, steps and start values (19 px, 100%, 55%, 75%)',
-  rangeOf(glowSizeInput) === 'range 0 60 1 19' && rangeOf(glowStrengthInput) === 'range 0 200 10 100' && rangeOf(fadeStartInput) === 'range 20 60 1 55' && rangeOf(darknessInput) === 'range 50 100 1 75',
+// The usual values since v1.2.13.26: the glow is 19 px; the dark fade begins at 40%, a fixed number that does not follow the house
+// base line (Michael, 2026-12-21: "keep dark default what u have is good"); and the bottom of the card is 75% dark.
+// (Before v1.2.13.26: 34 px, 40% and 97%.)
+check('the four sliders are range inputs with the right ranges, steps and start values (19 px, 100%, 40%, 75%)',
+  rangeOf(glowSizeInput) === 'range 0 60 1 19' && rangeOf(glowStrengthInput) === 'range 0 200 10 100' && rangeOf(fadeStartInput) === 'range 20 60 1 40' && rangeOf(darknessInput) === 'range 50 100 1 75',
   [glowSizeInput, glowStrengthInput, fadeStartInput, darknessInput].map(rangeOf).join(' | '))
-check('the values read "19 px", "100%", "55%" and "75%"',
-  valueLabel('Glow size') === '19 px' && valueLabel('Glow strength') === '100%' && valueLabel('Dark starts at') === '55%' && valueLabel('Darkness') === '75%',
+check('the values read "19 px", "100%", "40%" and "75%"',
+  valueLabel('Glow size') === '19 px' && valueLabel('Glow strength') === '100%' && valueLabel('Dark starts at') === '40%' && valueLabel('Darkness') === '75%',
   [valueLabel('Glow size'), valueLabel('Glow strength'), valueLabel('Dark starts at'), valueLabel('Darkness')].join(', '))
-check('while "Dark starts at" follows the house base line there is no button next to it, and no fadeStart in the address', byText('button', 'Follow the house base line') === undefined && !where.includes('fadeStart='), where)
+check('"Dark starts at" is a fixed number and does not follow the house base line: there is no button to make it follow, and no fadeStart in the address at its usual value',
+  byText('button', 'Follow the house base line') === undefined && !where.includes('fadeStart='), where)
 check('while the four are at their usual values, none of them is in the page address',
   !/glowSize=|glowStrength=|fadeStart=|darkness=/.test(where), where)
 
@@ -872,8 +878,8 @@ check('   and it is left out of the page address again', !where.includes('glowSt
 
 // Dark starts at, and Darkness: the colour stops of the fade gradient
 const fadeStops = () => preview().fadeStops.map(([at, color]) => `${at} ${color}`).join(', ')
-// Since v1.2.13.26 the usual fade begins at 55% (a little below the house base line) and is 75% dark at the bottom.
-const usualStops = '0.55 rgba(0, 0, 0, 0), 0.7 rgba(0, 0, 0, 0.5722), 0.8875 rgba(0, 0, 0, 0.7191), 1 rgba(0, 0, 0, 0.75)'
+// The usual fade begins at 40% of the card (a fixed number: it does not follow the house base line) and is 75% dark at the bottom.
+const usualStops = '0.4 rgba(0, 0, 0, 0), 0.6 rgba(0, 0, 0, 0.5722), 0.85 rgba(0, 0, 0, 0.7191), 1 rgba(0, 0, 0, 0.75)'
 check('at the start values the fade gradient has the four usual stops', fadeStops() === usualStops, fadeStops())
 await act(async () => setInput(fadeStartInput, 20))
 await settle()
@@ -881,16 +887,15 @@ check('moving "Dark starts at" to 20 moves the stops of the fade gradient up the
   fadeStops() === '0.2 rgba(0, 0, 0, 0), 0.4667 rgba(0, 0, 0, 0.5722), 0.8 rgba(0, 0, 0, 0.7191), 1 rgba(0, 0, 0, 0.75)', fadeStops())
 check('   the value reads "20%"', valueLabel('Dark starts at') === '20%', valueLabel('Dark starts at'))
 check('   and the setting is written into the page address: fadeStart=20', where.includes('fadeStart=20'), where)
-check('   a small button "Follow the house base line" appears next to the value, since the start no longer follows the line', Boolean(byText('button', 'Follow the house base line')))
-await pressButton('Follow the house base line') // fails its own check and goes on when the page has no such button
+check('   no button to follow the house base line appears next to the value: the start never follows the line', byText('button', 'Follow the house base line') === undefined)
+await act(async () => setInput(fadeStartInput, 40))
 await settle()
-check('"Follow the house base line" puts the start back to following the line: the value reads "55%" and the stops are the usual ones again',
-  valueLabel('Dark starts at') === '55%' && fadeStops() === usualStops, `${valueLabel('Dark starts at')} and ${fadeStops()}`)
-check('   the setting leaves the page address, and the button is gone', !where.includes('fadeStart=') && byText('button', 'Follow the house base line') === undefined, where)
+check('back at 40, its usual value, the stops are the usual ones again and the setting leaves the page address',
+  valueLabel('Dark starts at') === '40%' && fadeStops() === usualStops && !where.includes('fadeStart='), `${valueLabel('Dark starts at')} and ${where}`)
 await act(async () => setInput(darknessInput, 100))
 await settle()
 check('moving "Darkness" to 100 makes the bottom of the card fully black: the colours become 0, 0.7629, 0.9588 and 1 at the usual places',
-  fadeStops() === '0.55 rgba(0, 0, 0, 0), 0.7 rgba(0, 0, 0, 0.7629), 0.8875 rgba(0, 0, 0, 0.9588), 1 rgba(0, 0, 0, 1)', fadeStops())
+  fadeStops() === '0.4 rgba(0, 0, 0, 0), 0.6 rgba(0, 0, 0, 0.7629), 0.85 rgba(0, 0, 0, 0.9588), 1 rgba(0, 0, 0, 1)', fadeStops())
 check('   the value reads "100%"', valueLabel('Darkness') === '100%', valueLabel('Darkness'))
 check('   and the setting is written into the page address: darkness=100', where.includes('darkness=100'), where)
 await act(async () => setInput(darknessInput, 75))
@@ -1045,8 +1050,9 @@ await settle()
 check('the title is drawn on the preview', preview().titles.includes('The Spur'), preview().titles.join(' | '))
 
 // The two title sliders move the title that is drawn. On the 720 px preview the title starts at
-// x = 72 x 720 / 1280 = 40.5 and baseline = 117.4 x 720 / 1280 = 66.0375 (since v1.2.13.26 the title starts
-// 2.5% below the top edge; the baseline was 79.5375). One percent of the card is 7.2 px.
+// x = 72 x 720 / 1280 = 40.5. Its usual place is 3% lower than the place in the layout (141.4 x 720 / 1280 = 79.5375):
+// the "Title up/down" slider sits at 3, so the baseline is at 79.5375 + 3 x 7.2 = 101.1375 (the capital letters start
+// 53.1 px, 7.4%, below the top edge; before this change the baseline was 66.0375). One percent of the card is 7.2 px.
 console.log('   The two title sliders')
 const titleXInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-left/right')
 const titleYInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-up/down')
@@ -1061,11 +1067,14 @@ check('both title sliders are range inputs: left/right from -10 to 20 and up/dow
   attribute(titleXInput, 'type') === 'range' && attribute(titleXInput, 'min') === '-10' && attribute(titleXInput, 'max') === '20' && attribute(titleXInput, 'step') === '1'
   && attribute(titleYInput, 'type') === 'range' && attribute(titleYInput, 'min') === '-2' && attribute(titleYInput, 'max') === '15' && attribute(titleYInput, 'step') === '1',
   `${attribute(titleXInput, 'min')} to ${attribute(titleXInput, 'max')} and ${attribute(titleYInput, 'min')} to ${attribute(titleYInput, 'max')}`)
-check('with no shift the title is drawn at x 40.5 and baseline 66.0375 (twice: shadow and letters)', allNear(titleXs(), 40.5) && allNear(titleBaselines(), 66.0375) && titleDraws().length === 2, titlePlaces())
+check('at its usual value (3) the title is drawn at x 40.5 and baseline 101.1375 (twice: shadow and letters), and the value reads "normal"',
+  allNear(titleXs(), 40.5) && allNear(titleBaselines(), 101.1375) && titleDraws().length === 2 && valueLabel('Title up/down') === 'normal', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+check('   the capital letters then start 101.1375 - 0.7 x 68.63 = 53.1 px below the top edge: 7.4% of the preview', Math.abs(101.1375 - 0.7 * 68.63 - 53.1) < 0.01, String(101.1375 - 0.7 * 68.63))
+check('   and titleShiftY is not in the page address at that value', !where.includes('titleShiftY='), where)
 await act(async () => setInput(titleXInput, 10))
 await settle()
 check('moving "Title left/right" moves the title sideways in what is drawn: 10% = 72 px to the right (x 112.5), same baseline',
-  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 66.0375), titlePlaces())
+  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 101.1375), titlePlaces())
 check('   the value reads "10% right"', valueLabel('Title left/right') === '10% right', valueLabel('Title left/right'))
 await act(async () => setInput(titleXInput, -5))
 await settle()
@@ -1075,15 +1084,20 @@ await settle()
 check('   back at 0 it reads "no shift" and the title is drawn where it was', valueLabel('Title left/right') === 'no shift' && allNear(titleXs(), 40.5), valueLabel('Title left/right'))
 await act(async () => setInput(titleYInput, 5))
 await settle()
-check('moving "Title up/down" moves the title up or down in what is drawn: 5% = 36 px down (baseline 102.0375), same x',
-  allNear(titleBaselines(), 66.0375 + 36) && allNear(titleXs(), 40.5), titlePlaces())
+check('moving "Title up/down" to 5 moves the title down in what is drawn: 2% below its usual place = 14.4 px (baseline 115.5375), same x',
+  allNear(titleBaselines(), 101.1375 + 14.4) && allNear(titleXs(), 40.5), titlePlaces())
 check('   the value reads "5% down"', valueLabel('Title up/down') === '5% down', valueLabel('Title up/down'))
-await act(async () => setInput(titleYInput, -2))
-await settle()
-check('   a negative value moves it up (2% = 14.4 px, baseline 51.6375) and reads "2% up"', allNear(titleBaselines(), 66.0375 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+check('   and titleShiftY=5 is in the page address', where.includes('titleShiftY=5'), where)
 await act(async () => setInput(titleYInput, 0))
 await settle()
-check('   back at 0 it reads "normal" and the title is drawn where it was', valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 66.0375), valueLabel('Title up/down'))
+check('at 0 the title is 3% (21.6 px) above its usual place (baseline 79.5375) and reads "no shift"', allNear(titleBaselines(), 101.1375 - 21.6) && valueLabel('Title up/down') === 'no shift', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+await act(async () => setInput(titleYInput, -2))
+await settle()
+check('   a negative value moves it further up (2% = 14.4 px, baseline 65.1375) and reads "2% up"', allNear(titleBaselines(), 79.5375 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+await act(async () => setInput(titleYInput, 3))
+await settle()
+check('   back at 3, its usual value, it reads "normal" again, the title is drawn where it was, and titleShiftY leaves the address',
+  valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 101.1375) && !where.includes('titleShiftY='), `${valueLabel('Title up/down')} and ${where}`)
 
 console.log('5. Downloads')
 // Since 2026-12-20 the finished PNG is drawn by Inkscape (see renderedCardPng in ConceptCard.jsx): the page hands the
@@ -1141,9 +1155,9 @@ check('the house box in the job is the one the preview shows, with the sky above
 check('the floor plan boxes in the job are the ones the preview shows',
   jobCard.plans.length === previewNow.plans.length && jobCard.plans.every((box, index) => boxSides.every((name, side) => nearly(box[name], previewNow.plans[index][2 + side] * toReference))),
   `${JSON.stringify(jobCard.plans)} for preview boxes ${JSON.stringify(previewNow.plans.map((draw) => draw.slice(2, 6)))}`)
-// Since v1.2.13.26 the usual fade begins at 55% and ends at 75% dark, and the usual glow is 19 px
+// The usual fade begins at 40% and ends at 75% dark, and the usual glow is 19 px
 check('the dark fade in the job is the preview\'s four stops',
-  JSON.stringify(jobCard.fade) === JSON.stringify([{ at: 0.55, opacity: 0 }, { at: 0.7, opacity: 0.5722 }, { at: 0.8875, opacity: 0.7191 }, { at: 1, opacity: 0.75 }]), JSON.stringify(jobCard.fade))
+  JSON.stringify(jobCard.fade) === JSON.stringify([{ at: 0.4, opacity: 0 }, { at: 0.6, opacity: 0.5722 }, { at: 0.85, opacity: 0.7191 }, { at: 1, opacity: 0.75 }]), JSON.stringify(jobCard.fade))
 check('the glow in the job is the usual one: 19 px on the 1280 px card, at full strength (Inkscape scales it with the card)',
   jobCard.glowBlur === 19 && jobCard.glowStrength === 1 && jobRows()[1].options.card.glowBlur === 19, `${jobCard.glowBlur} and ${jobCard.glowStrength}`)
 const titleNow = previewNow.titleDraws[0] // [text, x, baseline]
@@ -1696,12 +1710,12 @@ console.log('19. Layout check: the five checks of the card, right under the prev
     marks() === '✓⚠✓✓✓' && warnings()[0].classList.contains('cc-check') && warnings()[0].classList.contains('cc-check-warn'), marks())
   await setRange('Title up/down', 15)
   check('"Title up/down" at 15% down: the title check fails too, with a warning that names its two sliders, and the first line counts two',
-    warnings().length === 2 && warningText(FIVE[2]) === "The title reaches down to 26% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down." && firstLine() === 'Layout check: 2 warnings',
+    warnings().length === 2 && warningText(FIVE[2]) === "The title reaches down to 28% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down." && firstLine() === 'Layout check: 2 warnings',
     `${firstLine()} | ${warningText(FIVE[2])}`)
   check('   the Spacing numbers say the same about the title and the roof (and about the floor plans, which still end at 97%)',
     document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the title and the roof, the floor plans and the bottom edge. Move them apart before you use the card.',
     document.querySelector('.cc-spacing [role=alert]')?.textContent)
-  await setRange('Title up/down', 0)
+  await setRange('Title up/down', 3) // back at its usual value
   await setRange('Floor plan height', 88)
   check('both sliders back: the warnings are gone and the first line reads "Layout check: 5 of 5 pass" again', warnings().length === 0 && firstLine() === 'Layout check: 5 of 5 pass' && document.querySelector('.cc-spacing [role=alert]') === null, firstLine())
 
@@ -1769,9 +1783,11 @@ console.log('19. Layout check: the five checks of the card, right under the prev
 // Since v1.2.13.26 (Michael, 2026-12-21) the page has new defaults and new places, eight changes:
 //   1. the Spacing block, with the "House base" slider, sits at the top of Step 3: under the card preview, above the layout check;
 //   2. the bottom of the card is 75% dark by default (it was 97%);
-//   3. the dark fade begins a little below the house base line, until the "Dark starts at" slider is moved;
+//   3. the dark fade begins at 40%, a fixed number that does not follow the house base line (Michael, after the first build:
+//      "keep dark default what u have is good");
 //   4. the title sits Left, Center or Right, chosen with three buttons; the "Title left/right" slider shifts it from there;
-//   5. the title starts 2.5% below the top edge (it was 4.4%);
+//   5. the title's usual place is 3% lower than before: the "Title up/down" slider starts at 3, so the capital letters start at
+//      7.4% of the card (4.4% before; Michael: "i would default the title to 2-3% down");
 //   6. the house zoom makes the roof about 90% of the card wide, until the "House zoom" slider is moved;
 //   7. the glow is 19 px (it was 34 px);
 //   8. until the house base line is placed, the layout check works from the same first guess as the Spacing numbers.
@@ -1835,31 +1851,29 @@ console.log('20. The eight changes of v1.2.13.26 on the page')
   check('"Darkness" reads 75%, the last stop of the fade is 75% black, and darkness is not in the page address',
     valueLabel('Darkness') === '75%' && preview().fadeStops.at(-1)[1] === 'rgba(0, 0, 0, 0.75)' && !where.includes('darkness='), `${valueLabel('Darkness')} and ${preview().fadeStops.at(-1)}`)
 
-  console.log('   3. The dark fade begins below the house base line, until the slider is moved')
-  check('with the line not placed, "Dark starts at" reads 55% (3% below the 52% assumed for the base) and the fade has the usual stops',
-    valueLabel('Dark starts at') === '55%' && fadeStops() === usualStops, `${valueLabel('Dark starts at')} and ${fadeStops()}`)
-  check('   the start follows the line: no fadeStart in the page address, and no button next to the slider', !where.includes('fadeStart=') && !hasButton('Follow the house base line'), where)
+  console.log('   3. The dark fade begins at 40%, a fixed number: it does not follow the house base line')
+  check('with the line not placed, "Dark starts at" reads 40% and the fade has the usual stops',
+    valueLabel('Dark starts at') === '40%' && fadeStops() === usualStops, `${valueLabel('Dark starts at')} and ${fadeStops()}`)
+  check('   the usual start is not in the page address, and there is no button next to the slider', !where.includes('fadeStart=') && !hasButton('Follow the house base line'), where)
   // (The slider of the line already sits at the first guess, 40% on this card. It is moved to 45%, a real move.)
   await setBase(45)
-  check('the line placed at 45%: the fade now begins at 48%, and still follows (nothing in the address, no button)',
-    valueLabel('Dark starts at') === '48%' && preview().fadeStops[0][0] === 0.48 && !where.includes('fadeStart=') && !hasButton('Follow the house base line'), `${valueLabel('Dark starts at')} and ${where}`)
-  await setBase(50)
-  check('   the line at 50%: the fade begins at 53%', valueLabel('Dark starts at') === '53%' && preview().fadeStops[0][0] === 0.53, valueLabel('Dark starts at'))
+  check('the line placed at 45%: the fade still begins at 40%, because the start does not follow the line',
+    valueLabel('Dark starts at') === '40%' && preview().fadeStops[0][0] === 0.4 && where.includes('houseBase=45') && !where.includes('fadeStart='), `${valueLabel('Dark starts at')} and ${where}`)
   await setBase(60)
-  check('   the line at 60%: 63% would be past the top of the slider, so the fade begins at 60%', valueLabel('Dark starts at') === '60%' && preview().fadeStops[0][0] === 0.6, valueLabel('Dark starts at'))
+  check('   the line at 60%: still 40%', valueLabel('Dark starts at') === '40%' && preview().fadeStops[0][0] === 0.4, valueLabel('Dark starts at'))
   await setBase(45)
   await setRange('Dark starts at', 30)
-  check('once the slider is moved (to 30%), the start is that number: the fade begins at 30%, fadeStart=30 is in the address, and a small button "Follow the house base line" appears',
-    valueLabel('Dark starts at') === '30%' && preview().fadeStops[0][0] === 0.3 && where.includes('fadeStart=30') && hasButton('Follow the house base line'), `${valueLabel('Dark starts at')} and ${where}`)
+  check('once the slider is moved (to 30%), the start is that number: the fade begins at 30%, and fadeStart=30 is in the address',
+    valueLabel('Dark starts at') === '30%' && preview().fadeStops[0][0] === 0.3 && where.includes('fadeStart=30'), `${valueLabel('Dark starts at')} and ${where}`)
+  check('   and no button to follow the house base line appears: the start was never meant to follow the line', !hasButton('Follow the house base line'))
   await setBase(47)
-  check('   it no longer follows the line: the line moves to 47% and the fade still begins at 30%', valueLabel('Dark starts at') === '30%' && preview().fadeStops[0][0] === 0.3 && where.includes('houseBase=47'), `${valueLabel('Dark starts at')} and ${where}`)
-  await pressButton('Follow the house base line')
-  await settle()
-  check('"Follow the house base line" makes the start follow again: 50% (3% below the line at 47%), fadeStart leaves the address, and the button is gone',
-    valueLabel('Dark starts at') === '50%' && preview().fadeStops[0][0] === 0.5 && !where.includes('fadeStart=') && !hasButton('Follow the house base line'), `${valueLabel('Dark starts at')} and ${where}`)
+  check('   the line moves to 47% and the fade still begins at 30%', valueLabel('Dark starts at') === '30%' && preview().fadeStops[0][0] === 0.3 && where.includes('houseBase=47'), `${valueLabel('Dark starts at')} and ${where}`)
+  await setRange('Dark starts at', 40)
+  check('back at 40, its usual value: the usual stops again, and fadeStart leaves the address',
+    valueLabel('Dark starts at') === '40%' && fadeStops() === usualStops && !where.includes('fadeStart='), `${valueLabel('Dark starts at')} and ${where}`)
   await openCard('&fadeStart=30')
-  check('a card whose address has fadeStart=30 opens with its fixed start: 30%, and the button to follow again',
-    valueLabel('Dark starts at') === '30%' && hasButton('Follow the house base line'), valueLabel('Dark starts at'))
+  check('a card whose address has fadeStart=30 opens with that start: 30%, and no button next to the slider',
+    valueLabel('Dark starts at') === '30%' && !hasButton('Follow the house base line'), valueLabel('Dark starts at'))
 
   console.log('   4. The title sits Left, Center or Right')
   await openCard()
@@ -1892,9 +1906,25 @@ console.log('20. The eight changes of v1.2.13.26 on the page')
   await openCard('&titleAlign=middle')
   check('a word that is not one of the three is ignored: the title is at the left, and nothing is written for it', litAlign() === 'Left' && !where.includes('titleAlign='), `${litAlign()} and ${where}`)
 
-  console.log('   5. The title starts 2.5% below the top edge')
-  check('on the 720 px preview the capitals start 18 px below the top edge (32 px on the 1280 card): the baseline is at 66.0375 px',
-    allNear(titleBaselines(), 66.0375) && Math.abs(66.0375 - 0.7 * 68.63 - 18) < 0.01, titlePlaces())
+  console.log('   5. The usual place of the title is 3% lower than before: the capital letters start at 7.4% of the card')
+  check('on the 720 px preview the capital letters start 53.1 px below the top edge (94.4 px on the 1280 card: 7.4% of it): the baseline is at 101.1375 px',
+    allNear(titleBaselines(), 101.1375) && Math.abs(101.1375 - 0.7 * 68.63 - 53.1) < 0.01, titlePlaces())
+  check('"Title up/down" sits at 3, its usual value, and reads "normal"; titleShiftY is not in the page address',
+    valueLabel('Title up/down') === 'normal' && rangeOf(range('Title up/down')) === 'range -2 15 1 3' && !where.includes('titleShiftY='),
+    `${valueLabel('Title up/down')} and ${rangeOf(range('Title up/down'))} and ${where}`)
+  await setRange('Title up/down', 0)
+  check('at 0 the title is 3% (21.6 px) higher than its usual place (baseline 79.5375), the value reads "no shift", and titleShiftY=0 is in the address',
+    allNear(titleBaselines(), 79.5375) && valueLabel('Title up/down') === 'no shift' && where.includes('titleShiftY=0'), `${titlePlaces()} and ${valueLabel('Title up/down')} and ${where}`)
+  await setRange('Title up/down', 3)
+  check('back at 3 the title is at its usual place again, the value reads "normal", and titleShiftY leaves the address',
+    allNear(titleBaselines(), 101.1375) && valueLabel('Title up/down') === 'normal' && !where.includes('titleShiftY='), `${titlePlaces()} and ${where}`)
+  // Michael's own saved card has titleShiftY=3 in its address: it opens at the usual place, and the address no longer needs the setting
+  await openCard('&titleShiftY=3')
+  check('a card whose address has titleShiftY=3 opens at the usual place of the title, and the setting leaves the address (it is the usual value now)',
+    valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 101.1375) && !where.includes('titleShiftY='), `${valueLabel('Title up/down')} and ${titlePlaces()} and ${where}`)
+  await openCard('&titleShiftY=0')
+  check('a card whose address has titleShiftY=0 (a card saved with no shift) keeps it: 3% higher, "no shift", titleShiftY=0 stays in the address',
+    valueLabel('Title up/down') === 'no shift' && allNear(titleBaselines(), 79.5375) && where.includes('titleShiftY=0'), `${valueLabel('Title up/down')} and ${where}`)
 
   console.log('   6. The house zoom makes the roof about 90% of the card wide, until the slider is moved')
   check('for this picture "House zoom" reads 1.51 without a zoom in the address, and there is no "Fit the house" button',
@@ -1957,30 +1987,30 @@ console.log('20. The eight changes of v1.2.13.26 on the page')
   await settle(300)
   check('opened again (?render=...), the card has its title in the middle: the Center button is on, the title is drawn at x 360, and the address says titleAlign=center',
     litAlign() === 'Center' && allNear(titleXs(), 360) && where.includes('titleAlign=center'), `${litAlign()} and ${titlePlaces()} and ${where}`)
-  check('   its fixed settings are back too: zoom 1.20 and dark from 30%, each with its small button to follow the card again',
-    valueLabel('House zoom') === '1.20' && valueLabel('Dark starts at') === '30%' && hasButton('Fit the house') && hasButton('Follow the house base line'), `${valueLabel('House zoom')} and ${valueLabel('Dark starts at')}`)
-  // The other way round: a card saved while the settings follow the card
+  check('   its moved settings are back too: zoom 1.20 with its small button to fit the house again, and dark from 30% (a start that was moved has no button: it does not follow the house base line)',
+    valueLabel('House zoom') === '1.20' && valueLabel('Dark starts at') === '30%' && hasButton('Fit the house') && !hasButton('Follow the house base line'), `${valueLabel('House zoom')} and ${valueLabel('Dark starts at')}`)
+  // The other way round: a card saved while the zoom follows the roof and the start of the fade is at its usual value
   await pressButton('Fit the house')
-  await pressButton('Follow the house base line')
+  await setRange('Dark starts at', 40)
   await clickAlign('Left')
   await settle()
-  check('both small buttons put the settings back to following the card, and Left puts the title back: 1.51, dark from 48% (3% below the line placed at 45%), x 40.5, and neither setting nor titleAlign in the address',
-    valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '48%' && preview().fadeStops[0][0] === 0.48 && allNear(titleXs(), 40.5) && !/zoom=|fadeStart=|titleAlign=/.test(where), `${valueLabel('House zoom')}, ${valueLabel('Dark starts at')} and ${where}`)
+  check('the small button puts the zoom back to following the roof, 40 is the usual start of the fade again, and Left puts the title back: 1.51, dark from 40%, x 40.5, and neither zoom nor fadeStart nor titleAlign in the address',
+    valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '40%' && preview().fadeStops[0][0] === 0.4 && allNear(titleXs(), 40.5) && !/zoom=|fadeStart=|titleAlign=/.test(where), `${valueLabel('House zoom')}, ${valueLabel('Dark starts at')} and ${where}`)
   await saveTheCard()
   const followingRow = inserts.filter((row) => row.is_favorited === true).at(-1)
-  check('a card saved while the settings follow the card holds none of the three in its options: it opens the same way',
+  check('a card saved with the usual settings holds none of the three in its options: it opens the same way',
     !('zoom' in followingRow.options) && !('fadeStart' in followingRow.options) && !('titleAlign' in followingRow.options), JSON.stringify(followingRow.options))
   const followingJob = inserts.filter((row) => row.metadata?.status === 'queued').at(-1)
-  check('   the picture of that card was asked for with the numbers the card follows: the zoom that fits the roof (the roof 90% of the card), the fade from 48% and the title at the left',
-    Math.abs(followingJob.options.card.house.width - 1.51 * 1280) < 1e-6 && followingJob.options.card.fade[0].at === 0.48 && followingJob.options.card.title.align === 'left',
+  check('   the picture of that card was asked for with the numbers of the card: the zoom that fits the roof (the roof 90% of the card), the fade from 40% and the title at the left',
+    Math.abs(followingJob.options.card.house.width - 1.51 * 1280) < 1e-6 && followingJob.options.card.fade[0].at === 0.4 && followingJob.options.card.title.align === 'left',
     `${followingJob.options.card.house.width} and ${followingJob.options.card.fade[0].at}`)
   // This card was saved from the page opened above, whose cut-out is a canvas of its own: it was put in storage once more, under a new address
   pictures.set(followingRow.options.cut1, { kind: 'sheet', width: cutSizes[0][0], height: cutSizes[0][1] })
   library.byId['saved-card-20b'] = { ...followingRow, id: 'saved-card-20b' }
   await openPage('/concept-card?render=saved-card-20b', { profileId: 'maca' })
   await settle(300)
-  check('opened again, that card follows the roof and the house base line as it did: 1.51 and dark from 48%, no small button, and its title at the left',
-    valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '48%' && !hasButton('Fit the house') && !hasButton('Follow the house base line') && litAlign() === 'Left' && allNear(titleXs(), 40.5),
+  check('opened again, that card opens as it was saved: the zoom follows the roof (1.51, no small button), the fade begins at 40%, and its title is at the left',
+    valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '40%' && !hasButton('Fit the house') && !hasButton('Follow the house base line') && litAlign() === 'Left' && allNear(titleXs(), 40.5),
     `${valueLabel('House zoom')}, ${valueLabel('Dark starts at')}, ${litAlign()} and ${titlePlaces()}`)
   check('no notice came up in this section', notice().length === 0, notice().join(' | '))
 }

@@ -52,12 +52,12 @@ Working mockup tool: `concept-card/card_mockup.py`.
 
 - Transparent down to about 40%, then darkens to nearly black by about 80%. (The shape of the template's
   own fade.)
-- **Defaults since v1.2.13.26 (Michael, 2026-12-21: "darkness around 75% is a good default, dark should
-  default start kinda below the house base line"):** the fade begins 3% of the card below the house base
-  line, and the bottom of the card is 75% dark. Until the "House base" line is placed, the base is taken
-  to be at 52%, so the fade begins at 55%. Until the user moves "Dark starts at" it follows the line that
-  way; the small button "Follow the house base line" makes it follow again. Before v1.2.13.26 the fade
-  began at 40% and the bottom of the card was 97% dark.
+- **Defaults since v1.2.13.26 (Michael, 2026-12-21: "darkness around 75% is a good default"):** the fade
+  begins at 40% of the card and the bottom of the card is 75% dark. The start is a fixed number and does
+  not follow the house base line: the first build of v1.2.13.26 started the fade 3% of the card below that
+  line (55% until the line was placed, with a button "Follow the house base line"), and Michael corrected
+  it the same day ("keep dark default what u have is good"), so that was taken out. Before v1.2.13.26 the
+  fade began at 40% and the bottom of the card was 97% dark.
 
 ## 4. Floor plans
 
@@ -77,8 +77,8 @@ Working mockup tool: `concept-card/card_mockup.py`.
   fade and the glow (2026-12-20, Michael): glow size 0-60 px, glow strength 0-200 %, dark starts at 20-60 %,
   darkness 50-100 %.
 - **Defaults of the four sliders since v1.2.13.26 (Michael, 2026-12-21):** glow size 19 px (it was 34 px from
-  v1.2.13.7 to v1.2.13.25, and 19 before that), glow strength 100 %, dark starts at 3% below the house base
-  line (55% until the line is placed; it was 40%), darkness 75 % (it was 97%).
+  v1.2.13.7 to v1.2.13.25, and 19 before that), glow strength 100 %, dark starts at 40 % (a fixed number, as
+  before: it does not follow the house base line), darkness 75 % (it was 97%).
 
 ## 5. Title
 
@@ -89,9 +89,13 @@ Working mockup tool: `concept-card/card_mockup.py`.
   puts every line in the middle of the card. Right ends every line 72 px from the right edge. The "Title
   left/right" slider then shifts the title a little from the place chosen. Before v1.2.13.26 the title
   was always at the left.
-- **Default (Michael, 2026-12-20): the title sits high.** About 2.5% (32 px on a 1280 card) of space
-  above the capital letters (Michael, 2026-12-21: "i would default the title to 2-3% down"; it was 26 px,
-  2%, before v1.2.13.26), so the house can sit lower without a big gap under the title.
+- **Default (Michael, 2026-12-20): the title sits high. Its usual place is 3% lower than the place it had
+  before 2026-12-21.** The "Title up/down" slider starts at 3 (3% of the card down; Michael, 2026-12-21:
+  "i would default the title to 2-3% down", and his own saved card has the slider at 3). The layout keeps
+  56 px (4.4% of a 1280 card) of space above the capital letters, as before v1.2.13.26; with the usual 3%
+  down the capitals start 94.4 px, 7.4% of the card, below the top edge. (The first build of v1.2.13.26 put
+  them at 32 px, 2.5%; that was replaced the same day.) The title sits low enough for the house to sit low
+  without a big gap under the title.
 - Keep the template's own size: Rockwell Bold Italic at 122 px on a 1280 card (about 9.5% of the
   card tall). Do not shrink it to match the smaller titles on the published cards. Michael, 2026-12-18:
   "you didn't need to shrink the title". The real problem on that card was the logo covering the plans.
@@ -148,11 +152,14 @@ Working mockup tool: `concept-card/card_mockup.py`.
 - House base on top: the Spacing block, with the "House base" slider, sits directly under the card preview
   and above the layout check ("pull this house base thing up to the top").
 - Darkness: 97 % -> 75 % at the bottom of the card.
-- Dark starts at: 40 % -> 3% of the card below the house base line, which is 55 % until the line is placed.
-  It follows the line until the slider is moved.
+- Dark starts at: stays at 40 %, a fixed number. The first build made the fade follow the house base line
+  (3 % below it, 55 % until the line was placed); Michael corrected that the same day: "keep dark default
+  what u have is good".
 - Title place: Left, Center or Right with three buttons. Left (the usual place) is where the title was;
   Center puts every line in the middle of the card; Right ends every line 72 px from the right edge.
-- Title top: 26 px -> 32 px of space above the capital letters on a 1280 card (2.5 % of the card).
+- Title place: 3 % lower than before. "Title up/down" starts at 3 % down, so the capitals of the title start
+  at 7.4 % of the card (94.4 px on a 1280 card; 4.4 % before). The first build put them at 2.5 %; Michael:
+  "i would default the title to 2-3% down".
 - House zoom: 1.00 -> the zoom that makes the roof about 90 % of the card wide (between 1.00 and 1.60),
   until the slider is moved.
 - Glow size: 34 px -> 19 px (the blur of the template's own glow).

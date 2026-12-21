@@ -118,9 +118,9 @@ same('1. black under everything', black.slice(1, 5), [0, 0, 1280, 1280])
 check('   in black', black[5].fillStyle === '#000000', black[5].fillStyle)
 same('2. house picture at x, y, width, height', houseDraw.slice(2, 6), [-115.2, -521.1125, 1510.4, 2684.5])
 same('3. fade runs from the top to the bottom of the card', gradient.slice(1), [0, 0, 0, 1280])
-// Since v1.2.13.26 the usual fade begins at 55% (a little below the house base line) and the bottom of the card is 75% dark
+// The usual fade begins at 40% (as before v1.2.13.26: the start does not follow the house base line) and the bottom of the card is 75% dark
 same('   fade colour stops', context.gradientStops.map(([at, color]) => [at, color]), [
-  [0.55, 'rgba(0, 0, 0, 0)'], [0.7, 'rgba(0, 0, 0, 0.5722)'], [0.8875, 'rgba(0, 0, 0, 0.7191)'], [1, 'rgba(0, 0, 0, 0.75)'],
+  [0.4, 'rgba(0, 0, 0, 0)'], [0.6, 'rgba(0, 0, 0, 0.5722)'], [0.85, 'rgba(0, 0, 0, 0.7191)'], [1, 'rgba(0, 0, 0, 0.75)'],
 ])
 same('   fade covers the whole card', fade.slice(1, 5), [0, 0, 1280, 1280])
 check('   drawn with the fade gradient', fade[5].fillStyle === 'fade gradient', fade[5].fillStyle)
@@ -130,7 +130,8 @@ same('   plan 1 sharp copy in the same place', sharp1.slice(1, 6), ['plan 1', 57
 check('   sharp copy has no blur', sharp1[6].filter === 'none', sharp1[6].filter)
 same('   plan 2 blurred copy', blur2.slice(1, 6), ['plan 2', 659.2, 818.7581, 563.2, 307.6419])
 same('   plan 2 sharp copy', sharp2.slice(1, 6), ['plan 2', 659.2, 818.7581, 563.2, 307.6419])
-same('5. title shadow drawn at x, baseline', shadow.slice(1, 4), ['The Spur', 72, 117.4])
+// The title sits at its usual place, 3% lower than before: the capitals start at 94.4 px (7.4% of the card), the baseline at 179.8 px
+same('5. title shadow drawn at x, baseline', shadow.slice(1, 4), ['The Spur', 72, 179.8])
 check('   the title starts at x (text align left, its usual place)', shadow[4].textAlign === 'left', shadow[4].textAlign)
 check('   shadow colour rgb(16, 17, 29) at 79%', shadow[4].shadowColor === 'rgba(16, 17, 29, 0.79)', shadow[4].shadowColor)
 check('   shadow blur 18.1', shadow[4].shadowBlur === 18.1, shadow[4].shadowBlur)
@@ -138,11 +139,11 @@ check('   shadow 7.6 px to the left and 7.6 px down', shadow[4].shadowOffsetX ==
 check('   letters for the shadow are white', shadow[4].fillStyle === '#ffffff', shadow[4].fillStyle)
 check('   title font', shadow[4].font === 'italic bold 122px Rockwell, "Bitter", serif', shadow[4].font)
 check('   the outline is drawn with the same text align', outline[4].textAlign === 'left', outline[4].textAlign)
-same('   outline drawn at x, baseline', outline.slice(1, 4), ['The Spur', 72, 117.4])
+same('   outline drawn at x, baseline', outline.slice(1, 4), ['The Spur', 72, 179.8])
 check('   outline is 1.9 px white', outline[4].lineWidth === 1.9 && outline[4].strokeStyle === '#ffffff')
 check('   outline has no shadow', outline[4].shadowColor === 'transparent')
 check('   and the letters too', letters[4].textAlign === 'left', letters[4].textAlign)
-same('   letters drawn at x, baseline', letters.slice(1, 4), ['The Spur', 72, 117.4])
+same('   letters drawn at x, baseline', letters.slice(1, 4), ['The Spur', 72, 179.8])
 check('   letters are white', letters[4].fillStyle === '#ffffff')
 check('   letters have no shadow', letters[4].shadowColor === 'transparent')
 same('6. logo at x, y, width, height (128 wide, 128 x 500 / 1031 tall)', logoDraw.slice(1, 6), ['logo', 32, r(1280 - 12 - 128 * 500 / 1031), 128, r(128 * 500 / 1031)])
@@ -165,7 +166,7 @@ const longTitle = fakeContext()
 paintCard(longTitle, layout, { ...everything, title: 'The Spur Barndominium' })
 const textCalls = longTitle.calls.filter((call) => call[0] === 'fillText')
 same('   lines', [...new Set(textCalls.map((call) => call[1]))], ['The Spur', 'Barndominium'])
-same('   baselines: first line 117.4, second line 117.4 + 122 x 1.1', textCalls.map((call) => call[3]).filter((y, i, all) => all.indexOf(y) === i), [117.4, 251.6])
+same('   baselines: first line 179.8 (the usual place of the title), second line 179.8 + 122 x 1.1', textCalls.map((call) => call[3]).filter((y, i, all) => all.indexOf(y) === i), [179.8, 314])
 
 console.log('5. The preview at 720 px uses the same layout scaled down (720 / 1280)')
 const small = computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize })
@@ -176,7 +177,7 @@ const previewPlans = preview.calls.filter((call) => call[0] === 'drawImage' && c
 same('   plan width', previewPlans[0][4], r(563.2 * scale))
 check('   glow blur scaled (19 x 720 / 1280 = 10.6875 px)', previewPlans[0][6].filter === `blur(${r(19 * scale)}px)`, previewPlans[0][6].filter)
 const previewTitle = preview.calls.find((call) => call[0] === 'strokeText')
-same('   title x and baseline', previewTitle.slice(2, 4), [r(72 * scale), r(117.4 * scale)])
+same('   title x and baseline', previewTitle.slice(2, 4), [r(72 * scale), r(179.8 * scale)])
 check('   title font scaled', previewTitle[4].font.startsWith('italic bold 68.63px Rockwell'), previewTitle[4].font)
 
 console.log('6. Sky above the house picture, in Node (no second canvas can be made: one straight draw, no fade)')
@@ -287,7 +288,7 @@ same('   with only the start moved, the places change and the colours stay', mov
 const lighter = fakeContext()
 paintCard(lighter, cardWith({ darkness: 0.5 }), everything)
 same('   and with darkness 0.5: the usual places, lighter colours', lighter.gradientStops.map(([at, color]) => [at, color]), [
-  [0.55, 'rgba(0, 0, 0, 0)'], [0.7, 'rgba(0, 0, 0, 0.3815)'], [0.8875, 'rgba(0, 0, 0, 0.4794)'], [1, 'rgba(0, 0, 0, 0.5)'],
+  [0.4, 'rgba(0, 0, 0, 0)'], [0.6, 'rgba(0, 0, 0, 0.3815)'], [0.85, 'rgba(0, 0, 0, 0.4794)'], [1, 'rgba(0, 0, 0, 0.5)'],
 ])
 
 console.log('10. The same glow when a second canvas can be made (as in a browser): the plan is blurred on that canvas, which is larger than its box, and the canvas is drawn onto the card with no filter')
@@ -359,21 +360,21 @@ const titleLines = (aContext, kind = 'fillText') => aContext.calls.filter((call)
 const lettersOf = (aContext) => titleLines(aContext).filter((_, index) => index % 2 === 1) // the letters, without the shadow
 const outlineOf = (aContext) => titleLines(aContext, 'strokeText')
 const leftDraws = paintTitle(titleCard('left'))
-same('left: the letters of the title start at x 72, drawn with the text align "left"', lettersOf(leftDraws), [['The Spur', 72, 117.4, 'left']])
-same('   its outline is drawn the same way', outlineOf(leftDraws), [['The Spur', 72, 117.4, 'left']])
+same('left: the letters of the title start at x 72, drawn with the text align "left"', lettersOf(leftDraws), [['The Spur', 72, 179.8, 'left']])
+same('   its outline is drawn the same way', outlineOf(leftDraws), [['The Spur', 72, 179.8, 'left']])
 const centreDraws = paintTitle(titleCard('center'))
-same('center: the letters have their middle at x 640 (the middle of the card), drawn with the text align "center"', lettersOf(centreDraws), [['The Spur', 640, 117.4, 'center']])
-same('   its outline too', outlineOf(centreDraws), [['The Spur', 640, 117.4, 'center']])
+same('center: the letters have their middle at x 640 (the middle of the card), drawn with the text align "center"', lettersOf(centreDraws), [['The Spur', 640, 179.8, 'center']])
+same('   its outline too', outlineOf(centreDraws), [['The Spur', 640, 179.8, 'center']])
 const rightDraws = paintTitle(titleCard('right'))
-same('right: the letters end at x 1208 (72 px from the right edge), drawn with the text align "right"', lettersOf(rightDraws), [['The Spur', 1208, 117.4, 'right']])
-same('   its outline too', outlineOf(rightDraws), [['The Spur', 1208, 117.4, 'right']])
-same('the shadow of the letters is drawn at the same x with the same text align', [leftDraws, centreDraws, rightDraws].map((aContext) => titleLines(aContext).filter((_, index) => index % 2 === 0)).map((draws) => draws[0].slice(1)).join(' | ') === '72,117.4,left | 640,117.4,center | 1208,117.4,right' ? 1 : 0, 1)
+same('right: the letters end at x 1208 (72 px from the right edge), drawn with the text align "right"', lettersOf(rightDraws), [['The Spur', 1208, 179.8, 'right']])
+same('   its outline too', outlineOf(rightDraws), [['The Spur', 1208, 179.8, 'right']])
+same('the shadow of the letters is drawn at the same x with the same text align', [leftDraws, centreDraws, rightDraws].map((aContext) => titleLines(aContext).filter((_, index) => index % 2 === 0)).map((draws) => draws[0].slice(1)).join(' | ') === '72,179.8,left | 640,179.8,center | 1208,179.8,right' ? 1 : 0, 1)
 console.log('   The "Title left/right" slider shifts the title from its place, and the text align stays')
-same('center, shifted 5% to the right: x 704, text align "center"', lettersOf(paintTitle(titleCard('center', { titleShiftX: 0.05 }))), [['The Spur', 704, 117.4, 'center']])
-same('right, shifted 10% to the left: x 1080, text align "right"', lettersOf(paintTitle(titleCard('right', { titleShiftX: -0.1 }))), [['The Spur', 1080, 117.4, 'right']])
+same('center, shifted 5% to the right: x 704, text align "center"', lettersOf(paintTitle(titleCard('center', { titleShiftX: 0.05 }))), [['The Spur', 704, 179.8, 'center']])
+same('right, shifted 10% to the left: x 1080, text align "right"', lettersOf(paintTitle(titleCard('right', { titleShiftX: -0.1 }))), [['The Spur', 1080, 179.8, 'right']])
 console.log('   On the 720 px preview')
-same('center: x 360', lettersOf(paintTitle(computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign: 'center' }))).map((draw) => draw.slice(1)), [[360, r(117.4 * 720 / 1280), 'center']])
-same('right: x 679.5', lettersOf(paintTitle(computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign: 'right' }))).map((draw) => draw.slice(1)), [[679.5, r(117.4 * 720 / 1280), 'right']])
+same('center: x 360', lettersOf(paintTitle(computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign: 'center' }))).map((draw) => draw.slice(1)), [[360, r(179.8 * 720 / 1280), 'center']])
+same('right: x 679.5', lettersOf(paintTitle(computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign: 'right' }))).map((draw) => draw.slice(1)), [[679.5, r(179.8 * 720 / 1280), 'right']])
 console.log('   A long title wraps the same way in every place: the lines keep the room of the card minus 72 px on each side')
 // In this pretend canvas every letter is 73.2 px wide, so at most 15 letters fit in 1136 px
 const wraps = (layout, text) => [...new Set(titleLines(paintTitle(layout, text)).map((draw) => draw[0]))]
