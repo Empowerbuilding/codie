@@ -75,6 +75,11 @@ sliderAttributes(plain, 'cc-slider-darkness', { type: 'range', min: '50', max: '
 // While the zoom follows the roof there is no button to put it back to following (it comes once its slider was moved).
 // The start of the dark fade no longer follows the house base line, so its button is never on the page.
 for (const text of ['Fit the house', 'Follow the house base line']) look(plain, text, false)
+// Since v1.2.13.27 the page has "Start a new card" at the top, next to the intro text. It asks first; the question is
+// not on the page until the button is pressed. No AI step was used, so no line of AI steps is shown.
+look(plain, 'Start a new card', true)
+look(plain, 'Start a new card?', false)
+look(plain, 'AI steps used', false)
 // The card controls, from the title to the buttons, hold the two slider groups in this order: Positioning, then Dark and glow,
 // then the download buttons. Since v1.2.13.26 the Spacing block is not among them: it sits under the card preview (see below).
 const controls = plain.slice(plain.indexOf('class="cc-card-controls"'), plain.indexOf('class="cc-buttons"'))
@@ -109,7 +114,10 @@ console.log(`  ${blocks1 === 1 ? 'ok      ' : 'WRONG   '}  one plan block (Level
 
 console.log('2. The page when another tool sends a title and a second plan sheet')
 const sent = draw('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel2.png&title=The%20Spur')
-for (const text of ['value="The Spur"', 'cc-plan-title', 'Remove Level', 'House picture']) look(sent, text, true)
+for (const text of ['value="The Spur"', 'cc-plan-title', 'House picture']) look(sent, text, true)
+// Since v1.2.13.27 every floor plan has a "Remove" button (it was "Remove Level 2", for Level 2 only). Like the "Remove" of
+// the house picture it is shown only once a plan is loaded, and no plan is loaded in a first drawing: the page test covers it.
+for (const text of ['Remove Level', '>Remove<']) look(sent, text, false)
 look(sent, 'Add a Level 2 plan', false)
 const blocks2 = sent.split('class="cc-plan-title"').length - 1
 if (blocks2 !== 2) failures++

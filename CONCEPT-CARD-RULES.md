@@ -31,10 +31,11 @@ Working mockup tool: `concept-card/card_mockup.py`.
   "House zoom", the zoom is 0.90 divided by the width of the roof as a share of the picture, kept between
   1.00 and 1.60. So a roof wider than 90% of the picture, and a picture without a roof line, get zoom 1.00;
   a roof 85% of the picture wide gets 1.06; a roof 60% wide gets 1.50; a narrower roof gets 1.60. The width
-  of the roof is the span from the leftmost to the rightmost dark pixel on the roof line (the rule of
-  `findRoofRow`). Moving the slider fixes the zoom; the small button "Fit the house" makes it follow the
-  roof again. The picture is still never enlarged to move the roof line down: that is what the added sky
-  is for.
+  of the roof is the span from the left to the right end of the roof on the roof line (the rule of
+  `findRoofRow`; since v1.2.13.27 the roof is the longest dark run of that row, so dark trees at the sides
+  of the house do not count: section 14, check 4). Moving the slider fixes the zoom; the small button
+  "Fit the house" makes it follow the roof again. The picture is still never enlarged to move the roof line
+  down: that is what the added sky is for.
 - In the published cards the house is about 45% to 75% of the card width, with landscaping around it.
   A wider house is fine when Michael asks for it (The Spur: about 96%, zoom 1.18).
 - If the house sits too low or the picture is not square, extend the bottom with AI first
@@ -217,8 +218,20 @@ parts, and place each line about 30 to 40 px outside them (scaled with the sheet
 1. **House picture.** Start from a render. If the house fills the picture, use "Add room around the house
    with AI". If the house has to sit lower, use "Extend the bottom with AI". Look at the result before
    going on: the AI sometimes sends the same picture back, or redraws the whole picture.
+   **The AI steps are saved with the card (since v1.2.13.27).** The page notes each step: which button, its
+   order (1, 2, ...), the picture it started from and the picture it made. Step 1 shows the list in one line:
+   "AI steps used: 1. Extend the bottom with AI, 2. Add room around the house with AI". "Save to Library"
+   stores the list with the card (`options.aiSteps`: a list of `{ step: "extend-bottom" | "add-room", order,
+   from, result }`), and a card opened from the library shows the line again (Michael, 2026-12-21: "you need
+   to start saving the AI steps with the card for data cuz they are important"). The page address keeps only
+   the names of the steps, in order (`aiSteps=extend-bottom,add-room`). "Start a new card" clears the list.
+   Removing or replacing the house picture starts it again, because the steps belonged to the old picture.
 2. **Floor plans.** Load one plan sheet per level. The page guesses boxes and cuts the plan; drag the
    lines where the guess is off, following section 11. The plan keeps its own colours.
+   **Every level has a "Remove" button (since v1.2.13.27; before, only Level 2 had one, "Remove Level 2").**
+   It takes the plan off the page and the card, and its empty drop zone comes back. With one plan left, that
+   plan is Level 1. The page address forgets the plan that was removed (`plan1`, `plan2`, `cut1` or `cut2`).
+   A plan saved with a card as a finished cut-out is removed the same way.
 3. **Card.** House at the zoom that makes the roof about 90% of the card wide (zoom 1.00 before
    v1.2.13.26), one plan 55% of the card wide ending 88% down (two plans 44% each), title at the left in
    Rockwell (or in the middle or at the right, since v1.2.13.26). Adjust with the sliders only when the plan
@@ -227,7 +240,12 @@ parts, and place each line about 30 to 40 px outside them (scaled with the sheet
    plan not covering the house, the title clear of the house.
 5. **Download PNG 2048.** The file must be named `concept-card-2048.png`. A name ending in
    `-browser.png` means Inkscape did not answer and the browser drew it: try again, and tell Codie.
-6. **Save to Library** when the card is final.
+6. **Save to Library** when the card is final. The AI steps used are saved with it (step 1).
+7. **Start a new card** (since v1.2.13.27). One button at the top of the page, next to the intro text. It
+   asks first: "Start a new card? The house picture, the floor plans and the title on this page will be
+   removed." It then clears the house picture, every floor plan, the title, the house base line, the AI steps
+   and the pictures they made, and puts every setting back to its usual value (the house zoom back to
+   following the roof). The page address loses every setting. A card saved in the library is not touched.
 
 ## 13. Background removal of the sheet (2026-12-21, Michael: "make this the default tool in the render page")
 
@@ -277,11 +295,23 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
 4. **Nothing runs off the card: house, plans and title.** Every plan lies inside the card; the title keeps to its
    place (Left, Center or Right, section 5): at the left it starts at its left margin and keeps room up to the same
    margin on the right, in the middle its middle stays on the card, at the right it is the same as at the left, the
-   other way round; the house picture reaches both side edges of the card; and the roof keeps at least 1% of the card from each side. The ends of the roof are the leftmost and
-   the rightmost dark pixel on the roof line of the picture (the rule of `findRoofRow`), read when the picture is
-   loaded. A dark row in the top 4% of a picture is a sky or a border, not a roof, and is skipped.
-5. **Two floor plans sit level with an even gap.** With two plans, their tops are within 1.5% of each other and
-   there is at least 2% of the card between them (the layout keeps 3%).
+   other way round; the house picture reaches both side edges of the card; and the roof keeps at least 1% of the card
+   from each side. The ends of the roof are the first and the last dark pixel of the **longest dark run** of the roof
+   line of the picture (the rule of `findRoofRow` for the row and of `roofSides` for the ends), read when the picture
+   is loaded. A gap of light pixels up to 1% of the width of the picture does not break a run. A dark row in the top
+   4% of a picture is a sky or a border, not a roof, and is skipped.
+   **Since v1.2.13.27 dark trees and bushes at the sides of the house are left out.** They stand on the roof row as
+   well, and until v1.2.13.26 the ends of the roof were the leftmost and the rightmost dark pixel of the whole row.
+   On real house pictures (Stonebridge front entry, Silverton) the check then said "The roof reaches both edges
+   of the card", which was wrong, and the zoom that follows the roof was useless (the roof seemed as wide as the
+   picture). The same ends are used by that zoom (section 2). When two runs are equally long, the one on the left is taken.
+5. **Two floor plans sit level with an even gap.** With two plans, their tops are within **4%** of each other
+   (since v1.2.13.27; 1.5% before) and there is at least 2% of the card between them (the layout keeps 3%).
+   Two plans of different shapes end level at the bottom and start at different heights: Michael's Live Oak card
+   starts its two plans 3% apart, and he accepted it. Above 4% the check says: "The two floor plans start 6% apart
+   because they have different heights. Make the taller one smaller if you want them level." It is worded as a
+   fact, so that nobody takes it for a mistake. (The page has one "Floor plan size" for both plans; making one
+   of them smaller on its own is not possible with the sliders as they are.)
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
 The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
@@ -289,3 +319,8 @@ The first line of the block counts the result: "Layout check: 5 of 5 pass" or "L
 Since v1.2.13.26 (Michael, 2026-12-21) the block does not sit alone under the card preview: the Spacing block,
 with the three gaps and the "House base" slider, comes first, directly under the preview, and the layout check
 lies under it. So the line that check 1 works from is at hand without scrolling for it.
+
+Changed on 2026-12-21 (v1.2.13.27), Michael, while testing: the roof ends are those of the roof itself, not of
+dark trees at the sides (check 4), and two floor plans may start up to 4% apart (check 5). The same day the page
+got a "Remove" button on every floor plan, "Start a new card" at the top of the page, and the list of AI steps
+that is saved with the card (section 12).

@@ -6,8 +6,13 @@
 // runs the five checks on made-up cards: layouts from computeLayout with chosen
 // settings, and for the roof a made-up picture (a dark bar standing for the roof,
 // as raw RGBA).
-import { computeLayout, computeSpacing, SPACING_MINIMUMS } from '../../repos/render-tool/src/lib/conceptCardLayout.js'
+import { computeLayout, computeSpacing, SPACING_MINIMUMS, fittedZoom } from '../../repos/render-tool/src/lib/conceptCardLayout.js'
 import { checkLayout, findRoof, roofSides, isRoofDark, ASSUMED_HOUSE_BASE } from '../../repos/render-tool/src/lib/conceptCardQa.js'
+// The two numbers that changed in v1.2.13.27 are read from the module itself, so that this test also runs on a copy of the
+// page from before that version (where they are missing, and their checks fail instead of stopping the test)
+import * as qaModule from '../../repos/render-tool/src/lib/conceptCardQa.js'
+const LEVEL_TOLERANCE = qaModule.LEVEL_TOLERANCE
+const ROOF_GAP_SHARE = qaModule.ROOF_GAP_SHARE
 
 let failures = 0
 let passes = 0
@@ -334,6 +339,72 @@ check('   a see-through pixel is never dark, and grey 75 is not dark either',
   isRoofDark(new Uint8ClampedArray([0, 0, 0, 127]), 0) === false && isRoofDark(new Uint8ClampedArray([74, 74, 74, 255]), 0) === true && isRoofDark(new Uint8ClampedArray([75, 75, 75, 255]), 0) === false && isRoofDark(new Uint8ClampedArray([76, 76, 76, 255]), 0) === false)
 check('roofSides gives the same ends for a row it is given, and null for a row without dark pixels', JSON.stringify(roofSides(picture, PICTURE_WIDTH, 150)) === JSON.stringify({ left: ROOF_LEFT, right: ROOF_RIGHT }) && roofSides(picture, PICTURE_WIDTH, 250) === null)
 const roofPicture = { width: PICTURE_WIDTH, height: PICTURE_HEIGHT, roofRow: roof.row }
+console.log('   The ends of the roof are those of the roof itself, not of dark trees at the sides of the house (v1.2.13.27)')
+// Michael, 2026-12-21: on real house pictures (Stonebridge front entry, Silverton) dark trees or bushes stand at the sides
+// of the house on the roof row. The leftmost and the rightmost dark pixel of the row then lay far outside the roof, so the
+// layout check said "The roof reaches both edges of the card" and the zoom that follows the roof was useless. Since
+// v1.2.13.27 the roof is the longest dark run of the row, and a gap of light pixels up to 1% of the width of the picture
+// does not break a run.
+/** A copy of the picture with a dark mark standing at each side named: 15 columns wide (3.75% of the picture), from the top of the picture down to the bottom of the roof. */
+const withMarks = (...sides) => {
+  const copy = new Uint8ClampedArray(picture)
+  for (const [from, to] of sides.map((side) => (side === 'left' ? [0, 15] : [385, 400]))) {
+    for (let row = 0; row < 200; row++) {
+      for (let column = from; column < to; column++) {
+        const offset = (row * PICTURE_WIDTH + column) * 4
+        copy[offset] = copy[offset + 1] = copy[offset + 2] = 20
+      }
+    }
+  }
+  return copy
+}
+const bothMarks = findRoof(withMarks('left', 'right'), PICTURE_WIDTH, PICTURE_HEIGHT)
+check('a dark roof block in the middle of the roof row and separate dark marks at both ends of that row: the ends of the roof are those of the block (30 and 369), not those of the marks (0 and 399)',
+  JSON.stringify(bothMarks) === JSON.stringify({ row: 100, left: ROOF_LEFT, right: ROOF_RIGHT }), JSON.stringify(bothMarks))
+check('   the roof line is still the first dark row of the middle of the picture (100)', bothMarks && bothMarks.row === 100, String(bothMarks?.row))
+check('a mark at the left end only, or at the right end only, is left out the same way',
+  ['left', 'right'].every((side) => JSON.stringify(findRoof(withMarks(side), PICTURE_WIDTH, PICTURE_HEIGHT)) === JSON.stringify({ row: 100, left: ROOF_LEFT, right: ROOF_RIGHT })))
+check('roofSides gives the ends of the roof for the row on its own too, with the marks present', JSON.stringify(roofSides(withMarks('left', 'right'), PICTURE_WIDTH, 150)) === JSON.stringify({ left: ROOF_LEFT, right: ROOF_RIGHT }))
+// What the old rule made of this picture: the ends were the marks (columns 0 and 399), so the roof was 99.75% of the picture wide.
+check('the zoom that follows the roof uses these ends: 0.90 / 0.8475 = 1.06 for the roof, where the ends of the marks gave 1.00 (the smallest zoom)',
+  fittedZoom({ left: bothMarks.left / PICTURE_WIDTH, right: bothMarks.right / PICTURE_WIDTH }) === 1.06 && fittedZoom({ left: 0, right: 399 / PICTURE_WIDTH }) === 1)
+const markedInfo = { ...INFO, houseRoof: { row: bothMarks.row / PICTURE_HEIGHT, left: bothMarks.left / PICTURE_WIDTH, right: bothMarks.right / PICTURE_WIDTH } }
+const marksAsRoof = { ...INFO, houseRoof: { row: bothMarks.row / PICTURE_HEIGHT, left: 0, right: 399 / PICTURE_WIDTH } }
+check('the layout check uses these ends too: at zoom 1.00 the roof keeps 7.5% of the card from each side and nothing is warned about',
+  checks({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1 }, markedInfo).every((entry) => entry.ok), warningsOf(checks({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1 }, markedInfo)))
+check('   with the ends of the marks instead (the rule until v1.2.13.26) the same card was warned about: "The roof reaches both edges of the card"',
+  one(checks({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1 }, marksAsRoof), 'nothing-off-card').note === "The roof reaches both edges of the card, so the house is cut off on both sides. Lower 'House zoom'.",
+  one(checks({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1 }, marksAsRoof), 'nothing-off-card').note)
+check('a gap of light pixels up to 1% of the width of the picture counts as part of the roof (ROOF_GAP_SHARE is 1%)', ROOF_GAP_SHARE === 0.01 ? 1 : 0, 1)
+/** A copy of the picture with a stretch of light pixels inside the roof, on the roof row only: from column `from` up to (not including) column `to`. */
+const withGapInRoof = (from, to) => {
+  const copy = new Uint8ClampedArray(picture)
+  for (let column = from; column < to; column++) {
+    const offset = (100 * PICTURE_WIDTH + column) * 4
+    copy[offset] = copy[offset + 1] = copy[offset + 2] = 255
+  }
+  return copy
+}
+check('a gap of 4 px in the roof (exactly 1% of 400 px), a skylight say, does not break it: the ends stay 30 and 369',
+  JSON.stringify(roofSides(withGapInRoof(100, 104), PICTURE_WIDTH, 100)) === JSON.stringify({ left: ROOF_LEFT, right: ROOF_RIGHT }), JSON.stringify(roofSides(withGapInRoof(100, 104), PICTURE_WIDTH, 100)))
+const split = roofSides(withGapInRoof(100, 105), PICTURE_WIDTH, 100)
+check('a gap of 5 px (1.25%) breaks the roof in two: the roof is the longer part, from 105 to 369 here', JSON.stringify(split) === JSON.stringify({ left: 105, right: ROOF_RIGHT }), JSON.stringify(split))
+const splitLeft = roofSides(withGapInRoof(300, 305), PICTURE_WIDTH, 100)
+check('   and from 30 to 299 when the left part is the longer one', JSON.stringify(splitLeft) === JSON.stringify({ left: ROOF_LEFT, right: 299 }), JSON.stringify(splitLeft))
+// Two runs of the same length: columns 10 to 59 and 300 to 349 on an empty row
+const tie = new Uint8ClampedArray(PICTURE_WIDTH * 4).fill(255)
+for (const [from, to] of [[10, 60], [300, 350]]) for (let column = from; column < to; column++) { const offset = column * 4; tie[offset] = tie[offset + 1] = tie[offset + 2] = 20 }
+check('when two runs are equally long, the one on the left is the roof', JSON.stringify(roofSides(tie, PICTURE_WIDTH, 0)) === JSON.stringify({ left: 10, right: 59 }), JSON.stringify(roofSides(tie, PICTURE_WIDTH, 0)))
+const singles = new Uint8ClampedArray(PICTURE_WIDTH * 4).fill(255)
+for (const column of [5, 200, 380]) { const offset = column * 4; singles[offset] = singles[offset + 1] = singles[offset + 2] = 20 }
+check('a row with only single dark pixels far apart still has an end: the first pixel (nothing is null while there is a dark pixel)', JSON.stringify(roofSides(singles, PICTURE_WIDTH, 0)) === JSON.stringify({ left: 5, right: 5 }), JSON.stringify(roofSides(singles, PICTURE_WIDTH, 0)))
+check('a dark mark that is 4 px (1%) from the roof belongs to the roof, since such a gap does not break a run',
+  (() => {
+    const joined = new Uint8ClampedArray(PICTURE_WIDTH * 4).fill(255)
+    for (const [from, to] of [[30, 370], [374, 400]]) for (let column = from; column < to; column++) { const offset = column * 4; joined[offset] = joined[offset + 1] = joined[offset + 2] = 20 }
+    return JSON.stringify(roofSides(joined, PICTURE_WIDTH, 0)) === JSON.stringify({ left: 30, right: 399 })
+  })())
+
 const roofInfo = { ...INFO, houseRoof: { row: roof.row / PICTURE_HEIGHT, left: roof.left / PICTURE_WIDTH, right: roof.right / PICTURE_WIDTH } }
 const roofAt = (zoom, settings = {}, info = roofInfo) => checks({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom, ...settings }, info)
 check('at zoom 1.00 the roof keeps 7.5% of the card from each side: it is not cut off, and all five checks pass', roofAt(1).length === 5 && roofAt(1).every((entry) => entry.ok), warningsOf(roofAt(1)))
@@ -362,18 +433,60 @@ check('a picture without a dark row has no roof at all', findRoof(new Uint8Clamp
 
 /* ---------- 6. Two floor plans sit level with an even gap ---------- */
 console.log('6. Two floor plans sit level with an even gap')
+// Since v1.2.13.27 the check says something only when the tops of the two plans are more than 4% of the card apart
+// (LEVEL_TOLERANCE; until v1.2.13.26 it was 1.5%). Michael, 2026-12-21: two floor plans of different shapes end level at
+// the bottom but start at different heights; his Live Oak card starts them 3% apart and he accepted it. So the warning is
+// worded as a fact, not as a mistake.
+check('tops up to 4% of the card apart count as level (LEVEL_TOLERANCE is 4%; it was 1.5% until v1.2.13.26)', LEVEL_TOLERANCE === 0.04 ? 1 : 0, 1)
 const uneven = checks({ house: HOUSE, plans: [WIDE_PLANS[0], TALL_PLANS[0]], logo: LOGO }, INFO)
-check('two floor plans of different heights do not start level: the check fails',
-  one(uneven, 'two-plans-level').ok === false && one(uneven, 'two-plans-level').note === 'The two floor plans are not level: one starts 23% lower than the other.',
+check('two floor plans of very different heights (tops 23% apart): the check says so',
+  one(uneven, 'two-plans-level').ok === false && one(uneven, 'two-plans-level').note === 'The two floor plans start 23% apart because they have different heights. Make the taller one smaller if you want them level.',
   one(uneven, 'two-plans-level').note)
+const levelText = (note) => note.startsWith('The two floor plans start ') && note.endsWith(' because they have different heights. Make the taller one smaller if you want them level.')
+check('   the warning does not call it a mistake: it gives the reason (the plans have different heights) and what to do if level tops are wanted', levelText(one(uneven, 'two-plans-level').note) && !/not level|wrong|error/i.test(one(uneven, 'two-plans-level').note), one(uneven, 'two-plans-level').note)
 const nearlyLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 900 }], logo: LOGO }, INFO)
-check('two plans whose tops are 0.4% apart are level for this check (1.5% is allowed)', one(nearlyLevel, 'two-plans-level').ok === true && one(nearlyLevel, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.', one(nearlyLevel, 'two-plans-level').note)
-const offLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 1020 }], logo: LOGO }, INFO)
-check('two plans whose tops are 3.6% apart are not level', one(offLevel, 'two-plans-level').ok === false && one(offLevel, 'two-plans-level').note === 'The two floor plans are not level: one starts 4% lower than the other.', one(offLevel, 'two-plans-level').note)
-const justOffLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 956 }], logo: LOGO }, INFO)
-check('two plans whose tops are 1.9% apart are not level either', one(justOffLevel, 'two-plans-level').ok === false && one(justOffLevel, 'two-plans-level').note === 'The two floor plans are not level: one starts 2% lower than the other.', one(justOffLevel, 'two-plans-level').note)
+check('two plans whose tops are 0.4% apart start level', one(nearlyLevel, 'two-plans-level').ok === true && one(nearlyLevel, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.', one(nearlyLevel, 'two-plans-level').note)
 const justLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 920 }], logo: LOGO }, INFO)
 check('two plans whose tops are 0.9% apart are level', one(justLevel, 'two-plans-level').ok === true, one(justLevel, 'two-plans-level').note)
+const justOffLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 956 }], logo: LOGO }, INFO)
+check('two plans whose tops are 1.9% apart pass too (this was a warning until v1.2.13.26): the note says "about level"',
+  one(justOffLevel, 'two-plans-level').ok === true && one(justOffLevel, 'two-plans-level').note === 'The two floor plans start about level, with 3% of the card between them.', one(justOffLevel, 'two-plans-level').note)
+const offLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 1020 }], logo: LOGO }, INFO)
+check('two plans whose tops are 3.6% apart pass as well (a warning until v1.2.13.26)',
+  one(offLevel, 'two-plans-level').ok === true && one(offLevel, 'two-plans-level').note === 'The two floor plans start about level, with 3% of the card between them.', one(offLevel, 'two-plans-level').note)
+
+console.log('   The tops of two plans may lie 4% of the card apart (v1.2.13.27)')
+// The same two wide plans as on the card, with the right one made taller by a chosen share of the card: the layout gives both
+// the same width and the same bottom edge, so the taller one starts that much higher.
+const tallerBy = (share) => {
+  const width = 0.44 * 1280 // both plans are 44% of the card wide
+  const height = (width * WIDE_PLANS[0].height) / WIDE_PLANS[0].width // the height of the left plan, in pixels
+  return checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: WIDE_PLANS[0].width, height: ((height + share * 1280) * WIDE_PLANS[0].width) / width }], logo: LOGO }, INFO)
+}
+const liveOak = tallerBy(0.03)
+check("Michael's Live Oak card: two plans whose tops are 3% apart pass the check, and nothing else is warned about",
+  liveOak.length === 5 && liveOak.every((entry) => entry.ok) && one(liveOak, 'two-plans-level').note === 'The two floor plans start about level, with 3% of the card between them.',
+  `${warningsOf(liveOak)} and ${one(liveOak, 'two-plans-level').note}`)
+const four = tallerBy(0.04)
+check('with the tops 4% apart, the most that is allowed, the check still passes', one(four, 'two-plans-level').ok === true, one(four, 'two-plans-level').note)
+const justOver = tallerBy(0.046)
+check('with the tops 4.6% apart the check says so, with the gap rounded as every number on the page is: "start 5% apart"',
+  one(justOver, 'two-plans-level').ok === false && one(justOver, 'two-plans-level').note === 'The two floor plans start 5% apart because they have different heights. Make the taller one smaller if you want them level.',
+  one(justOver, 'two-plans-level').note)
+const fourPointFour = tallerBy(0.044)
+check('   anything over 4% is said (4.4% here); its rounded gap then reads "4%", like a plan that ends at 92.4% reads 92%',
+  one(fourPointFour, 'two-plans-level').ok === false && one(fourPointFour, 'two-plans-level').note === 'The two floor plans start 4% apart because they have different heights. Make the taller one smaller if you want them level.',
+  one(fourPointFour, 'two-plans-level').note)
+const five = tallerBy(0.05)
+check('with the tops 5% apart the warning gives the gap: "The two floor plans start 5% apart because they have different heights. Make the taller one smaller if you want them level."',
+  one(five, 'two-plans-level').ok === false && one(five, 'two-plans-level').note === 'The two floor plans start 5% apart because they have different heights. Make the taller one smaller if you want them level.',
+  one(five, 'two-plans-level').note)
+const six = tallerBy(0.06)
+check('   the same wording with 6%: "The two floor plans start 6% apart because they have different heights. Make the taller one smaller if you want them level."',
+  one(six, 'two-plans-level').note === 'The two floor plans start 6% apart because they have different heights. Make the taller one smaller if you want them level.', one(six, 'two-plans-level').note)
+// The plan on the left can be the taller one as well: the warning is the same
+const tallerLeft = checks({ house: HOUSE, plans: [{ width: 1622, height: 1020 }, WIDE_PLANS[0]], logo: LOGO }, INFO)
+check('which plan is the taller one does not matter for the check', one(tallerLeft, 'two-plans-level').ok === true && one(tallerLeft, 'two-plans-level').note === one(offLevel, 'two-plans-level').note)
 check('a single floor plan has no check of two plans', one(onePlan, 'two-plans-level') === undefined)
 
 console.log('   The room between the two plans')

@@ -70,8 +70,14 @@ URL.createObjectURL = (blob) => {
 const patterns = {
   // A plan sheet: white paper with a solid dark block in the middle (the "house")
   sheet: (w, h) => paint(w, h, (x, y) => (x > w * 0.25 && x < w * 0.75 && y > h * 0.33 && y < h * 0.73 ? 20 : 255)),
-  // A house picture: light sky, a dark roof band a quarter of the way down, grey walls below
-  house: (w, h) => paint(w, h, (x, y) => (y < h * 0.25 ? 200 : y < h * 0.35 && x > w * 0.2 && x < w * 0.8 ? 20 : 150)),
+  // A house picture: light sky, a dark roof band a quarter of the way down, grey walls below. With a picture marked
+  // `trees` (section 21), a dark tree stands at each side of it, from the top of the picture down to the ground.
+  house: (w, h, picture) => paint(w, h, (x, y) => {
+    const tree = Boolean(picture?.trees) && (x < w * 0.1 || x > w * 0.9)
+    if (y < h * 0.25) return tree ? 20 : 200
+    if (y < h * 0.35) return tree || (x > w * 0.2 && x < w * 0.8) ? 20 : 200
+    return tree ? 20 : 150
+  }),
   logo: (w, h) => paint(w, h, () => 255),
 }
 
@@ -157,8 +163,9 @@ window.HTMLCanvasElement.prototype.getContext = function () {
     strokeText: (...args) => context.calls.push(['strokeText', ...args, context.textAlign]),
     save: () => context.calls.push(['save']),
     restore: () => context.calls.push(['restore']),
+    // A pattern is drawn at the size asked for, and gets the picture it stands for (the house pattern looks whether it has trees, section 21)
     getImageData: (x, y, width, height) => ({
-      data: lastDrawn && lastDrawn.picture ? patterns[lastDrawn.picture.kind](width, height) : paint(width, height, () => 255),
+      data: lastDrawn && lastDrawn.picture ? patterns[lastDrawn.picture.kind](width, height, lastDrawn.picture) : paint(width, height, () => 255),
       width,
       height,
     }),
@@ -515,6 +522,12 @@ function sheetPointer(layer) {
   }
 }
 const cardControls = () => document.querySelector('.cc-card-controls') // the controls next to the card preview
+// The "Remove" button of a floor plan block (v1.2.13.27: every level has one once a plan is loaded in it), by the place of the block
+const planRemoveButton = (index) => [...(all('.cc-plan')[index]?.querySelectorAll('.cc-plan-heading button') || [])].find((button) => button.textContent === 'Remove')
+const planDropZone = (index) => all('.cc-plan')[index]?.querySelector('.cc-dropzone-title')?.textContent ?? null // the text of the empty drop zone of a block, or null while a plan is shown
+const planTitles = () => all('.cc-plan').map((plan) => plan.querySelector('.cc-plan-title')?.textContent) // "Level 1", "Level 2"
+// The line of Step 1 that lists the AI steps used on the house picture (v1.2.13.27), or null while there is none
+const aiStepsLine = () => document.querySelector('.cc-ai-steps')?.textContent ?? null
 const sliderNamed = (id) => all('input[type=range]').find((input) => input.id === id) // a slider, by the id of its input
 const rangeOf = (input) => ['type', 'min', 'max', 'step', 'value'].map((name) => input?.getAttribute(name)).join(' ') // what a slider's tag says about its range
 
@@ -1172,7 +1185,9 @@ check('both downloads asked for the same card, in two sizes',
 check('after the downloads the buttons are back', buttonTextsNow().join(' | ') === 'Download PNG 1280 | Download PNG 2048 | 💾 Save to Library', buttonTextsNow().join(' | '))
 check('no notice about the PNG', notice().length === 0, notice().join(' | '))
 console.log('6. Level 2 is removed again')
-await act(async () => byText('button', 'Remove Level 2').click())
+// Since v1.2.13.27 every level has a "Remove" button (until v1.2.13.26 only Level 2 had one, called "Remove Level 2")
+check('the block of Level 2 has a "Remove" button', Boolean(planRemoveButton(1)))
+await act(async () => planRemoveButton(1)?.click())
 await settle()
 check('one plan block is left', all('.cc-plan').length === 1)
 check('the preview shows one plan again', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
@@ -2012,6 +2027,286 @@ console.log('20. The eight changes of v1.2.13.26 on the page')
   check('opened again, that card opens as it was saved: the zoom follows the roof (1.51, no small button), the fade begins at 40%, and its title is at the left',
     valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '40%' && !hasButton('Fit the house') && !hasButton('Follow the house base line') && litAlign() === 'Left' && allNear(titleXs(), 40.5),
     `${valueLabel('House zoom')}, ${valueLabel('Dark starts at')}, ${litAlign()} and ${titlePlaces()}`)
+  check('no notice came up in this section', notice().length === 0, notice().join(' | '))
+}
+
+// Since v1.2.13.27 (Michael, 2026-12-21) the page has five changes, each with its own section here:
+//   21. the roof scan is not fooled by dark trees at the sides of the house;
+//   22. every floor plan has a "Remove" button, also when it is the only plan;
+//   23. "Start a new card" asks first, then empties the page and puts every setting back to its usual value;
+//   24. the AI steps used are noted, saved with the card and shown again when the card is opened from the library.
+// The buttons these sections press are pressed through pressButton, so that on a copy of the page from before v1.2.13.27
+// their checks fail and the test goes on, instead of stopping at a button that is not there.
+console.log('21. The roof scan is not fooled by dark trees at the sides of the house (v1.2.13.27)')
+{
+  // A house picture like the usual one (house.jpg, 400 x 300 px), with a dark tree standing at each side of it, from the top
+  // of the picture down to the ground: columns 0 to 39 and 360 to 399 (10% of the width each). The roof itself is the usual
+  // one, from column 81 to column 319 (59.5% of the width). The first dark row of the middle of the picture is still the roof row.
+  pictures.set('https://example.com/treehouse.jpg', { kind: 'house', width: 400, height: 300, trees: true })
+  const warnings = () => all('.cc-layout-check-list .cc-check-warn').map((line) => line.textContent)
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Ftreehouse.jpg&title=The%20Spur')
+  await waitFor(() => preview().houses.length === 1)
+  check('the picture with dark trees at both sides loads, and its roof line is found (a quarter of the way down, as for the usual picture): the roof sits at 26% of the card',
+    document.querySelector('.cc-house-image') !== null && notice().length === 0 && Math.abs(preview().houses.at(-1)[3] + 0.25 * preview().houses.at(-1)[5] - 0.26 * 720) < 1e-6, `${notice().join(' | ')} and roof at ${(preview().houses.at(-1)[3] + 0.25 * preview().houses.at(-1)[5]) / 7.2}%`)
+  check('the ends of the roof are those of the roof itself (column 81 to column 319), not of the trees (column 0 to column 399): the zoom that follows the roof reads 1.51, as for the picture without trees',
+    valueLabel('House zoom') === '1.51' && Math.abs(preview().houses.at(-1)[4] - 1087.2) < 1e-6, `${valueLabel('House zoom')} and a picture ${preview().houses.at(-1)[4]} px wide`)
+  check('   (with the ends of the trees the roof was the whole picture wide, and the zoom fell to 1.00, the smallest there is)', valueLabel('House zoom') !== '1.00')
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Ftreehouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur&zoom=1.3')
+  await waitFor(() => preview().plans.length === 2 && preview().houses.length === 1)
+  check('with two floor plans and "House zoom" at 1.30, the layout check has nothing against the roof: all five checks pass (the roof is 77% of the card wide)',
+    warnings().length === 0 && document.querySelector('.cc-layout-check .cc-sub-title')?.textContent === 'Layout check: 5 of 5 pass', JSON.stringify(warnings()))
+  check('   (with the ends of the trees the check said "The roof reaches both edges of the card, so the house is cut off on both sides.")',
+    !warnings().some((text) => text.includes('The roof reaches')))
+  check('no notice came up', notice().length === 0, notice().join(' | '))
+}
+
+console.log('22. Every floor plan has a "Remove" button, also when it is the only plan (v1.2.13.27)')
+{
+  const onePlan = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur'
+  await openPage()
+  check('the empty place of Level 1 has no "Remove" button: there is nothing to remove', all('.cc-plan').length === 1 && planRemoveButton(0) === undefined && planDropZone(0) === 'Drop a plan sheet here')
+  await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
+  await settle(400)
+  check('with one plan loaded, its block has a "Remove" button in the heading, next to "Level 1" (as the house picture has one)',
+    planRemoveButton(0) !== undefined && planTitles().join() === 'Level 1' && placeInPage(planRemoveButton(0)) > placeInPage(document.querySelector('.cc-plan-title')) && planDropZone(0) === null,
+    planTitles().join())
+  check('   and there is still no "Remove Level" button: the button is called "Remove"', all('button').every((button) => !button.textContent.includes('Remove Level')))
+
+  // The only plan is removed
+  await openPage(onePlan)
+  await waitFor(() => preview().plans.length === 1 && preview().houses.length === 1)
+  check('a plan sent in the page address is loaded as Level 1, and the address names it (plan1=)', planTitles().join() === 'Level 1' && where.includes('plan1='), where)
+  await act(async () => planRemoveButton(0)?.click())
+  await settle()
+  check('"Remove" on the only plan: the plan leaves the page and the card, and the empty drop zone of Level 1 is back',
+    all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && planDropZone(0) === 'Drop a plan sheet here' && preview().plans.length === 0 && preview().glows.length === 0 && document.querySelector('.cc-sheet-image') === null,
+    `${planTitles().join()}, ${preview().plans.length} plan(s) on the card and the drop zone "${planDropZone(0)}"`)
+  check('   no "Remove" button is left in Step 2, and "Add a Level 2 plan" is still there', planRemoveButton(0) === undefined && Boolean(byText('button', 'Add a Level 2 plan')))
+  check('   the page address forgets the plan (plan1= is gone); the house picture, the title and the other settings stay', !where.includes('plan1=') && where.includes('hero=') && where.includes('title=The+Spur') && preview().houses.length === 1 && document.getElementById('cc-title').value === 'The Spur', where)
+  check('   no notice came up', notice().length === 0, notice().join(' | '))
+  await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
+  await settle(400)
+  check('a plan can be loaded again afterwards, and it is Level 1', preview().plans.length === 1 && planTitles().join() === 'Level 1' && !where.includes('plan1='), where)
+
+  // Two plans
+  const twoPlans = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur'
+  await openPage(twoPlans)
+  await waitFor(() => preview().plans.length === 2 && preview().houses.length === 1)
+  check('with two plans, both levels have a "Remove" button, and "Add a Level 2 plan" is not shown', Boolean(planRemoveButton(0)) && Boolean(planRemoveButton(1)) && byText('button', 'Add a Level 2 plan') === undefined, planTitles().join())
+  await act(async () => planRemoveButton(1)?.click())
+  await settle()
+  check('"Remove" on Level 2: one plan is left, as Level 1, and the card shows one plan', all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && preview().plans.length === 1 && preview().glows.length === 1)
+  check('   "Add a Level 2 plan" is back, and the page address forgets plan2= and keeps plan1=', Boolean(byText('button', 'Add a Level 2 plan')) && !where.includes('plan2=') && where.includes('plan1='), where)
+  await pressButton('Add a Level 2 plan')
+  await settle(300)
+  check('a Level 2 added afterwards is empty: the plan that was removed does not come back by itself (it used to be loaded again from the address)',
+    all('.cc-plan').length === 2 && planTitles().join() === 'Level 1,Level 2' && planDropZone(1) === 'Drop a plan sheet here' && preview().plans.length === 1, `${planTitles().join()} and ${preview().plans.length} plan(s) on the card`)
+  await chooseFile(all('.cc-plan input[type=file]')[1], SHEET2)
+  await settle(400)
+  const planPictures = preview().plans.map((draw) => draw[1]) // the two cut-outs on the card, Level 1 then Level 2
+  const sizeWithTwo = valueLabel('Floor plan size')
+  await act(async () => planRemoveButton(0)?.click())
+  await settle()
+  check('"Remove" on Level 1 while there are two plans: the plan behind it moves up. One block is left and it is Level 1 now',
+    all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && document.querySelector('.cc-sheet-image') !== null, planTitles().join())
+  check('   it is the plan that was Level 2 (its own cut-out is still on the card), now in the place of Level 1',
+    preview().plans.length === 1 && preview().plans[0][1] === planPictures[1], `${preview().plans.length} plan(s), the same cut-out as Level 2: ${preview().plans[0]?.[1] === planPictures[1]}`)
+  check('   its controls follow it: the sliders of Adjust are those of Level 1 now (cc-1-gap is there, cc-2-gap is not)', document.getElementById('cc-1-gap') !== undefined && document.getElementById('cc-2-gap') === null)
+  check('   with one plan left, the plan size is the one for a single plan again (it was 44% for two)', valueLabel('Floor plan size') !== sizeWithTwo, valueLabel('Floor plan size'))
+  check('   the page address forgets plan1= with it (plan2= had already left it when Level 2 was removed above)', !where.includes('plan1=') && !where.includes('plan2='), where)
+
+  // The other way round, from a page that has just opened: Level 1 is removed first, so the plan sent as plan2= stays
+  await openPage(twoPlans)
+  await waitFor(() => preview().plans.length === 2 && preview().houses.length === 1)
+  const second = preview().plans[1][1]
+  await act(async () => planRemoveButton(0)?.click())
+  await settle()
+  check('on a page that has just opened, "Remove" on Level 1: the plan sent as plan2= is left and is Level 1 now',
+    all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && preview().plans.length === 1 && preview().plans[0][1] === second && preview().glows.length === 1, planTitles().join())
+  check('   the page address forgets plan1= and keeps plan2=, the name the remaining plan was sent under', !where.includes('plan1=') && where.includes('plan2='), where)
+  check('   "Add a Level 2 plan" is back', Boolean(byText('button', 'Add a Level 2 plan')))
+  await openPage(`/concept-card${where}`)
+  await waitFor(() => preview().plans.length === 1 && preview().houses.length === 1)
+  check('that address opened again shows the remaining plan as the one plan, Level 1 (not as an empty Level 1 with a Level 2)',
+    all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && preview().plans.length === 1 && planDropZone(0) === null && byText('button', 'Add a Level 2 plan') !== undefined, planTitles().join())
+
+  // A plan saved with a card comes in as a finished cut-out (cut1=, cut2=). The card saved in section 17 has two of them.
+  await openPage('/concept-card?render=saved-card-1', { profileId: 'maca' })
+  await settle(300)
+  check('a saved card opened from the library comes in with its two finished cut-outs, and each has a "Remove" button',
+    preview().plans.length === 2 && all('.cc-result').every((block) => block.textContent.includes('Saved with the card as a finished cut-out.')) && Boolean(planRemoveButton(0)) && Boolean(planRemoveButton(1)) && where.includes('cut1=') && where.includes('cut2='),
+    `${all('.cc-result').length} result block(s) and ${where}`)
+  await act(async () => planRemoveButton(0)?.click())
+  await settle()
+  check('"Remove" takes such a plan off the page and the card the same way: the other cut-out is left, as Level 1, and the address forgets cut1=',
+    all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && preview().plans.length === 1 && document.querySelector('.cc-result')?.textContent.includes('Saved with the card') && !where.includes('cut1=') && where.includes('cut2=') && where.includes('title=The+Spur'),
+    `${planTitles().join()} and ${where}`)
+  check('   "Add a Level 2 plan" is back', Boolean(byText('button', 'Add a Level 2 plan')))
+  check('no notice came up in this section', notice().length === 0, notice().join(' | '))
+}
+
+console.log('23. "Start a new card" asks first, then empties the page and puts every setting back (v1.2.13.27)')
+{
+  const buttonNamed = (name) => all('button').filter((button) => button.textContent.trim() === name)
+  const labels = () => all('.cc-card label').map((node) => `${node.textContent}=${node.nextElementSibling?.textContent}`).join(' | ')
+  const litAlign = () => [...document.querySelectorAll('.cc-title-align button')].find((button) => button.classList.contains('is-on'))?.textContent
+  // What the controls read at their usual values on a page without a house picture (the title box is empty)
+  const USUAL = 'Title= | Floor plan size=55% | Floor plan height=88% | Floor plans left/right=centered | Title left/right=no shift | Title up/down=normal | Glow size=19 px | Glow strength=100% | Dark starts at=40% | Darkness=75%'
+  await openPage()
+  check('the page has one button "Start a new card"', buttonNamed('Start a new card').length === 1, String(buttonNamed('Start a new card').length))
+  check('   at the top of the page, in the block of the intro text, before Step 1', buttonNamed('Start a new card')[0]?.parentElement === document.querySelector('.cc-intro')?.parentElement && placeInPage(buttonNamed('Start a new card')[0]) > placeInPage(document.querySelector('.cc-intro')) && placeInPage(buttonNamed('Start a new card')[0]) < placeInPage(all('.cc-step')[0]))
+  check('the question is not on the page before the button is pressed', !document.body.textContent.includes('Start a new card?'))
+
+  // A full card: a house picture, two floor plans and the title sent in the address, every setting moved, one AI step, and the base of the house placed
+  const full = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur&zoom=1.2&roofAt=30&houseShift=10&houseBase=48&planWidth=40&planBottom=90&planShift=5&titleShiftX=10&titleShiftY=5&titleAlign=center&glowSize=30&glowStrength=80&fadeStart=35&darkness=90'
+  await openPage(full)
+  await waitFor(() => preview().plans.length === 2 && preview().houses.length === 1)
+  const baseLine = () => document.querySelector('canvas.cc-card-base-line')
+  const baseDraws = () => baseLine()._context.calls.filter((call) => call[0] === 'fillRect').length
+  check('the card before: the house picture, two floor plans, the title, every setting moved, and the base of the house placed at 48%',
+    preview().houses.length === 1 && preview().plans.length === 2 && document.getElementById('cc-title').value === 'The Spur' && valueLabel('House zoom') === '1.20' && valueLabel('House base') === '48%' && valueLabel('Darkness') === '90%' && litAlign() === 'Center' && where.includes('houseBase=48'),
+    `${where} | ${valueLabel('House base')}`)
+  await act(async () => byText('button', 'Add room around the house with AI').click())
+  await settle()
+  const addressBefore = where
+  check('   and one AI step is noted on it (the base of the house goes back to a first guess with the new picture)',
+    aiStepsLine() === 'AI steps used: 1. Add room around the house with AI' && addressBefore.includes('aiSteps=add-room') && addressBefore.includes('title=The+Spur') && addressBefore.includes('plan2=') && valueLabel('House base') === 'first guess',
+    `${addressBefore} | ${aiStepsLine()} | ${valueLabel('House base')}`)
+  check('   the base of the house is marked on the preview (a first guess is marked like a placed line)', baseDraws() > 0)
+  const rowsBefore = inserts.length
+  const libraryBefore = JSON.stringify(library.rows)
+
+  await pressButton('Start a new card')
+  await settle()
+  check('pressing it asks first: the question is shown with these words', document.querySelector('.cc-confirm')?.textContent.includes('Start a new card? The house picture, the floor plans and the title on this page will be removed.'), document.querySelector('.cc-confirm')?.textContent)
+  check('   with two answers, "Yes, start a new card" and "Cancel"', buttonNamed('Yes, start a new card').length === 1 && buttonNamed('Cancel').length === 1)
+  check('   and nothing is removed yet: the house picture, the plans, the title and the settings are all still there',
+    preview().houses.length === 1 && preview().plans.length === 2 && document.getElementById('cc-title').value === 'The Spur' && valueLabel('House zoom') === '1.20' && where === addressBefore)
+  await pressButton('Cancel')
+  await settle()
+  check('"Cancel" closes the question and changes nothing: the button is back and the card is as it was', document.querySelector('.cc-confirm') === null && buttonNamed('Start a new card').length === 1 && preview().plans.length === 2 && document.getElementById('cc-title').value === 'The Spur' && where === addressBefore, where)
+  await pressButton('Start a new card')
+  await settle()
+  const baseDrawsBefore = baseDraws()
+  await pressButton('Yes, start a new card')
+  await settle(300)
+  check('"Yes, start a new card" removes the house picture: the drop zone of Step 1 is back and no picture is shown', Boolean(byText('.cc-dropzone-title', 'Drop a house picture here')) && document.querySelector('.cc-house-image') === null && preview().houses.length === 0 && preview().skies.length === 0)
+  check('   and every floor plan: the drop zone of Level 1 is back, there is no second level, and the card shows no plan',
+    all('.cc-plan').length === 1 && planTitles().join() === 'Level 1' && planDropZone(0) === 'Drop a plan sheet here' && preview().plans.length === 0 && preview().glows.length === 0 && document.querySelector('.cc-sheet-image') === null,
+    `${planTitles().join()} and ${preview().plans.length} plan(s) on the card`)
+  check('   and the title: the title box is empty and no title is drawn', document.getElementById('cc-title').value === '' && preview().titles.length === 0)
+  check('   and the base of the house: it is not placed any more (its control is gone, as on a page without a house picture) and no line is drawn on the preview',
+    document.getElementById('cc-house-base') === null && baseDraws() === baseDrawsBefore, `${baseDraws() - baseDrawsBefore} line(s) drawn`)
+  check('   and the AI steps: the line of AI steps is gone', aiStepsLine() === null, String(aiStepsLine()))
+  check('every setting is back at its usual value', labels() === USUAL, labels())
+  check('   the title sits at the left again (the Left button is on)', litAlign() === 'Left', String(litAlign()))
+  check('   the question is closed and the button is back', document.querySelector('.cc-confirm') === null && buttonNamed('Start a new card').length === 1)
+  await chooseFile(document.querySelector('input[type=file]'), HOUSE)
+  await settle()
+  check('the house zoom follows the roof again: a picture loaded afterwards reads 1.51, with no "Fit the house" button (zoom=1.2 is gone)',
+    valueLabel('House zoom') === '1.51' && byText('button', 'Fit the house') === undefined && !where.includes('zoom='), `${valueLabel('House zoom')} and ${where}`)
+  check('the page address loses every setting and every picture name: it is empty', where === '', where)
+  check('a card saved in the library is not touched: nothing was saved for it, nothing was changed or removed there', inserts.length === rowsBefore && JSON.stringify(library.rows) === libraryBefore, `${inserts.length - rowsBefore} row(s) and the library list ${JSON.stringify(library.rows) === libraryBefore ? 'unchanged' : 'changed'}`)
+  check('no notice came up', notice().length === 0, notice().join(' | '))
+  // The page is as it was when it opened: a card can be made from the start
+  await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
+  await settle(400)
+  check('a new card can be made from there: a plan loaded afterwards is Level 1 and is drawn on the card', preview().plans.length === 1 && planTitles().join() === 'Level 1' && preview().houses.length === 1)
+  await act(async () => setInput(document.getElementById('cc-title'), 'Live Oak'))
+  check('   and a new title is written into the address', document.getElementById('cc-title').value === 'Live Oak' && where.includes('title=Live+Oak'), where)
+  // On a page that is already empty the question comes just the same, and changes nothing
+  await openPage()
+  await pressButton('Start a new card')
+  await settle()
+  check('on an empty page the button asks first as well', Boolean(document.querySelector('.cc-confirm')))
+  await pressButton('Yes, start a new card')
+  await settle()
+  check('   and confirming changes nothing there: the page is still empty, and so is the address', document.querySelector('.cc-house-image') === null && planDropZone(0) === 'Drop a plan sheet here' && where === '' && notice().length === 0, where)
+}
+
+console.log('24. The AI steps are noted, saved with the card and shown again when the card is opened (v1.2.13.27)')
+{
+  const savedRows = () => inserts.filter((row) => row.is_favorited === true)
+  const CARD = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur'
+  const saveTheCard = async () => {
+    await act(async () => byText('button', '💾 Save to Library').click())
+    await waitFor(() => all('.cc-buttons button').at(-1)?.textContent.trim() === '✅ Saved')
+  }
+  const BOTH = 'AI steps used: 1. Add room around the house with AI, 2. Extend the bottom with AI'
+  await openPage(CARD)
+  await waitFor(() => preview().plans.length === 1 && preview().houses.length === 1)
+  check('without an AI step there is no line of AI steps in Step 1, and no aiSteps in the page address', aiStepsLine() === null && !where.includes('aiSteps='), `${aiStepsLine()} and ${where}`)
+  // An AI step that fails is not noted
+  globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => null })
+  await act(async () => byText('button', 'Extend the bottom with AI').click())
+  await settle()
+  globalThis.fetch = fetchStandIn
+  check('an AI step that fails is not noted: the picture is unchanged and there is still no line of AI steps', aiStepsLine() === null && !where.includes('aiSteps=') && document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/house.jpg', `${aiStepsLine()} and ${notice().join(' | ')}`)
+  // The first step: "Add room around the house with AI" on a picture from the web (nothing is put in storage for it)
+  await act(async () => byText('button', 'Add room around the house with AI').click())
+  await settle()
+  check('after "Add room around the house with AI" the page notes the step, in one line: "AI steps used: 1. Add room around the house with AI"', aiStepsLine() === 'AI steps used: 1. Add room around the house with AI', String(aiStepsLine()))
+  check('   the line is in Step 1', placeInPage(document.querySelector('.cc-ai-steps')) > placeInPage(all('.cc-step')[0]) && placeInPage(document.querySelector('.cc-ai-steps')) < placeInPage(all('.cc-step')[1]))
+  check('   and the page address keeps the step as its name, in order: aiSteps=add-room', where.includes('aiSteps=add-room'), where)
+  // The second step: "Extend the bottom with AI" on the picture the first step made
+  await act(async () => byText('button', 'Extend the bottom with AI').click())
+  await settle()
+  check('after "Extend the bottom with AI" as well, both steps are listed in their order: "AI steps used: 1. Add room around the house with AI, 2. Extend the bottom with AI"', aiStepsLine() === BOTH, String(aiStepsLine()))
+  check('   the page address says aiSteps=add-room,extend-bottom', where.includes('aiSteps=add-room%2Cextend-bottom'), where)
+  check('no notice came up while the steps were noted', notice().length === 0, notice().join(' | '))
+
+  // Save to Library
+  const cutSize = [preview().plans[0][1].width, preview().plans[0][1].height]
+  await saveTheCard()
+  const stepRow = savedRows().at(-1)
+  const stored = Array.isArray(stepRow?.options?.aiSteps) ? stepRow.options.aiSteps : []
+  check('"Save to Library" stores the list with the card: options.aiSteps is a list, with both steps in their order (not the text of the page address)',
+    stored.length === 2 && stored.map((step) => `${step.order}. ${step.step}`).join(' | ') === '1. add-room | 2. extend-bottom', JSON.stringify(stepRow?.options?.aiSteps))
+  const storageUrlOf = (fileName) => 'https://example.com/storage/' + uploads.filter((u) => u.fileName === fileName).at(-1).name
+  check('   the first step keeps the picture it started from (the house picture) and the picture it made (the answer of the AI)',
+    stored[0]?.from === 'https://example.com/house.jpg' && stored[0]?.result === 'https://example.com/ai-result.png', JSON.stringify(stored[0]))
+  check('   the second step started from the picture the first one made', stored[1]?.from === 'https://example.com/ai-result.png' && stored[1]?.result === 'https://example.com/ai-result.png', JSON.stringify(stored[1]))
+  check('   and the card itself was saved as before, with its pictures, its title and its settings', stepRow?.prompt === 'The Spur' && typeof stepRow?.options?.hero === 'string' && typeof stepRow?.options?.cut1 === 'string' && stepRow?.options?.kind === 'concept-card', JSON.stringify(stepRow?.options && Object.keys(stepRow.options)))
+
+  // Opened again from the library
+  // The pictures in storage "contain" the same pictures as before saving: the house picture (the composite the second
+  // AI step made, 400 x 400 px) and the cut-out at its own size
+  pictures.set(stepRow.options.hero, { kind: 'house', width: 400, height: 400 })
+  pictures.set(stepRow.options.cut1, { kind: 'sheet', width: cutSize[0], height: cutSize[1] })
+  library.byId['saved-card-24'] = { ...stepRow, id: 'saved-card-24' }
+  const openSaved = async () => {
+    await openPage('/concept-card?render=saved-card-24', { profileId: 'maca' })
+    await waitFor(() => preview().houses.length === 1 && preview().plans.length === 1)
+  }
+  await openSaved()
+  check('a saved card opened from the library shows the list in Step 1, in one plain line', aiStepsLine() === BOTH, String(aiStepsLine()))
+  check('   the page address holds the steps as their names, in order', where.includes('aiSteps=add-room%2Cextend-bottom') && !where.includes('render='), where)
+  check('   and the card is drawn as it was saved (the house picture, the plan and the title)',
+    preview().houses.length === 1 && preview().plans.length === 1 && preview().titles.includes('The Spur') && document.querySelector('.cc-house-image')?.getAttribute('src') === stepRow.options.hero,
+    `${preview().houses.length} house, ${preview().plans.length} plan(s), ${preview().titles.join(', ')}, picture ${document.querySelector('.cc-house-image')?.getAttribute('src')} for ${stepRow.options.hero}`)
+  check('   a card saved before this change (no AI steps in its row) opens without a line of AI steps', await (async () => {
+    await openPage('/concept-card?render=saved-card-1', { profileId: 'maca' })
+    await settle(300)
+    return aiStepsLine() === null && !where.includes('aiSteps=') && preview().houses.length === 1
+  })(), `${aiStepsLine()} and ${where}`)
+
+  // Removing the house picture starts the list again
+  await openSaved()
+  await act(async () => all('.cc-house-side button').find((button) => button.textContent.trim() === 'Remove').click())
+  await settle()
+  check('removing the house picture starts the list again: the line is gone and aiSteps leaves the page address', aiStepsLine() === null && !where.includes('aiSteps='), `${aiStepsLine()} and ${where}`)
+  // Replacing the house picture starts the list again
+  await openSaved()
+  await dropFile(document.querySelector('.cc-house-picture'), HOUSE)
+  await settle()
+  check('replacing the house picture starts the list again too: the line is gone and aiSteps leaves the page address', aiStepsLine() === null && !where.includes('aiSteps=') && document.querySelector('.cc-house .cc-file-name')?.textContent === 'house.png', `${aiStepsLine()} and ${where}`)
+  // "Start a new card" clears the list
+  await openSaved()
+  await pressButton('Start a new card')
+  await settle()
+  await pressButton('Yes, start a new card')
+  await settle(300)
+  check('"Start a new card" clears the list: no line of AI steps, and no aiSteps in the page address', aiStepsLine() === null && !where.includes('aiSteps='), `${aiStepsLine()} and ${where}`)
   check('no notice came up in this section', notice().length === 0, notice().join(' | '))
 }
 
