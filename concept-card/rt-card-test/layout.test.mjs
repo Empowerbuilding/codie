@@ -4,7 +4,7 @@
 //
 // It imports the layout maths straight from the repo and prints the real numbers,
 // next to the numbers expected in the task.
-import { computeLayout, findRoofRow, defaultPlanWidth, DEFAULT_PLAN_WIDTH, DEFAULT_TITLE_SHIFT_X, DEFAULT_TITLE_SHIFT_Y, FADE_STOPS, DEFAULT_GLOW_BLUR, DEFAULT_GLOW_STRENGTH, DEFAULT_FADE_START, DEFAULT_DARKNESS } from '../../repos/render-tool/src/lib/conceptCardLayout.js'
+import { computeLayout, findRoofRow, defaultPlanWidth, DEFAULT_PLAN_WIDTH, DEFAULT_TITLE_SHIFT_X, DEFAULT_TITLE_SHIFT_Y, FADE_STOPS, DEFAULT_GLOW_BLUR, DEFAULT_GLOW_STRENGTH, DEFAULT_FADE_START, DEFAULT_DARKNESS, TITLE_TOP, REFERENCE_CARD_SIZE, DEFAULT_TITLE_ALIGN, TITLE_ALIGNS, DEFAULT_ZOOM, fittedZoom, followedFadeStart, FITTED_ROOF_WIDTH, FADE_BELOW_BASE } from '../../repos/render-tool/src/lib/conceptCardLayout.js'
 
 let failures = 0
 
@@ -100,13 +100,13 @@ check('plan width', big.plans[0].width, 1.6 * two.plans[0].width)
 check('plan top', big.plans[0].y, 1.6 * two.plans[0].y)
 check('plan bottom', big.plans[0].y + big.plans[0].height, 1.6 * 1126.4)
 check('title font size', big.title.fontSize, 195.2)
-check('title baseline', big.title.baseline, 1.6 * 141.4)
+check('title baseline (1.6 x 117.4: the title starts 2.5% below the top edge since v1.2.13.26)', big.title.baseline, 1.6 * 117.4)
 check('title x', big.title.x, 1.6 * 72)
 check('title outline', big.title.outlineWidth, 1.6 * 1.9)
 check('title shadow blur', big.title.shadow.blur, 1.6 * 18.1)
 check('title shadow left', big.title.shadow.offsetX, -1.6 * 7.6)
 check('title shadow down', big.title.shadow.offsetY, 1.6 * 7.6)
-check('glow blur (1.6 x 34)', big.glowBlur, 1.6 * 34)
+check('glow blur (1.6 x 19)', big.glowBlur, 1.6 * 19)
 check('logo width', big.logo.width, 1.6 * 128)
 check('logo x', big.logo.x, 1.6 * 32)
 check('logo bottom edge above the card bottom', 2048 - (big.logo.y + big.logo.height), 1.6 * 12)
@@ -117,7 +117,8 @@ check('house picture width', big.house.width, 1.6 * two.house.width)
 
 console.log('6. The title numbers on the 1280 card')
 check('title font size', two.title.fontSize, 122)
-check('title baseline (56 + 122 x 0.7)', two.title.baseline, 141.4)
+// Since v1.2.13.26 the capitals of the title start 32 px (2.5% of the card) below the top edge; it was 56 px (4.4%) before.
+check('title baseline (32 + 122 x 0.7)', two.title.baseline, 117.4)
 check('title x', two.title.x, 72)
 
 /* ---------- 7. Sky above the house picture when the roof line is set low ---------- */
@@ -182,11 +183,11 @@ const titleRight = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo,
 check('titleShiftX 0.05 puts the title x at 72 + 0.05 x 1280 = 136 (64 px to the right)', titleRight.title.x, 72 + 0.05 * 1280)
 check('   and leaves the baseline where it was', titleRight.title.baseline - titleBefore.title.baseline, 0)
 const titleDown = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftY: 0.03 })
-check('titleShiftY 0.03 puts the baseline 0.03 x 1280 = 38.4 px lower than before (141.4 + 38.4 = 149.8)', titleDown.title.baseline, titleBefore.title.baseline + 0.03 * 1280)
+check('titleShiftY 0.03 puts the baseline 0.03 x 1280 = 38.4 px lower than before (117.4 + 38.4 = 155.8)', titleDown.title.baseline, titleBefore.title.baseline + 0.03 * 1280)
 check('   and leaves x where it was', titleDown.title.x - titleBefore.title.x, 0)
 const titleLeftUp = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftX: -0.1, titleShiftY: -0.02 })
 check('a negative titleShiftX moves the title to the left (-0.1 = 128 px: x is 72 - 128 = -56)', titleLeftUp.title.x, 72 - 128)
-check('a negative titleShiftY moves the title up (-0.02 = 25.6 px: baseline is 141.4 - 25.6 = 85.8)', titleLeftUp.title.baseline, 141.4 - 25.6)
+check('a negative titleShiftY moves the title up (-0.02 = 25.6 px: baseline is 117.4 - 25.6 = 91.8)', titleLeftUp.title.baseline, 117.4 - 25.6)
 // Everything about the title except its place, and everything else on the card, compared as text
 const restOfTitle = (title) => JSON.stringify({ fontSize: title.fontSize, outlineWidth: title.outlineWidth, font: title.font, shadow: title.shadow })
 const restOfCard = (layout) => JSON.stringify({ house: layout.house, plans: layout.plans, glowBlur: layout.glowBlur, logo: layout.logo })
@@ -197,7 +198,7 @@ check('nothing else on the card moves: house picture, floor plans and logo stay 
 
 console.log('   Without a title shift the title is where it was before the sliders existed')
 check('title x with no shift given', titleBefore.title.x, 72)
-check('title baseline with no shift given', titleBefore.title.baseline, 141.4)
+check('title baseline with no shift given', titleBefore.title.baseline, 117.4)
 const titleZero = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftX: 0, titleShiftY: 0 })
 check('a shift of 0 gives the same x as no shift', titleZero.title.x - titleBefore.title.x, 0)
 check('   and the same baseline', titleZero.title.baseline - titleBefore.title.baseline, 0)
@@ -206,10 +207,10 @@ check('the two default shifts are 0', DEFAULT_TITLE_SHIFT_X + DEFAULT_TITLE_SHIF
 console.log('   The same shifts on other card sizes: the shift is a share of this card, so it grows with the card')
 const bigShifted = computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftX: 0.05, titleShiftY: 0.03 })
 check('on a 2048 card, titleShiftX 0.05 puts x at 1.6 x 72 + 0.05 x 2048 = 217.6', bigShifted.title.x, 1.6 * 72 + 0.05 * 2048)
-check('   and titleShiftY 0.03 puts the baseline at 1.6 x 141.4 + 0.03 x 2048 = 239.68', bigShifted.title.baseline, 1.6 * 141.4 + 0.03 * 2048)
+check('   and titleShiftY 0.03 puts the baseline at 1.6 x 117.4 + 0.03 x 2048 = 249.28', bigShifted.title.baseline, 1.6 * 117.4 + 0.03 * 2048)
 const previewShifted = computeLayout({ cardSize: 720, house: squarePicture, zoom: 1.0, roofAt: 0.26, titleShiftX: 0.1, titleShiftY: 0.05 })
 check('on the 720 px preview, a shift of 0.1 puts x at 72 x 720 / 1280 + 0.1 x 720 = 112.5', previewShifted.title.x, 72 * (720 / 1280) + 0.1 * 720)
-check('   and a shift of 0.05 puts the baseline at 141.4 x 720 / 1280 + 0.05 x 720 = 98.6625', previewShifted.title.baseline, 141.4 * (720 / 1280) + 0.05 * 720)
+check('   and a shift of 0.05 puts the baseline at 117.4 x 720 / 1280 + 0.05 x 720 = 102.0375', previewShifted.title.baseline, 117.4 * (720 / 1280) + 0.05 * 720)
 
 /* ---------- 10. The "Dark and glow" sliders ---------- */
 // The four sliders of the "Dark and glow" group set the size and the strength of the glow around each floor
@@ -238,30 +239,32 @@ check('   and is not stretched with a 2048 card', computeLayout({ cardSize: 2048
 console.log('   Dark starts at 20%: the first stop moves up to 0.2; the other three keep their places in proportion')
 const earlyFade = withGlow({ fadeStart: 0.2 })
 console.log(`    stops: ${stopsText(earlyFade.fade)}`)
-checkStops('fadeStart 0.2 gives the places 0.2, 0.4667, 0.8, 1 with the usual opacities', earlyFade.fade, [0.2, 0.4667, 0.8, 1], [0, 0.74, 0.93, 0.97])
-checkStops('fadeStart 0.6 (the top of the slider) gives the places 0.6, 0.7333, 0.9, 1', withGlow({ fadeStart: 0.6 }).fade, [0.6, 0.7333, 0.9, 1], [0, 0.74, 0.93, 0.97])
+checkStops('fadeStart 0.2 gives the places 0.2, 0.4667, 0.8, 1 with the usual opacities', earlyFade.fade, [0.2, 0.4667, 0.8, 1], [0, 0.5722, 0.7191, 0.75])
+checkStops('fadeStart 0.6 (the top of the slider) gives the places 0.6, 0.7333, 0.9, 1', withGlow({ fadeStart: 0.6 }).fade, [0.6, 0.7333, 0.9, 1], [0, 0.5722, 0.7191, 0.75])
 
 console.log('   Darkness 100%: every opacity grows in proportion, the places stay')
 const fullDark = withGlow({ darkness: 1 })
 console.log(`    stops: ${stopsText(fullDark.fade)}`)
-checkStops('darkness 1 gives the opacities 0, 0.7629, 0.9588, 1 at the usual places', fullDark.fade, [0.4, 0.6, 0.85, 1], [0, 0.7629, 0.9588, 1])
-checkStops('darkness 0.5 (the bottom of the slider) gives the opacities 0, 0.3814, 0.4794, 0.5', withGlow({ darkness: 0.5 }).fade, [0.4, 0.6, 0.85, 1], [0, 0.3814, 0.4794, 0.5])
+checkStops('darkness 1 gives the opacities 0, 0.7629, 0.9588, 1 at the usual places', fullDark.fade, [0.55, 0.7, 0.8875, 1], [0, 0.7629, 0.9588, 1])
+checkStops('darkness 0.5 (the bottom of the slider) gives the opacities 0, 0.3815, 0.4794, 0.5', withGlow({ darkness: 0.5 }).fade, [0.55, 0.7, 0.8875, 1], [0, 0.3815, 0.4794, 0.5])
 checkStops('fadeStart 0.2 and darkness 1 together give 0.2, 0.4667, 0.8, 1 and 0, 0.7629, 0.9588, 1', withGlow({ fadeStart: 0.2, darkness: 1 }).fade, [0.2, 0.4667, 0.8, 1], [0, 0.7629, 0.9588, 1])
 check('no long decimal tails: every stop number is its own value rounded to 4 decimals',
   [earlyFade, fullDark].every((layout) => layout.fade.every((stop) => stop.at === Number(stop.at.toFixed(4)) && stop.opacity === Number(stop.opacity.toFixed(4)))) ? 1 : 0, 1)
 
-console.log('   The default values give exactly the numbers from before the sliders existed')
-// Since v1.2.13.7 the usual glow is about twice as wide as before (19 px): the glow of the approved catalog
-// cards reaches about 65 to 68 px from the plan on a 1280 px card, which a blur of 32 to 36 gives.
-check('the default glow blur is 34 px on a 1280 card', withGlow({}).glowBlur, 34)
-check('   and 54.4 px on a 2048 card', computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, logo }).glowBlur, 54.4)
-check('   exactly 54.4, with no long decimal tail', computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, logo }).glowBlur === 54.4 ? 1 : 0, 1)
+console.log('   The default values')
+// Since v1.2.13.26 the usual glow is 19 px, the blur of the template's own glow (Michael, 2026-12-21: "the glow
+// size u put in should be around 15 to 20 px"). From v1.2.13.7 to v1.2.13.25 it was 34 px, and 19 px before that.
+check('the default glow blur is 19 px on a 1280 card', withGlow({}).glowBlur, 19)
+check('   and 30.4 px on a 2048 card', computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, logo }).glowBlur, 30.4)
+check('   exactly 30.4, with no long decimal tail', computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, logo }).glowBlur === 30.4 ? 1 : 0, 1)
 check('the default glow strength is 1', withGlow({}).glowStrength, 1)
-checkStops('the default fade is the usual shape', withGlow({}).fade, [0.4, 0.6, 0.85, 1], [0, 0.74, 0.93, 0.97])
+// Since v1.2.13.26 the dark fade begins at 55% (3% below the base of the house assumed at 52%) and the bottom of the
+// card is 75% dark (it was 40% and 97% before). The three lower stops keep their share of the way down the card.
+checkStops('the default fade is the usual shape', withGlow({}).fade, [0.55, 0.7, 0.8875, 1], [0, 0.5722, 0.7191, 0.75])
 check('   the same as FADE_STOPS, place by place and opacity by opacity', JSON.stringify(withGlow({}).fade) === JSON.stringify(FADE_STOPS) ? 1 : 0, 1)
 check('a glow size, a strength, a start and a darkness given as the defaults give the same as none given',
   JSON.stringify(withGlow({ glowBlur: DEFAULT_GLOW_BLUR, glowStrength: DEFAULT_GLOW_STRENGTH, fadeStart: DEFAULT_FADE_START, darkness: DEFAULT_DARKNESS })) === JSON.stringify(withGlow({})) ? 1 : 0, 1)
-check('the four defaults are 34, 1, 0.4 and 0.97', DEFAULT_GLOW_BLUR === 34 && DEFAULT_GLOW_STRENGTH === 1 && DEFAULT_FADE_START === 0.4 && DEFAULT_DARKNESS === 0.97 ? 1 : 0, 1)
+check('the four defaults are 19, 1, 0.55 and 0.75', DEFAULT_GLOW_BLUR === 19 && DEFAULT_GLOW_STRENGTH === 1 && DEFAULT_FADE_START === 0.55 && DEFAULT_DARKNESS === 0.75 ? 1 : 0, 1)
 check('the default plan widths are 0.55 with one plan and 0.44 with two', DEFAULT_PLAN_WIDTH[1] === 0.55 && DEFAULT_PLAN_WIDTH[2] === 0.44 ? 1 : 0, 1)
 
 console.log('   Nothing else on the card moves when the glow or the fade is changed')
@@ -269,6 +272,89 @@ console.log('   Nothing else on the card moves when the glow or the fade is chan
 const restWithoutGlow = (layout) => JSON.stringify({ house: layout.house, plans: layout.plans, title: layout.title, logo: layout.logo })
 const changed = [withGlow({ glowBlur: 38 }), withGlow({ glowStrength: 0 }), withGlow({ fadeStart: 0.2 }), withGlow({ darkness: 1 }), withGlow({ glowBlur: 60, glowStrength: 2, fadeStart: 0.6, darkness: 0.5 })]
 check('house picture, floor plans, title and logo stay exactly where they are', changed.every((layout) => restWithoutGlow(layout) === restWithoutGlow(withGlow({}))) ? 1 : 0, 1)
+
+/* ---------- 11. The settings that follow the card until their slider is moved (v1.2.13.26) ---------- */
+// Michael, 2026-12-21: "using house zoom to get it taking up 90% left to right too is important" and "dark should
+// default start kinda below the house base line". The page keeps null for "it follows" and calls these two
+// functions for the number. Once the slider is moved the page passes the number of the slider to the layout instead.
+console.log('11. Two settings follow the card until their slider is moved: the zoom of the house picture and the start of the dark fade')
+console.log('   The zoom that fits the roof: 0.90 divided by the width of the roof as a share of the picture, kept between 1.00 and 1.60')
+check('the roof is fitted to 90% of the card', FITTED_ROOF_WIDTH === 0.9 ? 1 : 0, 1)
+check('a roof from 7.5% to 92.5% of the picture (85% wide): 0.90 / 0.85 = 1.0588, so 1.06', fittedZoom({ left: 0.075, right: 0.925 }), 1.06)
+check('a roof from 20% to 80% (60% wide): 0.90 / 0.60 = 1.50', fittedZoom({ left: 0.2, right: 0.8 }), 1.5)
+check('a narrow roof, half of the picture wide: 0.90 / 0.50 = 1.80, kept at the top of the slider: 1.60', fittedZoom({ left: 0.25, right: 0.75 }), 1.6)
+check('a roof as wide as the picture: 0.90 / 1 = 0.90, kept at the bottom of the slider: 1.00 (the picture is never made smaller)', fittedZoom({ left: 0, right: 1 }), 1)
+check('a roof from column 81 to column 319 of a picture 400 px wide (the pretend house of the page test): 0.90 / 0.595 = 1.5126, so 1.51', fittedZoom({ left: 81 / 400, right: 319 / 400 }), 1.51)
+check('the zoom is always a number with two decimals, as the slider moves', [0.075, 0.1, 0.123, 0.333, 0.4999].every((edge) => { const value = fittedZoom({ left: edge, right: 1 - edge }); return value === Number(value.toFixed(2)) }) ? 1 : 0, 1)
+check('without a roof line the zoom is 1.00', fittedZoom(null), DEFAULT_ZOOM)
+check('a roof line without ends (a dark sky at the top of the picture) gives 1.00 too', fittedZoom({ left: null, right: null }), 1)
+check('and so does a roof whose two ends do not make a width', fittedZoom({ left: 0.6, right: 0.4 }) === 1 && fittedZoom({ left: 0.5, right: 0.5 }) === 1 ? 1 : 0, 1)
+console.log('   The picture is drawn with that zoom, and the roof then fills about 90% of the card')
+const roofHouse = { width: 400, height: 400, roofRow: 100 } // a square picture with its roof line a quarter of the way down
+const fitted = computeLayout({ house: roofHouse, zoom: fittedZoom({ left: 0.075, right: 0.925 }) })
+check('a picture whose roof is 85% of it, at the zoom that fits: the picture is 1.06 x 1280 = 1356.8 px wide', fitted.house.width, 1356.8)
+check('   so its roof is 85% of that, 1153.28 px: 90.1% of the card', 0.85 * fitted.house.width, 1153.28)
+const fittedNarrow = computeLayout({ house: roofHouse, zoom: fittedZoom({ left: 0.2, right: 0.8 }) })
+check('a picture whose roof is 60% of it: the picture is 1920 px wide and the roof 1152 px, 90% of the card', fittedNarrow.house.width === 1920 && 0.6 * fittedNarrow.house.width === 1152 ? 1 : 0, 1)
+console.log('   Once the "House zoom" slider is moved, the zoom is the number of the slider')
+const movedZoom = computeLayout({ house: roofHouse, zoom: 1.3 })
+check('the slider at 1.30: the picture is 1.30 x 1280 = 1664 px wide, whatever its roof', movedZoom.house.width, 1664)
+check('   and the roof line still sits at its usual place (26% of the card)', movedZoom.house.roofY, 0.26 * 1280)
+
+console.log('   The start of the fade that follows the house base line: 3% of the card below the line')
+check('the fade begins 3% of the card below the line', FADE_BELOW_BASE === 0.03 ? 1 : 0, 1)
+check('without a placed line the base is taken to be at 52% (as for the size of one floor plan), so the fade begins at 55%', followedFadeStart(null), 0.55)
+check('   which is the usual start of the layout', followedFadeStart(null) === DEFAULT_FADE_START ? 1 : 0, 1)
+check('with the line placed at 40%, the fade begins at 43%', followedFadeStart(0.4), 0.43)
+check('   at 50%, at 53%', followedFadeStart(0.5), 0.53)
+check('a line placed high, at 15%: 18%, but the slider starts at 20%, so the fade begins at 20%', followedFadeStart(0.15), 0.2)
+check('a line placed low, at 60%: 63%, but the slider ends at 60%, so the fade begins at 60%', followedFadeStart(0.6), 0.6)
+check('no long decimal tails: a line at 37% gives 0.4, not 0.4000000000000001', followedFadeStart(0.37), 0.4)
+console.log('   The layout draws the fade from the start it is given')
+const followed = computeLayout({ fadeStart: followedFadeStart(0.4) })
+checkStops('the fade that follows a line at 40% begins at 0.43; the other stops keep their share of the way down: 0.62, 0.8575 and 1', followed.fade, [0.43, 0.62, 0.8575, 1], [0, 0.5722, 0.7191, 0.75])
+checkStops('once the "Dark starts at" slider is moved to 30%, the fade begins at 0.3 and stays there (the other stops at 0.5333, 0.825 and 1)', computeLayout({ fadeStart: 0.3 }).fade, [0.3, 0.5333, 0.825, 1], [0, 0.5722, 0.7191, 0.75])
+
+/* ---------- 12. The place of the title from left to right (v1.2.13.26) ---------- */
+// Michael, 2026-12-21: "with title u have "centered" as on the left, go ahead and do center as middle, right as right
+// and left as left but it defaults to where u have it "centered" now". Left is the place the title always had.
+console.log('12. The place of the title from left to right: Left, Center or Right')
+check('the usual place is left, and there are three places', DEFAULT_TITLE_ALIGN === 'left' && TITLE_ALIGNS.join() === 'left,center,right' ? 1 : 0, 1)
+const placed = (titleAlign, more = {}) => computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleAlign, ...more })
+check('left: every line starts 72 px from the left edge, exactly where the title was before', placed('left').title.x, 72)
+check('center: every line has its middle at 640 px, the middle of the card', placed('center').title.x, 640)
+check('right: every line ends 72 px from the right edge, at 1208 px', placed('right').title.x, 1208)
+check('the layout says which place the title has', [placed('left'), placed('center'), placed('right')].map((layout) => layout.title.align).join() === 'left,center,right' ? 1 : 0, 1)
+check('with no place given the title is at the left', placed(undefined).title.align === 'left' && placed(undefined).title.x === 72 ? 1 : 0, 1)
+check('and with a word that is not one of the three', placed('middle').title.align === 'left' && placed('middle').title.x === 72 ? 1 : 0, 1)
+console.log('   The "Title left/right" slider then shifts the title from its place')
+check('center, shifted 5% to the right: 640 + 64 = 704', placed('center', { titleShiftX: 0.05 }).title.x, 704)
+check('right, shifted 5% to the right: 1208 + 64 = 1272', placed('right', { titleShiftX: 0.05 }).title.x, 1272)
+check('right, shifted 10% to the left: 1208 - 128 = 1080', placed('right', { titleShiftX: -0.1 }).title.x, 1080)
+check('left, shifted 10% to the left: 72 - 128 = -56, as before', placed('left', { titleShiftX: -0.1 }).title.x, -56)
+console.log('   On other card sizes every place grows with the card')
+check('on a 2048 px card: left 115.2, center 1024, right 1932.8', [computeLayout({ cardSize: 2048, titleAlign: 'left' }).title.x, computeLayout({ cardSize: 2048, titleAlign: 'center' }).title.x, computeLayout({ cardSize: 2048, titleAlign: 'right' }).title.x].join() === '115.2,1024,1932.8' ? 1 : 0, 1)
+check('on the 720 px preview: left 40.5, center 360, right 679.5', [computeLayout({ cardSize: 720, titleAlign: 'left' }).title.x, computeLayout({ cardSize: 720, titleAlign: 'center' }).title.x, computeLayout({ cardSize: 720, titleAlign: 'right' }).title.x].join() === '40.5,360,679.5' ? 1 : 0, 1)
+console.log('   The lines of the title keep the same room in every place: the card minus 72 px on each side')
+check('1136 px on a 1280 card, in all three places', ['left', 'center', 'right'].every((titleAlign) => placed(titleAlign).title.maxWidth === 1136) ? 1 : 0, 1)
+check('1817.6 px on a 2048 card', computeLayout({ cardSize: 2048, titleAlign: 'center' }).title.maxWidth, 1817.6)
+check('639 px on the 720 px preview', computeLayout({ cardSize: 720, titleAlign: 'right' }).title.maxWidth, 639)
+check('the room does not change when the title is shifted', placed('left', { titleShiftX: 0.2 }).title.maxWidth === 1136 && placed('center', { titleShiftX: -0.1 }).title.maxWidth === 1136 ? 1 : 0, 1)
+console.log('   Nothing else about the title, and nothing else on the card, changes with the place')
+const titleExceptPlace = (title) => JSON.stringify({ baseline: title.baseline, fontSize: title.fontSize, outlineWidth: title.outlineWidth, font: title.font, shadow: title.shadow, maxWidth: title.maxWidth })
+check('the baseline, the size, the outline, the shadow, the font and the room of the lines are the same', ['center', 'right'].every((titleAlign) => titleExceptPlace(placed(titleAlign).title) === titleExceptPlace(placed('left').title)) ? 1 : 0, 1)
+const cardExceptTitle = (layout) => JSON.stringify({ house: layout.house, fade: layout.fade, glowBlur: layout.glowBlur, plans: layout.plans, logo: layout.logo })
+check('house picture, fade, glow, floor plans and logo stay where they are', ['center', 'right'].every((titleAlign) => cardExceptTitle(placed(titleAlign)) === cardExceptTitle(placed('left'))) ? 1 : 0, 1)
+
+/* ---------- 13. The title starts 2.5% below the top edge (v1.2.13.26) ---------- */
+// Michael, 2026-12-21: "i would default the title to 2-3% down". Until v1.2.13.25 the capitals started 56 px (4.4%) below the top edge.
+console.log('13. The title starts 2.5% below the top edge of the card')
+check('32 px of space above the capital letters on the 1280 px card', TITLE_TOP, 32)
+check('   which is 2.5% of the card', TITLE_TOP / REFERENCE_CARD_SIZE, 0.025)
+check('so the baseline is 32 + 0.7 x 122 = 117.4 px', computeLayout({}).title.baseline, 117.4)
+check('on a 2048 px card the space is 32 x 1.6 = 51.2 px', computeLayout({ cardSize: 2048 }).title.baseline - 0.7 * 195.2, 51.2)
+check('   and on the 720 px preview 18 px', computeLayout({ cardSize: 720 }).title.baseline - 0.7 * 68.63, 18, 0.01)
+check('with "Title up/down" at its top (-2%) the capitals still start on the card, 6.4 px below its top edge', computeLayout({ titleShiftY: -0.02 }).title.baseline - 0.7 * 122, 6.4)
 
 console.log('')
 console.log(failures === 0 ? 'All numbers match.' : `${failures} number(s) differ from the expected value (see DIFFERENT above).`)

@@ -21,10 +21,20 @@ Working mockup tool: `concept-card/card_mockup.py`.
   its own and is not part of the calculation. The floor plans sit just under the house base (about 3% of
   the card between them on the 1280 card).
 - **Never enlarge the house picture to move the roof line down (Michael, 2026-12-20: "you broke a rule and
-  zoomed in too much").** Zoom stays 1.0: the whole house is visible with its margins, as in the picture.
-  When the house has to sit lower and there is not enough sky above it, add sky without AI: clip the top
-  5% of the picture, stretch it down over the extra height, blur it a little, and feather it into the
-  picture's own top so the real sky shows through (`tmp/stonebridge/extend_sky.py`).
+  zoomed in too much").** When the house has to sit lower and there is not enough sky above it, add sky
+  without AI: clip the top 5% of the picture, stretch it down over the extra height, blur it a little, and
+  feather it into the picture's own top so the real sky shows through (`tmp/stonebridge/extend_sky.py`).
+  (Until v1.2.13.25 the zoom stayed at 1.0 for this reason: the whole house was visible with its margins,
+  as in the picture.)
+- **Default zoom since v1.2.13.26 (Michael, 2026-12-21: "using house zoom to get it taking up 90% left to
+  right too is important"): the roof of the house is about 90% of the card wide.** Until the user moves
+  "House zoom", the zoom is 0.90 divided by the width of the roof as a share of the picture, kept between
+  1.00 and 1.60. So a roof wider than 90% of the picture, and a picture without a roof line, get zoom 1.00;
+  a roof 85% of the picture wide gets 1.06; a roof 60% wide gets 1.50; a narrower roof gets 1.60. The width
+  of the roof is the span from the leftmost to the rightmost dark pixel on the roof line (the rule of
+  `findRoofRow`). Moving the slider fixes the zoom; the small button "Fit the house" makes it follow the
+  roof again. The picture is still never enlarged to move the roof line down: that is what the added sky
+  is for.
 - In the published cards the house is about 45% to 75% of the card width, with landscaping around it.
   A wider house is fine when Michael asks for it (The Spur: about 96%, zoom 1.18).
 - If the house sits too low or the picture is not square, extend the bottom with AI first
@@ -40,7 +50,14 @@ Working mockup tool: `concept-card/card_mockup.py`.
 
 ## 3. Dark fade
 
-- Transparent down to about 40%, then darkens to nearly black by about 80%.
+- Transparent down to about 40%, then darkens to nearly black by about 80%. (The shape of the template's
+  own fade.)
+- **Defaults since v1.2.13.26 (Michael, 2026-12-21: "darkness around 75% is a good default, dark should
+  default start kinda below the house base line"):** the fade begins 3% of the card below the house base
+  line, and the bottom of the card is 75% dark. Until the "House base" line is placed, the base is taken
+  to be at 52%, so the fade begins at 55%. Until the user moves "Dark starts at" it follows the line that
+  way; the small button "Follow the house base line" makes it follow again. Before v1.2.13.26 the fade
+  began at 40% and the bottom of the card was 97% dark.
 
 ## 4. Floor plans
 
@@ -57,15 +74,24 @@ Working mockup tool: `concept-card/card_mockup.py`.
   65% is normal for two wide plans.
 - Glow: the template's "Dark and Glow" blur of 19 px on a 1280 card (a standard deviation, the same unit as SVG
   `feGaussianBlur`). It must not be cut off at the edges of the plan's box. The page has four sliders for the dark
-  fade and the glow (2026-12-20, Michael): glow size 0-60 px (default 19), glow strength 0-200 % (default 100),
-  dark starts at 20-60 % (default 40), darkness 50-100 % (default 97).
+  fade and the glow (2026-12-20, Michael): glow size 0-60 px, glow strength 0-200 %, dark starts at 20-60 %,
+  darkness 50-100 %.
+- **Defaults of the four sliders since v1.2.13.26 (Michael, 2026-12-21):** glow size 19 px (it was 34 px from
+  v1.2.13.7 to v1.2.13.25, and 19 before that), glow strength 100 %, dark starts at 3% below the house base
+  line (55% until the line is placed; it was 40%), darkness 75 % (it was 97%).
 
 ## 5. Title
 
-- Top left, about 5.5% in from the left. It may be centered on top when the house leaves clear sky
-  there, and is rarely top right.
-- **Default (Michael, 2026-12-20): the title sits high.** About 2% (26 px on a 1280 card) of space above
-  the capital letters, so the house can sit lower without a big gap under the title.
+- Left by default, about 5.6% in from the left (72 px on a 1280 card). It may be centered on top when
+  the house leaves clear sky there, and is rarely top right.
+- **Three places since v1.2.13.26 (Michael, 2026-12-21): Left, Center and Right.** The page has three
+  buttons for it. Left is where the title always was: every line starts 72 px from the left edge. Center
+  puts every line in the middle of the card. Right ends every line 72 px from the right edge. The "Title
+  left/right" slider then shifts the title a little from the place chosen. Before v1.2.13.26 the title
+  was always at the left.
+- **Default (Michael, 2026-12-20): the title sits high.** About 2.5% (32 px on a 1280 card) of space
+  above the capital letters (Michael, 2026-12-21: "i would default the title to 2-3% down"; it was 26 px,
+  2%, before v1.2.13.26), so the house can sit lower without a big gap under the title.
 - Keep the template's own size: Rockwell Bold Italic at 122 px on a 1280 card (about 9.5% of the
   card tall). Do not shrink it to match the smaller titles on the published cards. Michael, 2026-12-18:
   "you didn't need to shrink the title". The real problem on that card was the logo covering the plans.
@@ -117,6 +143,21 @@ Working mockup tool: `concept-card/card_mockup.py`.
 - Built in the Render Tool page the same day (v1.2.13.2): `houseBox` in `src/lib/conceptCardLayout.js` no
   longer enlarges the picture, and the page adds sky from the top of the picture itself (`drawSky` in
   `src/lib/conceptCardPaint.js`).
+
+**Changed again on 2026-12-21 (v1.2.13.26), Michael:** eight changes to the defaults and the places.
+- House base on top: the Spacing block, with the "House base" slider, sits directly under the card preview
+  and above the layout check ("pull this house base thing up to the top").
+- Darkness: 97 % -> 75 % at the bottom of the card.
+- Dark starts at: 40 % -> 3% of the card below the house base line, which is 55 % until the line is placed.
+  It follows the line until the slider is moved.
+- Title place: Left, Center or Right with three buttons. Left (the usual place) is where the title was;
+  Center puts every line in the middle of the card; Right ends every line 72 px from the right edge.
+- Title top: 26 px -> 32 px of space above the capital letters on a 1280 card (2.5 % of the card).
+- House zoom: 1.00 -> the zoom that makes the roof about 90 % of the card wide (between 1.00 and 1.60),
+  until the slider is moved.
+- Glow size: 34 px -> 19 px (the blur of the template's own glow).
+- Layout check: until the "House base" line is placed, its first check works from the same first guess as
+  the Spacing numbers, so the page can no longer show a warning and no warning for the same gap.
 
 ## 11. Straight cuts of the floor plan (2026-12-20, Michael)
 
@@ -171,8 +212,10 @@ parts, and place each line about 30 to 40 px outside them (scaled with the sheet
    going on: the AI sometimes sends the same picture back, or redraws the whole picture.
 2. **Floor plans.** Load one plan sheet per level. The page guesses boxes and cuts the plan; drag the
    lines where the guess is off, following section 11. The plan keeps its own colours.
-3. **Card.** House at zoom 1.00, one plan 55% of the card wide ending 88% down (two plans 44% each),
-   title top left in Rockwell. Adjust with the sliders only when the plan asks for it.
+3. **Card.** House at the zoom that makes the roof about 90% of the card wide (zoom 1.00 before
+   v1.2.13.26), one plan 55% of the card wide ending 88% down (two plans 44% each), title at the left in
+   Rockwell (or in the middle or at the right, since v1.2.13.26). Adjust with the sliders only when the plan
+   asks for it.
 4. **Check before download:** no line of the boxes in the plan, the paper around the plan gone, the
    plan not covering the house, the title clear of the house.
 5. **Download PNG 2048.** The file must be named `concept-card-2048.png`. A name ending in
@@ -215,15 +258,19 @@ plain warning that names the slider to move. The maths is in `src/lib/conceptCar
 under "Spacing" are measured the same way and with the same least gaps, so the two never disagree.
 
 1. **The floor plans start below the house base line.** At least 2% of room from the base line to the top of the
-   floor plans. The base line is the "House base" line the user places; until then 52% of the card is assumed
-   (the same value the page uses to size one floor plan), and the check says so.
+   floor plans. The base line is the "House base" line the user places; until then the check works from the same
+   first guess as the Spacing numbers (halfway between the roof line and the top of the floor plans), so the two
+   never disagree, and the check says which guess it used (since v1.2.13.26; before, it assumed 52% of the card and
+   could warn while the Spacing numbers did not). Without a house picture, 52% is assumed (the same value the page
+   uses to size one floor plan).
 2. **The floor plans end at about 88% and stay clear of the logo.** The bottom of the lowest plan lies between
    84% and 92% (the rule is 88%, section 4), and no plan comes within 1% of the logo.
 3. **The title stays clear of the roof and the chimney.** At least 2% from the bottom of the title (the baseline of
    its last line plus 0.22 x its size) to the roof line. The 2% stands for a chimney.
-4. **Nothing runs off the card: house, plans and title.** Every plan lies inside the card; the title starts at its
-   left margin and keeps room up to the same margin on the right; the house picture reaches both side edges of
-   the card; and the roof keeps at least 1% of the card from each side. The ends of the roof are the leftmost and
+4. **Nothing runs off the card: house, plans and title.** Every plan lies inside the card; the title keeps to its
+   place (Left, Center or Right, section 5): at the left it starts at its left margin and keeps room up to the same
+   margin on the right, in the middle its middle stays on the card, at the right it is the same as at the left, the
+   other way round; the house picture reaches both side edges of the card; and the roof keeps at least 1% of the card from each side. The ends of the roof are the leftmost and
    the rightmost dark pixel on the roof line of the picture (the rule of `findRoofRow`), read when the picture is
    loaded. A dark row in the top 4% of a picture is a sky or a border, not a roof, and is skipped.
 5. **Two floor plans sit level with an even gap.** With two plans, their tops are within 1.5% of each other and
@@ -231,3 +278,7 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
 The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
+
+Since v1.2.13.26 (Michael, 2026-12-21) the block does not sit alone under the card preview: the Spacing block,
+with the three gaps and the "House base" slider, comes first, directly under the preview, and the layout check
+lies under it. So the line that check 1 works from is at hand without scrolling for it.

@@ -46,31 +46,49 @@ for (const text of [
   'Title left/right', 'Title up/down', // the two title sliders at the end of the Positioning group
   'type="file"', 'accept="image/png,image/jpeg,image/webp"', 'width="720" height="720"',
 ]) look(plain, text, true)
-// The two title sliders: the value shown at 0, and how far each one goes
-look(plain, '<label for="cc-slider-title-left/right">Title left/right</label><span class="cc-slider-value">centered</span>', true)
+// The three buttons for the place of the title (v1.2.13.26): Left, Center and Right, with Left on
+look(plain, '<div class="cc-segmented" role="group" aria-labelledby="cc-title-align-name"><button type="button" class="is-on" aria-pressed="true">Left</button><button type="button" class="" aria-pressed="false">Center</button><button type="button" class="" aria-pressed="false">Right</button></div>', true)
+// The two title sliders: the value shown at 0, and how far each one goes. Since v1.2.13.26 the title's sideways
+// shift reads "no shift" at 0 (the title sits at the left, the middle or the right by the three buttons above).
+look(plain, '<label for="cc-slider-title-left/right">Title left/right</label><span class="cc-slider-value">no shift</span>', true)
 sliderAttributes(plain, 'cc-slider-title-left/right', { type: 'range', min: '-10', max: '20', step: '1', value: '0' })
 look(plain, '<label for="cc-slider-title-up/down">Title up/down</label><span class="cc-slider-value">normal</span>', true)
 sliderAttributes(plain, 'cc-slider-title-up/down', { type: 'range', min: '-2', max: '15', step: '1', value: '0' })
 // The "Dark and glow" group comes after the Positioning group. Its four sliders are always shown, like the floor plan sliders.
 look(plain, '<h4 class="cc-sub-title">Dark and glow</h4>', true)
 for (const text of ['Glow size', 'Glow strength', 'Dark starts at', 'Darkness']) look(plain, `<label for="cc-slider-${text.toLowerCase().replace(/\s+/g, '-')}">${text}</label>`, true)
-// The floor plan size slider goes from 30 to 85 since v1.2.13.7, and the usual glow is 34 px (it was 19 px)
+// The floor plan size slider goes from 30 to 85 since v1.2.13.7. Since v1.2.13.26 the usual glow is 19 px (Michael,
+// 2026-12-21: "the glow size u put in should be around 15 to 20 px"; it was 34 px).
 sliderAttributes(plain, 'cc-slider-floor-plan-size', { type: 'range', min: '30', max: '85', step: '1', value: '55' })
-look(plain, '<label for="cc-slider-glow-size">Glow size</label><span class="cc-slider-value">34 px</span>', true)
-sliderAttributes(plain, 'cc-slider-glow-size', { type: 'range', min: '0', max: '60', step: '1', value: '34' })
+look(plain, '<label for="cc-slider-glow-size">Glow size</label><span class="cc-slider-value">19 px</span>', true)
+sliderAttributes(plain, 'cc-slider-glow-size', { type: 'range', min: '0', max: '60', step: '1', value: '19' })
 look(plain, '<label for="cc-slider-glow-strength">Glow strength</label><span class="cc-slider-value">100%</span>', true)
 sliderAttributes(plain, 'cc-slider-glow-strength', { type: 'range', min: '0', max: '200', step: '10', value: '100' })
-look(plain, '<label for="cc-slider-dark-starts-at">Dark starts at</label><span class="cc-slider-value">40%</span>', true)
-sliderAttributes(plain, 'cc-slider-dark-starts-at', { type: 'range', min: '20', max: '60', step: '1', value: '40' })
-look(plain, '<label for="cc-slider-darkness">Darkness</label><span class="cc-slider-value">97%</span>', true)
-sliderAttributes(plain, 'cc-slider-darkness', { type: 'range', min: '50', max: '100', step: '1', value: '97' })
-// The card controls, from the preview to the buttons, hold the groups in this order: Positioning, then Dark and glow, then Spacing
-// (its house-base control is not one of the CardSlider sliders), then the download buttons
+// The dark fade begins a little below the house base line until its slider is moved: with no house picture, and until the
+// "House base" line is placed, that is 55% (3% below the 52% assumed for the base). The bottom of the card is 75% dark (it was 97%).
+look(plain, '<label for="cc-slider-dark-starts-at">Dark starts at</label><span class="cc-slider-value">55%</span>', true)
+sliderAttributes(plain, 'cc-slider-dark-starts-at', { type: 'range', min: '20', max: '60', step: '1', value: '55' })
+look(plain, '<label for="cc-slider-darkness">Darkness</label><span class="cc-slider-value">75%</span>', true)
+sliderAttributes(plain, 'cc-slider-darkness', { type: 'range', min: '50', max: '100', step: '1', value: '75' })
+// While a setting follows the card there is no button to put it back to following (those come once its slider was moved)
+for (const text of ['Fit the house', 'Follow the house base line']) look(plain, text, false)
+// The card controls, from the title to the buttons, hold the two slider groups in this order: Positioning, then Dark and glow,
+// then the download buttons. Since v1.2.13.26 the Spacing block is not among them: it sits under the card preview (see below).
 const controls = plain.slice(plain.indexOf('class="cc-card-controls"'), plain.indexOf('class="cc-buttons"'))
 const groupTitles = [...controls.matchAll(/<h4 class="cc-sub-title">([^<]+)<\/h4>/g)].map((match) => match[1])
-const groupsRight = JSON.stringify(groupTitles) === JSON.stringify(['Positioning', 'Dark and glow', 'Spacing'])
+const groupsRight = JSON.stringify(groupTitles) === JSON.stringify(['Positioning', 'Dark and glow'])
 if (!groupsRight) failures++
-console.log(`  ${groupsRight ? 'ok      ' : 'WRONG   '}  the card controls show three groups in this order: Positioning, Dark and glow, Spacing${groupsRight ? '' : `   (found ${JSON.stringify(groupTitles)})`}`)
+console.log(`  ${groupsRight ? 'ok      ' : 'WRONG   '}  the card controls show two groups in this order: Positioning, Dark and glow${groupsRight ? '' : `   (found ${JSON.stringify(groupTitles)})`}`)
+// The Spacing block (the three gaps, the "House base" control and its note) is the first thing under the card preview, above the
+// layout check, so that "House base" is at hand without scrolling for it (Michael, 2026-12-21)
+const column = plain.slice(plain.indexOf('class="cc-card-column"'), plain.indexOf('class="cc-card-controls"'))
+const stageAt = column.indexOf('class="cc-card-stage"')
+const spacingAt = column.indexOf('class="cc-spacing"')
+const checkAt = column.indexOf('class="cc-layout-check"')
+const spacingFirst = stageAt >= 0 && spacingAt > stageAt && checkAt > spacingAt && !controls.includes('class="cc-spacing"')
+if (!spacingFirst) failures++
+console.log(`  ${spacingFirst ? 'ok      ' : 'WRONG   '}  under the card preview come, in this order: the Spacing block (with "House base"), then the layout check; the controls hold no Spacing block`)
+look(plain, '<h4 class="cc-sub-title">Spacing</h4>', true)
 const controlSliders = [...controls.matchAll(/<label for="(cc-slider-[^"]+)">/g)].map((match) => match[1])
 const orderRight = JSON.stringify(controlSliders) === JSON.stringify([
   'cc-slider-floor-plan-size', 'cc-slider-floor-plan-height', 'cc-slider-floor-plans-left/right', 'cc-slider-title-left/right', 'cc-slider-title-up/down',

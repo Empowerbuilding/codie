@@ -1,0 +1,146 @@
+// Defaults test for the Concept Card page (v1.2.13.26): the job for Inkscape and the Inkscape drawing.
+//
+//   node defaults.test.mjs        (run.sh does this, step "defaults")
+//
+// The changes of 2026-12-21 keep the preview and the Inkscape download the same
+// drawing. The maths of the layout is tested by layout.test.mjs and the preview
+// by paint.test.mjs. This file checks the two steps after them, with real
+// numbers from the page's own code and nothing made up in between:
+//   1. the job the page hands to the Inkscape worker (renderJob in
+//      src/lib/conceptCardRender.js): the place of the title (align and x) and
+//      the usual numbers of a fresh card;
+//   2. what the Inkscape drawing makes of that job (build_svg in
+//      concept-card/card_recipe.py), run through python3 by recipe_title.py on
+//      made-up pictures: the text anchor of every line of the title, the stops
+//      of the dark fade and the blur of the glow.
+//
+// The modules are loaded as a whole, so that on a copy of the page from before
+// these changes every check below reports by itself instead of the file stopping.
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import * as layoutMaths from '../../repos/render-tool/src/lib/conceptCardLayout.js'
+import * as jobMaths from '../../repos/render-tool/src/lib/conceptCardRender.js'
+import * as drawing from '../../repos/render-tool/src/lib/conceptCardPaint.js'
+
+const HERE = fileURLToPath(new URL('.', import.meta.url)) // this folder, for recipe_title.py
+
+let failures = 0
+let passes = 0
+function check(name, condition, detail = '') {
+  if (condition) passes++
+  else failures++
+  console.log(`  ${condition ? 'ok      ' : 'WRONG   '}  ${name}${condition || detail === '' ? '' : `   ${detail}`}`)
+}
+function same(name, real, expected) {
+  check(name, JSON.stringify(real) === JSON.stringify(expected), `got ${JSON.stringify(real)}, expected ${JSON.stringify(expected)}`)
+}
+const r = (value) => Number(value.toFixed(4))
+
+/* The parts of a card: a square house picture whose roof line is a quarter of the way down and whose roof takes
+   85% of its width, two floor plans, the logo and a title of two lines. */
+const HOUSE = { width: 400, height: 400, roofRow: 100 }
+const ROOF = { left: 0.075, right: 0.925 }
+const PLANS = [{ width: 400, height: 300 }, { width: 400, height: 300 }]
+const LOGO = { width: 1031, height: 500 }
+const TITLE = 'The Spur Barndominium'
+const PICTURES = { hero: 'https://example.com/house.png', plans: ['https://example.com/level-1-plan.png', 'https://example.com/level-2-plan.png'] }
+
+/** A measuring canvas like the one of paint.test.mjs: every letter is 73.2 px wide. */
+const measure = { font: '', measureText: (text) => ({ width: text.length * 73.2 }) }
+
+/** The job for Inkscape of a card with these settings: the layout, the title broken into lines as the page breaks it, and renderJob(). */
+function jobOf(settings = {}, { title = TITLE, size = 2048 } = {}) {
+  const layout = layoutMaths.computeLayout({ house: HOUSE, plans: PLANS, logo: LOGO, ...settings })
+  measure.font = layout.title.font
+  const lines = drawing.wrapLines(measure, title, layout.title.maxWidth)
+  return { layout, lines, job: jobMaths.renderJob(layout, lines, size, { ...PICTURES, title }) }
+}
+
+/* ---------- 1. The job for Inkscape carries the place of the title ---------- */
+console.log('1. The job for Inkscape (renderJob) carries the place of the title: left, center or right, with the x of the preview')
+const hasNewCode = typeof layoutMaths.fittedZoom === 'function' && typeof layoutMaths.followedFadeStart === 'function' && typeof jobMaths.renderJob === 'function'
+check('this copy of the page has the code of v1.2.13.26 (fittedZoom and followedFadeStart in the layout, renderJob)', hasNewCode)
+if (hasNewCode) {
+  for (const [align, x, word] of [['left', 72, 'starts at'], ['center', 640, 'has its middle at'], ['right', 1208, 'ends at']]) {
+    const { layout, job } = jobOf({ titleAlign: align })
+    check(`the layout says the title is "${align}"`, layout.title.align === align, String(layout.title.align))
+    check(`   the job says the same: align "${align}"`, job.card.title.align === align, String(job.card.title.align))
+    check(`   and gives the x of the preview, where every line ${word} ${x} px`, job.card.title.x === x && layout.title.x === x, `${job.card.title.x} and ${layout.title.x}`)
+  }
+  const shifted = jobOf({ titleAlign: 'center', titleShiftX: 0.05 })
+  check('with "Title left/right" at 5% the job gives the shifted x of the preview (640 + 64 = 704) and keeps align "center"',
+    shifted.job.card.title.x === 704 && shifted.job.card.title.align === 'center', JSON.stringify(shifted.job.card.title))
+  const shiftedRight = jobOf({ titleAlign: 'right', titleShiftX: -0.1 })
+  check('   a title at the right edge, shifted 10% to the left: x 1080, align "right"', shiftedRight.job.card.title.x === 1080 && shiftedRight.job.card.title.align === 'right', JSON.stringify(shiftedRight.job.card.title))
+  same('the lines of the job are the lines of the preview (broken with the room of the layout), the same in every place',
+    ['left', 'center', 'right'].map((titleAlign) => jobOf({ titleAlign }).lines), [['The Spur', 'Barndominium'], ['The Spur', 'Barndominium'], ['The Spur', 'Barndominium']])
+  const oldLayout = jobOf({ titleAlign: 'center' }).layout
+  delete oldLayout.title.align // a layout from a page before v1.2.13.26, which had no place of the title
+  const oldJob = jobMaths.renderJob(oldLayout, ['The Spur'], 1280, { ...PICTURES, title: 'The Spur' })
+  check('a layout without the place of the title gives a job that starts its title at x, as older saved cards were drawn', oldJob.card.title.align === 'left', String(oldJob.card.title.align))
+  let refused = null
+  try {
+    jobMaths.renderJob(layoutMaths.computeLayout({ cardSize: 720 }), ['The Spur'], 1280, { ...PICTURES, title: 'The Spur' })
+  } catch (error) {
+    refused = error.message
+  }
+  check('a job is still refused when the numbers are not worked out for the 1280 px card', typeof refused === 'string', String(refused))
+
+  console.log('   The usual numbers of a fresh card, as the page sends them when nobody has moved a slider')
+  const fresh = jobOf({ zoom: layoutMaths.fittedZoom(ROOF), fadeStart: layoutMaths.followedFadeStart(null) })
+  const card = fresh.job.card
+  same('the dark fade begins at 55% (3% below the base assumed at 52%) and ends at 75% dark', card.fade, [{ at: 0.55, opacity: 0 }, { at: 0.7, opacity: 0.5722 }, { at: 0.8875, opacity: 0.7191 }, { at: 1, opacity: 0.75 }])
+  check('the glow is 19 px on the 1280 px card', card.glowBlur === 19, String(card.glowBlur))
+  check('the title starts 2.5% below the top edge: its baseline is at 117.4 px', card.title.baseline === 117.4 || Math.abs(card.title.baseline - 117.4) < 1e-9, String(card.title.baseline))
+  check('   at the left, as before: x 72 and align "left"', card.title.x === 72 && card.title.align === 'left', `${card.title.x} and ${card.title.align}`)
+  check('the house picture is zoomed so that its roof is about 90% of the card wide: 1.06 x 1280 = 1356.8 px wide', Math.abs(card.house.width - 1356.8) < 1e-9, String(card.house.width))
+  check('   so the roof, 85% of the picture, is 1153.28 px wide: 90.1% of the card', Math.abs(0.85 * card.house.width - 1153.28) < 1e-9, String(0.85 * card.house.width))
+}
+
+/* ---------- 2. What the Inkscape drawing makes of the job ---------- */
+console.log('2. The Inkscape drawing (card_recipe.py, through python3): the same title, the same fade and the same glow as the preview')
+/** What build_svg writes for each job: { texts, fade, glowBlur } per job (see recipe_title.py). */
+function inkscapeWrites(jobs) {
+  const script = HERE + 'recipe_title.py'
+  const output = execFileSync('python3', [script], { input: JSON.stringify(jobs), encoding: 'utf8' })
+  return JSON.parse(output)
+}
+let written = null
+let pythonError = null
+try {
+  if (hasNewCode) {
+    const left = jobOf({ titleAlign: 'left' }).job
+    const noPlace = JSON.parse(JSON.stringify(left))
+    delete noPlace.card.title.align // a job from a page before v1.2.13.26
+    const strangePlace = JSON.parse(JSON.stringify(left))
+    strangePlace.card.title.align = 'middle' // a word that is not one of the three
+    const followed = jobOf({ fadeStart: layoutMaths.followedFadeStart(0.4) }).job
+    const moved = jobOf({ fadeStart: 0.3, glowBlur: 0 }).job
+    written = inkscapeWrites([jobOf({ titleAlign: 'left' }).job, jobOf({ titleAlign: 'center' }).job, jobOf({ titleAlign: 'right' }).job, noPlace, strangePlace, followed, moved])
+  }
+} catch (error) {
+  pythonError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('python3 ran the Inkscape drawing on seven made-up cards', Array.isArray(written) && written.length === 7, pythonError || String(written && written.length))
+if (Array.isArray(written) && written.length === 7) {
+  const [left, centre, right, noPlace, strangePlace, followed, moved] = written
+  // Each line is placed at x and anchored there: the first line has its baseline at 117.4, the second 122 x 1.1 = 134.2 px lower
+  same('left: every line starts at x 72 (text-anchor "start"), the first at y 117.4 and the second at y 251.6', left.texts,
+    [{ x: 72, y: 117.4, anchor: 'start', text: 'The Spur' }, { x: 72, y: 251.6, anchor: 'start', text: 'Barndominium' }])
+  same('center: every line has its middle at x 640 (text-anchor "middle")', centre.texts,
+    [{ x: 640, y: 117.4, anchor: 'middle', text: 'The Spur' }, { x: 640, y: 251.6, anchor: 'middle', text: 'Barndominium' }])
+  same('right: every line ends at x 1208 (text-anchor "end")', right.texts,
+    [{ x: 1208, y: 117.4, anchor: 'end', text: 'The Spur' }, { x: 1208, y: 251.6, anchor: 'end', text: 'Barndominium' }])
+  check('the x of the Inkscape card is the x of the preview in every place', [left, centre, right].map((answer) => answer.texts[0].x).join() === '72,640,1208', [left, centre, right].map((answer) => answer.texts[0].x).join())
+  same('a job without the place of the title (an older saved card) still starts its title at x: text-anchor "start" at 72', noPlace.texts.map((text) => [text.x, text.anchor]), [[72, 'start'], [72, 'start']])
+  same('and a job with a word that is not one of the three places too', strangePlace.texts.map((text) => [text.x, text.anchor]), [[72, 'start'], [72, 'start']])
+  same('the fade of a fresh card: transparent down to 55%, 57% black at 70%, 72% at 88.75% and 75% at the bottom', left.fade, [[0.55, 0], [0.7, 0.5722], [0.8875, 0.7191], [1, 0.75]])
+  same('the fade that follows a house base line placed at 40% begins at 43%', followed.fade.map(([place]) => place), [0.43, 0.62, 0.8575, 1])
+  same('the fade of a card whose "Dark starts at" slider was moved to 30% begins at 30%', moved.fade.map(([place]) => place), [0.3, 0.5333, 0.825, 1])
+  check('the glow filter of the floor plans blurs by 19 px (the usual glow size)', left.glowBlur === 19, String(left.glowBlur))
+  check('   and there is no glow filter at all when the glow size is 0', moved.glowBlur === null, String(moved.glowBlur))
+}
+
+console.log('')
+console.log(failures === 0 ? `Every check of the defaults passed (${passes} checks).` : `${failures} check(s) of the defaults failed (see WRONG above).`)
+process.exit(failures === 0 ? 0 : 1)

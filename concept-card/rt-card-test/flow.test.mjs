@@ -152,8 +152,9 @@ window.HTMLCanvasElement.prototype.getContext = function () {
       return g
     },
     measureText: (text) => ({ width: text.length * Number(/([\d.]+)px/.exec(context.font)[1]) * 0.6 }),
-    fillText: (...args) => context.calls.push(['fillText', ...args]),
-    strokeText: (...args) => context.calls.push(['strokeText', ...args]),
+    // One record: ['fillText', text, x, y, textAlign] (since v1.2.13.26 the text align says where the title sits: left, center or right)
+    fillText: (...args) => context.calls.push(['fillText', ...args, context.textAlign]),
+    strokeText: (...args) => context.calls.push(['strokeText', ...args, context.textAlign]),
     save: () => context.calls.push(['save']),
     restore: () => context.calls.push(['restore']),
     getImageData: (x, y, width, height) => ({
@@ -548,7 +549,8 @@ check('the card controls show the three floor plan sliders and the two title sli
   && JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(['Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']),
   JSON.stringify(sliderLabels(cardControls())))
 check('"Floor plans left/right" starts centered', valueLabel('Floor plans left/right') === 'centered', valueLabel('Floor plans left/right'))
-check('"Title left/right" starts centered', valueLabel('Title left/right') === 'centered', valueLabel('Title left/right'))
+// Since v1.2.13.26 the title's sideways shift reads "no shift" at 0: its place from left to right is chosen with the Left, Center and Right buttons
+check('"Title left/right" starts at "no shift" (the title sits at the left by the Left button, see section 20)', valueLabel('Title left/right') === 'no shift', valueLabel('Title left/right'))
 check('"Title up/down" starts at "normal"', valueLabel('Title up/down') === 'normal', valueLabel('Title up/down'))
 check('the Step 1 block shows no slider', all('.cc-step')[0].querySelectorAll('.cc-slider').length === 0)
 check('Step 1 has no "Remove" button while there is no house picture', byText('button', 'Remove') === undefined && all('.cc-house-picture').length === 0)
@@ -572,20 +574,36 @@ check('the Step 1 block no longer shows "House zoom"', !all('.cc-step')[0].textC
 check('the twelve sliders are shown in the card controls, in this order: the eight of the Positioning group, then the four of the "Dark and glow" group',
   JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(['House zoom', 'House height', 'House left/right', 'Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']),
   JSON.stringify(sliderLabels(cardControls())))
-check('the two house sliders are there', valueLabel('House zoom') === '1.00' && valueLabel('House height') === '26%', `${valueLabel('House zoom')} and ${valueLabel('House height')}`)
+// Since v1.2.13.26 the zoom follows the roof of the picture until the "House zoom" slider is moved (Michael, 2026-12-21:
+// "using house zoom to get it taking up 90% left to right too is important"). The roof band of this pretend house runs from
+// column 81 to column 319 of its 400 px, so it is 59.5% of the picture wide: 0.90 / 0.595 = 1.5126, rounded to the slider's step.
+check('the two house sliders are there, and "House height" starts at 26%', valueLabel('House height') === '26%' && houseSliderCount('House zoom') === 1, `${valueLabel('House zoom')} and ${valueLabel('House height')}`)
 check('"House left/right" starts centered', valueLabel('House left/right') === 'centered', valueLabel('House left/right'))
 check('the preview shows the house picture', preview().houses.length === 1)
 check('no AI request was made', requests.length === 0)
 check('no notice is shown', notice().length === 0, notice().join(' | '))
+const zoomInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-zoom')
 const zoomDraw = preview().houses[0]
-check('at zoom 1.00 the picture is 1.00 x 720 px wide on the preview', Math.abs(zoomDraw[4] - 720) < 1e-6, String(zoomDraw[4]))
-check('the roof line (a quarter of the way down the picture) sits at 26% of the card', Math.abs(zoomDraw[3] + 0.25 * zoomDraw[5] - 0.26 * 720) < 1e-6, String(zoomDraw[3] + 0.25 * zoomDraw[5]))
+check('until its slider is moved, "House zoom" follows the roof of the picture: it reads 1.51 here (0.90 / 0.595)', valueLabel('House zoom') === '1.51', valueLabel('House zoom'))
+check('   the slider sits at that number', rangeOf(zoomInput) === 'range 1 1.6 0.01 1.51', rangeOf(zoomInput))
+check('   the picture is 1.51 x 720 = 1087.2 px wide on the preview', Math.abs(zoomDraw[4] - 1087.2) < 1e-6, String(zoomDraw[4]))
+check('   so the roof, 59.5% of the picture, is 646.884 px wide: 89.8% of the card, about 90%', Math.abs(0.595 * zoomDraw[4] - 646.884) < 1e-6 && Math.abs(0.595 * zoomDraw[4] / 720 - 0.89845) < 1e-6, String(0.595 * zoomDraw[4]))
+check('   the roof line (a quarter of the way down the picture) sits at 26% of the card, whatever the zoom', Math.abs(zoomDraw[3] + 0.25 * zoomDraw[5] - 0.26 * 720) < 1e-6, String(zoomDraw[3] + 0.25 * zoomDraw[5]))
+check('   at that zoom the picture reaches above the top of the card, so no sky is needed', zoomDraw[3] < 0 && preview().skies.length === 0, `${zoomDraw[3]} and ${preview().skies.length} sky draw(s)`)
+check('   the zoom is not in the page address while it follows the roof', !where.includes('zoom='), where)
+check('   and there is no "Fit the house" button while the zoom follows', byText('button', 'Fit the house') === undefined)
+await act(async () => setInput(zoomInput, 1))
+await settle()
+const fixedZoom = preview().houses.at(-1)
+check('once the slider is moved (to 1.00 here), the zoom is that number: the picture is 720 px wide, and zoom=1 is in the page address',
+  Math.abs(fixedZoom[4] - 720) < 1e-6 && where.includes('zoom=1'), `${fixedZoom[4]} and ${where}`)
+check('   and a small button "Fit the house" appears next to the value', Boolean(byText('button', 'Fit the house')))
 // The picture has a quarter of its height as sky. A roof line at 26% is lower than that, so the picture
 // starts 7.2 px below the top of the card and the tool fills the space above it with sky.
-check('the picture starts 7.2 px below the top of the card, 720 px wide (not enlarged to reach the roof line)', Math.abs(zoomDraw[3] - 7.2) < 1e-6 && Math.abs(zoomDraw[4] - 720) < 1e-6, `${zoomDraw[3]} and ${zoomDraw[4]}`)
+check('at zoom 1.00 the picture starts 7.2 px below the top of the card, 720 px wide (not enlarged to reach the roof line)', Math.abs(fixedZoom[3] - 7.2) < 1e-6 && Math.abs(fixedZoom[4] - 720) < 1e-6, `${fixedZoom[3]} and ${fixedZoom[4]}`)
 const skyDraw = preview().skies[0]
 check('the space above the picture is filled with sky: from the top of the card, as wide as the picture, down over the top of it (7.2 px of gap + 7.2 px of overlap)',
-  Boolean(skyDraw) && skyDraw[3] === 0 && Math.abs(skyDraw[2] - zoomDraw[2]) < 1e-6 && Math.abs(skyDraw[4] - zoomDraw[4]) < 1e-6 && Math.abs(skyDraw[5] - 14.4) < 1e-6,
+  Boolean(skyDraw) && skyDraw[3] === 0 && Math.abs(skyDraw[2] - fixedZoom[2]) < 1e-6 && Math.abs(skyDraw[4] - fixedZoom[4]) < 1e-6 && Math.abs(skyDraw[5] - 14.4) < 1e-6,
   skyDraw ? String(skyDraw.slice(2, 6)) : 'no sky drawn')
 check('only one sky is drawn per drawing', preview().skies.length === 1, String(preview().skies.length))
 const skyCalls = skyDraw[1]._context.calls // what was drawn on the second canvas that holds the sky
@@ -593,7 +611,6 @@ check('the sky is the top 5% of the house picture, stretched', skyCalls[0][0] ==
 check('   blurred on its own canvas', skyCalls[0].settings.filter === 'blur(8.64px)', skyCalls[0].settings.filter)
 check('   and faded out where it meets the picture', skyCalls.at(-1)[0] === 'fillRect' && skyCalls.at(-2)[0] === 'gradient' && skyCalls.at(-2).at(-1).stops.at(-1)[1] === 'rgba(0, 0, 0, 0)', JSON.stringify(skyCalls.map((call) => call[0])))
 
-const zoomInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-zoom')
 await act(async () => setInput(zoomInput, 1.3))
 await settle()
 check('at zoom 1.3 the picture is 1.3 x 720 px wide on the preview', Math.abs(preview().houses.at(-1)[4] - 720 * 1.3) < 1e-6, String(preview().houses.at(-1)[4]))
@@ -601,6 +618,16 @@ await act(async () => setInput(zoomInput, 1))
 await settle()
 const zoomedOut = preview().houses.at(-1)
 check('at zoom 1.0 the picture is 720 px wide and its bottom is not above the bottom of the card', Math.abs(zoomedOut[4] - 720) < 1e-6 && zoomedOut[3] + zoomedOut[5] >= 720, `${zoomedOut[4]} and bottom at ${zoomedOut[3] + zoomedOut[5]}`)
+// The small button puts the zoom back to following the roof
+await pressButton('Fit the house') // fails its own check and goes on when the page has no such button
+await settle()
+check('"Fit the house" puts the zoom back to following the roof: the value reads 1.51 again, the picture is 1087.2 px wide, and the zoom leaves the page address',
+  valueLabel('House zoom') === '1.51' && Math.abs(preview().houses.at(-1)[4] - 1087.2) < 1e-6 && !where.includes('zoom='), `${valueLabel('House zoom')} and ${where}`)
+check('   and the button is gone, because the zoom follows again', byText('button', 'Fit the house') === undefined)
+await act(async () => setInput(zoomInput, 1))
+await settle()
+check('moving the slider again fixes the zoom again: 1.00, zoom=1 in the address, and the button is back',
+  valueLabel('House zoom') === '1.00' && where.includes('zoom=1') && Boolean(byText('button', 'Fit the house')), `${valueLabel('House zoom')} and ${where}`)
 const heightInput = all('input[type=range]').find((input) => input.id === 'cc-slider-house-height')
 await act(async () => setInput(heightInput, 30))
 await settle()
@@ -749,17 +776,17 @@ check('the plan width is auto-fitted to stay below the house base line (about 38
 check('the plan ends at 88% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.88 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
 // The glow is not drawn straight onto the card (there a blur is cut off at the edges of the plan's box). The page makes a
 // second canvas for it, larger than the box by three times the blur on every side, draws the plan on it with the blur,
-// and draws that canvas onto the card with no filter. On the 720 px preview a glow size of 34 px on a 1280 card (the usual size since v1.2.13.7) is 19.125 px.
-const blurOnPreview = 34 * 720 / 1280
-const margin = 3 * blurOnPreview // 57.375 px
+// and draws that canvas onto the card with no filter. On the 720 px preview a glow size of 19 px on a 1280 card (the usual size since v1.2.13.26) is 10.6875 px.
+const blurOnPreview = 19 * 720 / 1280
+const margin = 3 * blurOnPreview // 32.0625 px
 const [glowDraw] = preview().glows
 const drawnOnGlow = glowDraw[1]._context.calls // what was drawn on the second canvas that holds the glow
-check('the glow copy is blurred by 34 px on a 1280 card, scaled to the preview, on a canvas of its own',
+check('the glow copy is blurred by 19 px on a 1280 card, scaled to the preview, on a canvas of its own',
   drawnOnGlow.length === 1 && drawnOnGlow[0][0] === 'drawImage' && drawnOnGlow[0][1] === planDraw[1] && drawnOnGlow[0].settings.filter === `blur(${blurOnPreview}px)`,
   JSON.stringify(drawnOnGlow.map((call) => [call[0], call[1] === planDraw[1] ? 'the plan' : 'something else', call.settings.filter])))
-check('   that canvas is larger than the plan box by 3 x 19.125 px on every side (510.75 px wide for a 396 px plan)',
+check('   that canvas is larger than the plan box by 3 x 10.6875 px on every side (452 px wide for a 387.72 px plan)',
   Math.abs(glowDraw[1].width - (planDraw[4] + 2 * margin)) < 1 && Math.abs(glowDraw[1].height - (planDraw[5] + 2 * margin)) < 1, `${glowDraw[1].width} x ${glowDraw[1].height} for a plan ${planDraw[4]} px wide`)
-check('   and the plan is drawn on it in the middle, a margin of 57.375 px from every edge',
+check('   and the plan is drawn on it in the middle, a margin of 32.0625 px from every edge',
   Math.abs(drawnOnGlow[0][2] - margin) < 1e-6 && Math.abs(drawnOnGlow[0][3] - margin) < 1e-6 && Math.abs(drawnOnGlow[0][4] - planDraw[4]) < 1e-6 && Math.abs(drawnOnGlow[0][5] - planDraw[5]) < 1e-6,
   drawnOnGlow[0].slice(2, 6).join(', '))
 check('the glow canvas is drawn onto the card over the plan box and the margin around it (the glow is not cut off at the edges of the box), with no filter and at full opacity',
@@ -773,23 +800,27 @@ check('   just before the sharp plan, which is drawn in its box with no filter a
 
 console.log('   The "Dark and glow" sliders')
 // The four sliders of the second group of the card controls. On the 720 px preview, one percent of the card is 7.2 px,
-// and a glow size of 34 px on a 1280 card is 34 x 720 / 1280 = 19.125 px.
+// and a glow size of 19 px on a 1280 card is 19 x 720 / 1280 = 10.6875 px.
 const glowSizeInput = sliderNamed('cc-slider-glow-size')
 const glowStrengthInput = sliderNamed('cc-slider-glow-strength')
 const fadeStartInput = sliderNamed('cc-slider-dark-starts-at')
 const darknessInput = sliderNamed('cc-slider-darkness')
 const groupTitles = () => [...cardControls().querySelectorAll('.cc-sub-title')].map((node) => node.textContent)
-check('the "Dark and glow" group is the second group of the card controls, right after Positioning and before Spacing', JSON.stringify(groupTitles()) === JSON.stringify(['Positioning', 'Dark and glow', 'Spacing']), JSON.stringify(groupTitles()))
-// What the blocks of the card controls are, from the title field to the buttons. The Spacing block holds the control for the base of the house.
+// Since v1.2.13.26 the Spacing block is not among the controls any more: it sits under the card preview, above the layout check (section 20).
+check('the "Dark and glow" group is the second group of the card controls, right after Positioning (the Spacing block moved under the preview)', JSON.stringify(groupTitles()) === JSON.stringify(['Positioning', 'Dark and glow']), JSON.stringify(groupTitles()))
+// What the blocks of the card controls are, from the title field to the buttons.
 const blockKinds = () => [...cardControls().children].map((child) => child.classList.contains('cc-positioning') ? `group "${child.querySelector('.cc-sub-title')?.textContent}"` : child.classList.contains('cc-spacing') ? `block "${child.querySelector('.cc-sub-title')?.textContent}"` : child.classList.contains('cc-buttons') ? 'buttons' : 'title field')
-check('   each group is a block of its own, in that order, after the title field and before the Spacing block and the download buttons',
-  blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | block "Spacing" | buttons', blockKinds().join(' | '))
-check('the four sliders are range inputs with the right ranges, steps and start values (34 px, 100%, 40%, 97%)',
-  rangeOf(glowSizeInput) === 'range 0 60 1 34' && rangeOf(glowStrengthInput) === 'range 0 200 10 100' && rangeOf(fadeStartInput) === 'range 20 60 1 40' && rangeOf(darknessInput) === 'range 50 100 1 97',
+check('   each group is a block of its own, in that order, after the title field and before the download buttons, with no Spacing block among them',
+  blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | buttons', blockKinds().join(' | '))
+// The usual values since v1.2.13.26: the glow is 19 px; the dark fade begins at 55% (it follows the house base line until its slider is moved);
+// and the bottom of the card is 75% dark. (Before: 34 px, 40% and 97%.)
+check('the four sliders are range inputs with the right ranges, steps and start values (19 px, 100%, 55%, 75%)',
+  rangeOf(glowSizeInput) === 'range 0 60 1 19' && rangeOf(glowStrengthInput) === 'range 0 200 10 100' && rangeOf(fadeStartInput) === 'range 20 60 1 55' && rangeOf(darknessInput) === 'range 50 100 1 75',
   [glowSizeInput, glowStrengthInput, fadeStartInput, darknessInput].map(rangeOf).join(' | '))
-check('the values read "34 px", "100%", "40%" and "97%"',
-  valueLabel('Glow size') === '34 px' && valueLabel('Glow strength') === '100%' && valueLabel('Dark starts at') === '40%' && valueLabel('Darkness') === '97%',
+check('the values read "19 px", "100%", "55%" and "75%"',
+  valueLabel('Glow size') === '19 px' && valueLabel('Glow strength') === '100%' && valueLabel('Dark starts at') === '55%' && valueLabel('Darkness') === '75%',
   [valueLabel('Glow size'), valueLabel('Glow strength'), valueLabel('Dark starts at'), valueLabel('Darkness')].join(', '))
+check('while "Dark starts at" follows the house base line there is no button next to it, and no fadeStart in the address', byText('button', 'Follow the house base line') === undefined && !where.includes('fadeStart='), where)
 check('while the four are at their usual values, none of them is in the page address',
   !/glowSize=|glowStrength=|fadeStart=|darkness=/.test(where), where)
 
@@ -811,9 +842,9 @@ check('   and the setting is written into the page address: glowSize=40', where.
 await act(async () => setInput(glowSizeInput, 0))
 await settle()
 check('at 0 px no glow is drawn: only the sharp plan, in its usual place', preview().glows.length === 0 && preview().plans.length === 1 && Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6, `${preview().glows.length} glow draw(s)`)
-await act(async () => setInput(glowSizeInput, 34))
+await act(async () => setInput(glowSizeInput, 19))
 await settle()
-check('   back at 34 px the glow is drawn again, blurred by 19.125 px', preview().glows.length === 1 && blurOnGlowCanvas(preview().glows[0]) === 'blur(19.125px)', preview().glows.length ? blurOnGlowCanvas(preview().glows[0]) : 'no glow')
+check('   back at 19 px the glow is drawn again, blurred by 10.6875 px', preview().glows.length === 1 && blurOnGlowCanvas(preview().glows[0]) === 'blur(10.6875px)', preview().glows.length ? blurOnGlowCanvas(preview().glows[0]) : 'no glow')
 check('   and it is left out of the page address again, back at its usual value', !where.includes('glowSize='), where)
 
 // Glow strength: how many times the glow is drawn, and at what opacity
@@ -841,26 +872,30 @@ check('   and it is left out of the page address again', !where.includes('glowSt
 
 // Dark starts at, and Darkness: the colour stops of the fade gradient
 const fadeStops = () => preview().fadeStops.map(([at, color]) => `${at} ${color}`).join(', ')
-const usualStops = '0.4 rgba(0, 0, 0, 0), 0.6 rgba(0, 0, 0, 0.74), 0.85 rgba(0, 0, 0, 0.93), 1 rgba(0, 0, 0, 0.97)'
+// Since v1.2.13.26 the usual fade begins at 55% (a little below the house base line) and is 75% dark at the bottom.
+const usualStops = '0.55 rgba(0, 0, 0, 0), 0.7 rgba(0, 0, 0, 0.5722), 0.8875 rgba(0, 0, 0, 0.7191), 1 rgba(0, 0, 0, 0.75)'
 check('at the start values the fade gradient has the four usual stops', fadeStops() === usualStops, fadeStops())
 await act(async () => setInput(fadeStartInput, 20))
 await settle()
 check('moving "Dark starts at" to 20 moves the stops of the fade gradient up the card: 0.2, 0.4667, 0.8 and 1, with the same colours',
-  fadeStops() === '0.2 rgba(0, 0, 0, 0), 0.4667 rgba(0, 0, 0, 0.74), 0.8 rgba(0, 0, 0, 0.93), 1 rgba(0, 0, 0, 0.97)', fadeStops())
+  fadeStops() === '0.2 rgba(0, 0, 0, 0), 0.4667 rgba(0, 0, 0, 0.5722), 0.8 rgba(0, 0, 0, 0.7191), 1 rgba(0, 0, 0, 0.75)', fadeStops())
 check('   the value reads "20%"', valueLabel('Dark starts at') === '20%', valueLabel('Dark starts at'))
 check('   and the setting is written into the page address: fadeStart=20', where.includes('fadeStart=20'), where)
-await act(async () => setInput(fadeStartInput, 40))
+check('   a small button "Follow the house base line" appears next to the value, since the start no longer follows the line', Boolean(byText('button', 'Follow the house base line')))
+await pressButton('Follow the house base line') // fails its own check and goes on when the page has no such button
 await settle()
-check('   back at 40 the stops are the usual ones', fadeStops() === usualStops, fadeStops())
+check('"Follow the house base line" puts the start back to following the line: the value reads "55%" and the stops are the usual ones again',
+  valueLabel('Dark starts at') === '55%' && fadeStops() === usualStops, `${valueLabel('Dark starts at')} and ${fadeStops()}`)
+check('   the setting leaves the page address, and the button is gone', !where.includes('fadeStart=') && byText('button', 'Follow the house base line') === undefined, where)
 await act(async () => setInput(darknessInput, 100))
 await settle()
 check('moving "Darkness" to 100 makes the bottom of the card fully black: the colours become 0, 0.7629, 0.9588 and 1 at the usual places',
-  fadeStops() === '0.4 rgba(0, 0, 0, 0), 0.6 rgba(0, 0, 0, 0.7629), 0.85 rgba(0, 0, 0, 0.9588), 1 rgba(0, 0, 0, 1)', fadeStops())
+  fadeStops() === '0.55 rgba(0, 0, 0, 0), 0.7 rgba(0, 0, 0, 0.7629), 0.8875 rgba(0, 0, 0, 0.9588), 1 rgba(0, 0, 0, 1)', fadeStops())
 check('   the value reads "100%"', valueLabel('Darkness') === '100%', valueLabel('Darkness'))
 check('   and the setting is written into the page address: darkness=100', where.includes('darkness=100'), where)
-await act(async () => setInput(darknessInput, 97))
+await act(async () => setInput(darknessInput, 75))
 await settle()
-check('   back at 97 the colours are the usual ones', fadeStops() === usualStops, fadeStops())
+check('   back at 75 the colours are the usual ones', fadeStops() === usualStops, fadeStops())
 check('none of the four sliders moves the floor plan', Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6 && Math.abs(preview().plans[0][3] - planDraw[3]) < 1e-6 && Math.abs(preview().plans[0][4] - planDraw[4]) < 1e-6)
 
 console.log('3b. Cut by hand: the box tool, once it is chosen under "Cut by hand (optional)"')
@@ -987,8 +1022,8 @@ check('each plan has its own glow canvas, drawn just before the plan: two glows 
   preview().glows.length === 2 && preview().glows[0][1] !== preview().glows[1][1]
   && preview().calls.indexOf(preview().glows[0]) === preview().calls.indexOf(leftDraw) - 1 && preview().calls.indexOf(preview().glows[1]) === preview().calls.indexOf(rightDraw) - 1,
   `${preview().glows.length} glow draw(s)`)
-check('each glow canvas holds its own plan, blurred by 19.125 px',
-  preview().glows.every((glow, index) => glow[1]._context.calls.length === 1 && glow[1]._context.calls[0][1] === preview().plans[index][1] && blurOnGlowCanvas(glow) === 'blur(19.125px)'),
+check('each glow canvas holds its own plan, blurred by 10.6875 px',
+  preview().glows.every((glow, index) => glow[1]._context.calls.length === 1 && glow[1]._context.calls[0][1] === preview().plans[index][1] && blurOnGlowCanvas(glow) === 'blur(10.6875px)'),
   preview().glows.map((glow) => blurOnGlowCanvas(glow)).join(' | '))
 
 // The "Floor plans left/right" slider moves both plans sideways, by a share of the card width
@@ -1010,7 +1045,8 @@ await settle()
 check('the title is drawn on the preview', preview().titles.includes('The Spur'), preview().titles.join(' | '))
 
 // The two title sliders move the title that is drawn. On the 720 px preview the title starts at
-// x = 72 x 720 / 1280 = 40.5 and baseline = 111.4 x 720 / 1280 = 79.5375. One percent of the card is 7.2 px.
+// x = 72 x 720 / 1280 = 40.5 and baseline = 117.4 x 720 / 1280 = 66.0375 (since v1.2.13.26 the title starts
+// 2.5% below the top edge; the baseline was 79.5375). One percent of the card is 7.2 px.
 console.log('   The two title sliders')
 const titleXInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-left/right')
 const titleYInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-up/down')
@@ -1025,29 +1061,29 @@ check('both title sliders are range inputs: left/right from -10 to 20 and up/dow
   attribute(titleXInput, 'type') === 'range' && attribute(titleXInput, 'min') === '-10' && attribute(titleXInput, 'max') === '20' && attribute(titleXInput, 'step') === '1'
   && attribute(titleYInput, 'type') === 'range' && attribute(titleYInput, 'min') === '-2' && attribute(titleYInput, 'max') === '15' && attribute(titleYInput, 'step') === '1',
   `${attribute(titleXInput, 'min')} to ${attribute(titleXInput, 'max')} and ${attribute(titleYInput, 'min')} to ${attribute(titleYInput, 'max')}`)
-check('with no shift the title is drawn at x 40.5 and baseline 79.5375 (twice: shadow and letters)', allNear(titleXs(), 40.5) && allNear(titleBaselines(), 79.5375) && titleDraws().length === 2, titlePlaces())
+check('with no shift the title is drawn at x 40.5 and baseline 66.0375 (twice: shadow and letters)', allNear(titleXs(), 40.5) && allNear(titleBaselines(), 66.0375) && titleDraws().length === 2, titlePlaces())
 await act(async () => setInput(titleXInput, 10))
 await settle()
 check('moving "Title left/right" moves the title sideways in what is drawn: 10% = 72 px to the right (x 112.5), same baseline',
-  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 79.5375), titlePlaces())
+  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 66.0375), titlePlaces())
 check('   the value reads "10% right"', valueLabel('Title left/right') === '10% right', valueLabel('Title left/right'))
 await act(async () => setInput(titleXInput, -5))
 await settle()
 check('   a negative value moves it to the left (x 4.5) and reads "5% left"', allNear(titleXs(), 40.5 - 36) && valueLabel('Title left/right') === '5% left', `${titlePlaces()} and ${valueLabel('Title left/right')}`)
 await act(async () => setInput(titleXInput, 0))
 await settle()
-check('   back at 0 it reads "centered" and the title is drawn where it was', valueLabel('Title left/right') === 'centered' && allNear(titleXs(), 40.5), valueLabel('Title left/right'))
+check('   back at 0 it reads "no shift" and the title is drawn where it was', valueLabel('Title left/right') === 'no shift' && allNear(titleXs(), 40.5), valueLabel('Title left/right'))
 await act(async () => setInput(titleYInput, 5))
 await settle()
-check('moving "Title up/down" moves the title up or down in what is drawn: 5% = 36 px down (baseline 98.6625), same x',
-  allNear(titleBaselines(), 79.5375 + 36) && allNear(titleXs(), 40.5), titlePlaces())
+check('moving "Title up/down" moves the title up or down in what is drawn: 5% = 36 px down (baseline 102.0375), same x',
+  allNear(titleBaselines(), 66.0375 + 36) && allNear(titleXs(), 40.5), titlePlaces())
 check('   the value reads "5% down"', valueLabel('Title up/down') === '5% down', valueLabel('Title up/down'))
 await act(async () => setInput(titleYInput, -2))
 await settle()
-check('   a negative value moves it up (2% = 14.4 px, baseline 48.2625) and reads "2% up"', allNear(titleBaselines(), 79.5375 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+check('   a negative value moves it up (2% = 14.4 px, baseline 51.6375) and reads "2% up"', allNear(titleBaselines(), 66.0375 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
 await act(async () => setInput(titleYInput, 0))
 await settle()
-check('   back at 0 it reads "normal" and the title is drawn where it was', valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 79.5375), valueLabel('Title up/down'))
+check('   back at 0 it reads "normal" and the title is drawn where it was', valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 66.0375), valueLabel('Title up/down'))
 
 console.log('5. Downloads')
 // Since 2026-12-20 the finished PNG is drawn by Inkscape (see renderedCardPng in ConceptCard.jsx): the page hands the
@@ -1105,10 +1141,11 @@ check('the house box in the job is the one the preview shows, with the sky above
 check('the floor plan boxes in the job are the ones the preview shows',
   jobCard.plans.length === previewNow.plans.length && jobCard.plans.every((box, index) => boxSides.every((name, side) => nearly(box[name], previewNow.plans[index][2 + side] * toReference))),
   `${JSON.stringify(jobCard.plans)} for preview boxes ${JSON.stringify(previewNow.plans.map((draw) => draw.slice(2, 6)))}`)
+// Since v1.2.13.26 the usual fade begins at 55% and ends at 75% dark, and the usual glow is 19 px
 check('the dark fade in the job is the preview\'s four stops',
-  JSON.stringify(jobCard.fade) === JSON.stringify([{ at: 0.4, opacity: 0 }, { at: 0.6, opacity: 0.74 }, { at: 0.85, opacity: 0.93 }, { at: 1, opacity: 0.97 }]), JSON.stringify(jobCard.fade))
-check('the glow in the job is the usual one: 34 px on the 1280 px card, at full strength (Inkscape scales it with the card)',
-  jobCard.glowBlur === 34 && jobCard.glowStrength === 1 && jobRows()[1].options.card.glowBlur === 34, `${jobCard.glowBlur} and ${jobCard.glowStrength}`)
+  JSON.stringify(jobCard.fade) === JSON.stringify([{ at: 0.55, opacity: 0 }, { at: 0.7, opacity: 0.5722 }, { at: 0.8875, opacity: 0.7191 }, { at: 1, opacity: 0.75 }]), JSON.stringify(jobCard.fade))
+check('the glow in the job is the usual one: 19 px on the 1280 px card, at full strength (Inkscape scales it with the card)',
+  jobCard.glowBlur === 19 && jobCard.glowStrength === 1 && jobRows()[1].options.card.glowBlur === 19, `${jobCard.glowBlur} and ${jobCard.glowStrength}`)
 const titleNow = previewNow.titleDraws[0] // [text, x, baseline]
 check('the title in the job is where the preview draws it, broken into lines with the title font',
   jobCard.title.lines.join('/') === 'The Spur' && nearly(jobCard.title.x, titleNow[1] * toReference) && nearly(jobCard.title.baseline, titleNow[2] * toReference) && jobCard.title.fontSize === 122,
@@ -1262,7 +1299,9 @@ if (byText('button', 'Add room around the house with AI')) {
   check('a moved slider is written into the address', where.includes('zoom=1.3'), where)
   await act(async () => setInput(range('House zoom'), 1))
   await settle()
-  check('back at its usual value, the setting is left out of the address', !where.includes('zoom='), where)
+  // Since v1.2.13.26 the usual zoom is not 1.00 but "the zoom follows the roof of the picture" (1.51 for this picture), which has no
+  // zoom in the address. A slider moved to 1 is a fixed value, so it stays in the address as zoom=1; section 20 shows the way back.
+  check('a slider moved to 1.00 is a fixed value and stays in the address (zoom=1): the usual zoom follows the roof since v1.2.13.26', where.includes('zoom=1'), where)
   const titleBox = document.getElementById('cc-title')
   await act(async () => setInput(titleBox, 'Stonebridge'))
   check('a title typed on the page is written into the address', where.includes('title=Stonebridge'), where)
@@ -1270,8 +1309,8 @@ if (byText('button', 'Add room around the house with AI')) {
   check('an emptied title is taken out of the address', !where.includes('title='), where)
   await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&zoom=9&roofAt=abc&houseBase=400&planWidth=-1&titleShiftY=99&glowSize=999&darkness=abc')
   check('a value in the address that is no number or out of range is ignored, and nothing is written for it',
-    valueLabel('House zoom') === '1.00' && valueLabel('House height') === '26%' && valueLabel('Floor plan size') === '55%' && valueLabel('Title up/down') === 'normal'
-    && valueLabel('Glow size') === '34 px' && valueLabel('Darkness') === '97%'
+    valueLabel('House zoom') === '1.51' && valueLabel('House height') === '26%' && valueLabel('Floor plan size') === '55%' && valueLabel('Title up/down') === 'normal'
+    && valueLabel('Glow size') === '19 px' && valueLabel('Darkness') === '75%'
     && document.getElementById('cc-house-base').value !== '400' && where === '?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg',
     `${where} | zoom ${valueLabel('House zoom')} | height ${valueLabel('House height')} | plan ${valueLabel('Floor plan size')} | base ${document.getElementById('cc-house-base').value}`)
 
@@ -1366,9 +1405,11 @@ if (saveButtons().some((text) => text.includes('Save to Library'))) {
   // The numbers of a drawing, with every picture replaced by a word: two drawings of the same card give the same text
   const shapeOf = (draws) => JSON.stringify(draws.map((call) => call.map((part) => (typeof part === 'number' ? part : part instanceof window.HTMLCanvasElement ? 'canvas' : part?.picture ? `picture ${part.picture.kind}` : typeof part === 'string' ? part : 'something else'))))
   const box = (draw) => draw.slice(2, 6) // x, y, width and height of a drawing
-  // What the card is now: the value next to every label of the card controls, the base of the house, and the numbers of the drawing
+  // What the card is now: the value next to every label of the card (the controls, and the Spacing block under the preview since
+  // v1.2.13.26, whose "House base" label comes first in the page), the place of the title, and the numbers of the drawing
   const cardState = () => ({
-    labels: all('.cc-card-controls label').map((node) => `${node.textContent}=${node.nextElementSibling?.textContent}`),
+    labels: all('.cc-card label').map((node) => `${node.textContent}=${node.nextElementSibling?.textContent}`),
+    titlePlace: [...document.querySelectorAll('.cc-title-align button')].find((button) => button.classList.contains('is-on'))?.textContent, // the lit button of Left, Center, Right
     base: document.getElementById('cc-house-base').value,
     title: document.getElementById('cc-title').value,
     house: box(preview().houses.at(-1)),
@@ -1396,9 +1437,12 @@ if (saveButtons().some((text) => text.includes('Save to Library'))) {
     ['cc-slider-glow-size', 30], ['cc-slider-glow-strength', 80], ['cc-slider-dark-starts-at', 35], ['cc-slider-darkness', 90],
   ]) await setRange(id, value)
   const before = cardState()
-  check('the card controls read every setting that was set (twelve sliders, then the base of the house under Spacing)',
-    before.labels.join(' | ') === 'Title= | House zoom=1.20 | House height=30% | House left/right=10% right | Floor plan size=40% | Floor plan height=90% | Floor plans left/right=5% right | Title left/right=10% right | Title up/down=5% down | Glow size=30 px | Glow strength=80% | Dark starts at=35% | Darkness=90% | House base=48%' && before.base === '48',
+  check('the card reads every setting that was set (the base of the house under the preview first, then the twelve sliders of the controls)',
+    before.labels.join(' | ') === 'House base=48% | Title= | House zoom=1.20 | House height=30% | House left/right=10% right | Floor plan size=40% | Floor plan height=90% | Floor plans left/right=5% right | Title left/right=10% right | Title up/down=5% down | Glow size=30 px | Glow strength=80% | Dark starts at=35% | Darkness=90%' && before.base === '48',
     before.labels.join(' | '))
+  check('the base of the house is at hand at the top of Step 3: its control lies under the card preview, above the layout check',
+    placeInPage(document.getElementById('cc-house-base')) > placeInPage(document.querySelector('.cc-card-stage')) && placeInPage(document.getElementById('cc-house-base')) < placeInPage(document.querySelector('.cc-layout-check')),
+    `${placeInPage(document.querySelector('.cc-card-stage'))} < ${placeInPage(document.getElementById('cc-house-base'))} < ${placeInPage(document.querySelector('.cc-layout-check'))}`)
   check('the card shows the house, two floor plans with their glow, and the title', preview().houses.length === 1 && preview().plans.length === 2 && preview().glows.length === 2 && preview().titles.includes('The Spur'))
   const cutSizes = preview().plans.map((draw) => [draw[1].width, draw[1].height]) // the size in pixels of each cut-out
 
@@ -1622,13 +1666,25 @@ console.log('19. Layout check: the five checks of the card, right under the prev
     lines().length === 5 && JSON.stringify(names()) === JSON.stringify(FIVE), JSON.stringify(names()))
   check('   and its first line counts them: "Layout check: 5 of 5 pass"', firstLine() === 'Layout check: 5 of 5 pass', firstLine())
   check('   every line has a check mark and the green of a passed check', marks() === '✓✓✓✓✓' && passed().length === 5 && warnings().length === 0, `${marks()} and ${warnings().length} warning(s)`)
-  check('   under the first check a short line says that the house base line is not placed yet',
-    underLine(FIVE[0]) === 'The house base line is not placed yet, so 52% of the card is assumed.', String(underLine(FIVE[0])))
+  // Since v1.2.13.26 the check works from the same first guess of the line as the Spacing numbers (halfway between the roof line
+  // and the top of the floor plans) while the line is not placed, so the two never disagree.
+  const plansTopNow = Math.round((preview().plans[0][3] / 720) * 100)
+  const firstGuess = Math.round((26 + plansTopNow) / 2)
+  check('   under the first check a short line says that the house base line is not placed yet, and gives the first guess it used: halfway between the roof line (26%) and the top of the floor plans',
+    underLine(FIVE[0]) === `The house base line is not placed yet, so its first guess at ${firstGuess}% is used.`, `${underLine(FIVE[0])} for floor plans starting at ${plansTopNow}%`)
+  const gapInCheck = /, (.+?) below the house base line/.exec(lines()[0].getAttribute('title') || '')?.[1] // the gap as the check states it (a passed check keeps its full note in the title of its line)
+  const houseGapShown = all('.cc-spacing-row').find((row) => row.querySelector('dt').textContent === 'House to floor plans')?.querySelector('dd').textContent // and as the Spacing numbers show it
+  check('   that is the line the Spacing numbers work from too: the gap they show (marked ~) is the gap the check states',
+    gapInCheck !== undefined && houseGapShown === `~${gapInCheck}`, `${gapInCheck} in the check and ${houseGapShown} in the Spacing numbers`)
   check('   the other checks have no line under their names', FIVE.slice(1).every((name) => underLine(name) === undefined), JSON.stringify(FIVE.map(underLine)))
-  check('the layout check is not among the slider groups: the card controls still show their three groups and their blocks in order',
-    JSON.stringify([...cardControls().querySelectorAll('.cc-sub-title')].map((node) => node.textContent)) === JSON.stringify(['Positioning', 'Dark and glow', 'Spacing'])
-    && blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | block "Spacing" | buttons',
+  check('the layout check is not among the slider groups: the card controls still show their two groups and their blocks in order',
+    JSON.stringify([...cardControls().querySelectorAll('.cc-sub-title')].map((node) => node.textContent)) === JSON.stringify(['Positioning', 'Dark and glow'])
+    && blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | buttons',
     blockKinds().join(' | '))
+  check('the Spacing block with the "House base" slider is the first thing under the card preview, above the layout check (Michael, 2026-12-21: "pull this house base thing up to the top")',
+    placeInPage(document.querySelector('.cc-card-stage')) < placeInPage(document.querySelector('.cc-spacing')) && placeInPage(document.querySelector('.cc-spacing')) < placeInPage(block())
+    && document.querySelector('.cc-spacing').parentElement === stage.parentElement && !cardControls().querySelector('.cc-spacing'),
+    `${placeInPage(document.querySelector('.cc-card-stage'))} < ${placeInPage(document.querySelector('.cc-spacing'))} < ${placeInPage(block())}`)
 
   // The checks follow the sliders at once
   await setRange('Floor plan height', 97)
@@ -1640,7 +1696,7 @@ console.log('19. Layout check: the five checks of the card, right under the prev
     marks() === '✓⚠✓✓✓' && warnings()[0].classList.contains('cc-check') && warnings()[0].classList.contains('cc-check-warn'), marks())
   await setRange('Title up/down', 15)
   check('"Title up/down" at 15% down: the title check fails too, with a warning that names its two sliders, and the first line counts two',
-    warnings().length === 2 && warningText(FIVE[2]) === "The title reaches down to 28% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down." && firstLine() === 'Layout check: 2 warnings',
+    warnings().length === 2 && warningText(FIVE[2]) === "The title reaches down to 26% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down." && firstLine() === 'Layout check: 2 warnings',
     `${firstLine()} | ${warningText(FIVE[2])}`)
   check('   the Spacing numbers say the same about the title and the roof (and about the floor plans, which still end at 97%)',
     document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the title and the roof, the floor plans and the bottom edge. Move them apart before you use the card.',
@@ -1661,22 +1717,35 @@ console.log('19. Layout check: the five checks of the card, right under the prev
   check('the base moved up to 50%, above the floor plans: the check passes, with no line about an assumed value under it',
     warnings().length === 0 && underLine(FIVE[0]) === undefined && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${underLine(FIVE[0])}`)
 
-  console.log('   A warning that names its slider when "Floor plan height" brings the floor plans up to the house base line')
-  // One floor plan half the card wide (planWidth=50). At 88% it starts 4% under the assumed base line at 52%.
-  // "Floor plan height" says where the floor plans end: a lower number moves them up, and the slider goes down to 84%.
+  console.log('   While the house base line is not placed, the check and the Spacing numbers give one answer: both work from the first guess')
+  // One floor plan half the card wide (planWidth=50). At 88% it starts at 56% of the card; the first guess of the line is halfway
+  // between the roof line (26%) and that top: 41%. "Floor plan height" says where the floor plans end: a lower number moves them up.
+  const guessLine = () => /first guess at (\d+)%/.exec(lines()[0].textContent)?.[1]
+  const houseGap = () => all('.cc-spacing-row').find((row) => row.querySelector('dt').textContent === 'House to floor plans')?.querySelector('dd').textContent
   await openPage(addressOf({ plan2: false, more: '&planWidth=50' }))
   await waitFor(() => preview().plans.length === 1)
   check('one floor plan half the card wide, ending at 88%: four checks, all passed (the check of two floor plans is left out)',
     lines().length === 4 && warnings().length === 0 && firstLine() === 'Layout check: 4 of 4 pass', `${firstLine()} | ${JSON.stringify(names())}`)
+  check('the first check works from the first guess of the line (41%: halfway between the roof at 26% and the plan at 56%), and so do the Spacing numbers: 15% from the line, marked ~',
+    guessLine() === '41' && houseGap() === '~15%' && (lines()[0].getAttribute('title') || '').includes('15% below the house base line at 41%'), `${lines()[0].getAttribute('title')} | ${houseGap()}`)
   await setRange('Floor plan height', 84)
-  check('"Floor plan height" at 84%: the floor plan starts right under the house base line, and the check fails',
-    warnings().length === 1 && warnings()[0].children[1].firstChild.textContent === FIVE[0], JSON.stringify(warnings().map((line) => line.textContent)))
-  check('   the warning says where the plan starts, and names the slider to move',
-    warningText(FIVE[0]) === "The floor plans start at 52% of the card, less than 1% below the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed. Move 'Floor plan height' down or make the plans smaller.",
-    String(warningText(FIVE[0])))
-  check('   the first line reads "Layout check: 1 warning"', firstLine() === 'Layout check: 1 warning', firstLine())
+  check('"Floor plan height" at 84%: the plan starts at 52%, the first guess moves with it to 39%, and there is still room (13%): no warning anywhere',
+    warnings().length === 0 && firstLine() === 'Layout check: 4 of 4 pass' && guessLine() === '39' && houseGap() === '~13%' && document.querySelector('.cc-spacing [role=alert]') === null,
+    `${firstLine()} | ${lines()[0].textContent} | ${houseGap()}`)
+  check('   (before v1.2.13.26 the check assumed 52% here and warned, while the Spacing numbers did not call the gap too tight)',
+    document.querySelector('.cc-spacing [role=alert]') === null && (lines()[0].getAttribute('title') || '').includes('13% below the house base line at 39%'), `${lines()[0].getAttribute('title')} | ${document.querySelector('.cc-spacing')?.textContent}`)
   await setRange('Floor plan height', 88)
-  check('back at 88% the warning is gone', warnings().length === 0 && firstLine() === 'Layout check: 4 of 4 pass', firstLine())
+  check('back at 88% the first guess is 41% again', guessLine() === '41' && houseGap() === '~15%' && warnings().length === 0, `${guessLine()} and ${houseGap()}`)
+  // The house base line placed: the check works from it, and the Spacing numbers from the same line
+  await act(async () => setInput(document.getElementById('cc-house-base'), 55))
+  check('with the line placed just above the plan (55%, 1% above its top): the check and the Spacing numbers both give a warning, and it names the slider to move',
+    warnings().length === 1 && warnings()[0].children[1].firstChild.textContent === FIVE[0] && houseGap() === '1%' && !houseGap().includes('~')
+    && document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the house and the floor plans. Move them apart before you use the card.'
+    && guessLine() === undefined,
+    `${JSON.stringify(warnings().map((line) => line.textContent))} | ${houseGap()}`)
+  await act(async () => setInput(document.getElementById('cc-house-base'), 50))
+  check('the line moved up to 50%: room again (6%), no warning in either place, and no word of a first guess',
+    warnings().length === 0 && firstLine() === 'Layout check: 4 of 4 pass' && houseGap() === '6%' && document.querySelector('.cc-spacing [role=alert]') === null, `${firstLine()} | ${houseGap()}`)
 
   console.log('   The ends of the roof are read from the house picture when it is loaded, and the roof check uses them')
   // A house picture whose roof spans 85% of the picture (a dark bar from 7.5% to 92.5% of its width, on the rows where the
@@ -1695,6 +1764,225 @@ console.log('19. Layout check: the five checks of the card, right under the prev
     warningText(FIVE[3]) === "The house picture leaves an empty band at the side of the card. Move 'House left/right' back to the middle or raise 'House zoom'. The roof reaches the right edge of the card, so the house is cut off there. Lower 'House zoom' or move 'House left/right' back to the middle.",
     String(warningText(FIVE[3])))
   check('no notice came up while the checks changed', notice().length === 0, notice().join(' | '))
+}
+
+// Since v1.2.13.26 (Michael, 2026-12-21) the page has new defaults and new places, eight changes:
+//   1. the Spacing block, with the "House base" slider, sits at the top of Step 3: under the card preview, above the layout check;
+//   2. the bottom of the card is 75% dark by default (it was 97%);
+//   3. the dark fade begins a little below the house base line, until the "Dark starts at" slider is moved;
+//   4. the title sits Left, Center or Right, chosen with three buttons; the "Title left/right" slider shifts it from there;
+//   5. the title starts 2.5% below the top edge (it was 4.4%);
+//   6. the house zoom makes the roof about 90% of the card wide, until the "House zoom" slider is moved;
+//   7. the glow is 19 px (it was 34 px);
+//   8. until the house base line is placed, the layout check works from the same first guess as the Spacing numbers.
+// The sections above follow the new numbers where they always looked (sections 2, 3, 4, 11, 15 and 19); this
+// section brings the eight changes together on the page.
+console.log('20. The eight changes of v1.2.13.26 on the page')
+{
+  const range = (label) => all('input[type=range]').find((input) => input.id === `cc-slider-${label.toLowerCase().replace(/\s+/g, '-')}`)
+  const setRange = async (label, value) => {
+    await act(async () => setInput(range(label), value))
+    await settle()
+  }
+  const alignButtons = () => [...document.querySelectorAll('.cc-title-align button')]
+  const clickAlign = async (name) => {
+    // Like pressButton: when the page has no such button (a copy from before v1.2.13.26), one check fails and the test goes on
+    const button = alignButtons().find((node) => node.textContent === name)
+    if (!button) {
+      check(`the button "${name}" for the place of the title is on the page`, false)
+      return
+    }
+    await act(async () => button.click())
+    await settle()
+  }
+  const litAlign = () => alignButtons().find((button) => button.classList.contains('is-on'))?.textContent
+  const titleAligns = () => [...new Set(preview().calls.filter((call) => call[0] === 'fillText').map((call) => call[4]))] // the text align the letters were drawn with
+  const baseInput = () => document.getElementById('cc-house-base')
+  const setBase = async (value) => {
+    await act(async () => setInput(baseInput(), value))
+    await settle()
+  }
+  const hasButton = (name) => Boolean(byText('button', name))
+  const spacingAlert = () => document.querySelector('.cc-spacing [role=alert]')
+  const CARD = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur'
+  const onePlanCut = () => preview().plans.length === 1 && preview().houses.length === 1
+  const openCard = async (more = '') => {
+    await openPage(CARD + more)
+    await waitFor(onePlanCut)
+  }
+  // The roof band of this pretend house picture (house.jpg, 400 x 300 px) runs from column 81 to column 319 of its 400 px:
+  // 59.5% of its width. The zoom that makes the roof 90% of the card wide is 0.90 / 0.595 = 1.5126, so 1.51.
+
+  console.log('   1. The Spacing block is at the top of Step 3')
+  await openCard()
+  const stage = document.querySelector('.cc-card-stage')
+  const spacing = document.querySelector('.cc-spacing')
+  const checkBlock = document.querySelector('.cc-layout-check')
+  check('it lies directly under the card preview and above the layout check, in the column of the preview (and no longer among the slider groups)',
+    placeInPage(stage) < placeInPage(spacing) && placeInPage(spacing) < placeInPage(checkBlock) && spacing.parentElement === stage.parentElement && !cardControls().contains(spacing),
+    `${placeInPage(stage)} < ${placeInPage(spacing)} < ${placeInPage(checkBlock)}`)
+  check('   so "House base" comes before every slider of the card: it is the first slider of Step 3 in the page',
+    Boolean(baseInput()) && sliderLabels(cardControls()).every((label) => placeInPage(baseInput()) < placeInPage(range(label))), sliderLabels(cardControls()).join(', '))
+  check('   the block is the one there was: the three gaps, the "House base" slider with its value, and the note under them',
+    all('.cc-spacing-row').map((row) => row.querySelector('dt').textContent).join() === 'Title to roof,House to floor plans,Floor plans to bottom edge'
+    && valueLabel('House base') === 'first guess' && spacing.textContent.includes('Where the walls of the house meet the ground') && spacing.querySelectorAll('.cc-slider-hint').length >= 2,
+    spacing.textContent.slice(0, 120))
+  check('   and the layout check lies directly under the Spacing block, before the slider groups',
+    placeInPage(spacing) < placeInPage(checkBlock) && placeInPage(checkBlock) < placeInPage(cardControls()), `${placeInPage(spacing)} < ${placeInPage(checkBlock)} < ${placeInPage(cardControls())}`)
+  check('   the base line is still marked on the layer over the preview (the block only moved)', document.querySelector('canvas.cc-card-base-line')?._context.calls.some((call) => call[0] === 'fillRect') === true)
+
+  console.log('   2. The bottom of the card is 75% dark by default')
+  check('"Darkness" reads 75%, the last stop of the fade is 75% black, and darkness is not in the page address',
+    valueLabel('Darkness') === '75%' && preview().fadeStops.at(-1)[1] === 'rgba(0, 0, 0, 0.75)' && !where.includes('darkness='), `${valueLabel('Darkness')} and ${preview().fadeStops.at(-1)}`)
+
+  console.log('   3. The dark fade begins below the house base line, until the slider is moved')
+  check('with the line not placed, "Dark starts at" reads 55% (3% below the 52% assumed for the base) and the fade has the usual stops',
+    valueLabel('Dark starts at') === '55%' && fadeStops() === usualStops, `${valueLabel('Dark starts at')} and ${fadeStops()}`)
+  check('   the start follows the line: no fadeStart in the page address, and no button next to the slider', !where.includes('fadeStart=') && !hasButton('Follow the house base line'), where)
+  // (The slider of the line already sits at the first guess, 40% on this card. It is moved to 45%, a real move.)
+  await setBase(45)
+  check('the line placed at 45%: the fade now begins at 48%, and still follows (nothing in the address, no button)',
+    valueLabel('Dark starts at') === '48%' && preview().fadeStops[0][0] === 0.48 && !where.includes('fadeStart=') && !hasButton('Follow the house base line'), `${valueLabel('Dark starts at')} and ${where}`)
+  await setBase(50)
+  check('   the line at 50%: the fade begins at 53%', valueLabel('Dark starts at') === '53%' && preview().fadeStops[0][0] === 0.53, valueLabel('Dark starts at'))
+  await setBase(60)
+  check('   the line at 60%: 63% would be past the top of the slider, so the fade begins at 60%', valueLabel('Dark starts at') === '60%' && preview().fadeStops[0][0] === 0.6, valueLabel('Dark starts at'))
+  await setBase(45)
+  await setRange('Dark starts at', 30)
+  check('once the slider is moved (to 30%), the start is that number: the fade begins at 30%, fadeStart=30 is in the address, and a small button "Follow the house base line" appears',
+    valueLabel('Dark starts at') === '30%' && preview().fadeStops[0][0] === 0.3 && where.includes('fadeStart=30') && hasButton('Follow the house base line'), `${valueLabel('Dark starts at')} and ${where}`)
+  await setBase(47)
+  check('   it no longer follows the line: the line moves to 47% and the fade still begins at 30%', valueLabel('Dark starts at') === '30%' && preview().fadeStops[0][0] === 0.3 && where.includes('houseBase=47'), `${valueLabel('Dark starts at')} and ${where}`)
+  await pressButton('Follow the house base line')
+  await settle()
+  check('"Follow the house base line" makes the start follow again: 50% (3% below the line at 47%), fadeStart leaves the address, and the button is gone',
+    valueLabel('Dark starts at') === '50%' && preview().fadeStops[0][0] === 0.5 && !where.includes('fadeStart=') && !hasButton('Follow the house base line'), `${valueLabel('Dark starts at')} and ${where}`)
+  await openCard('&fadeStart=30')
+  check('a card whose address has fadeStart=30 opens with its fixed start: 30%, and the button to follow again',
+    valueLabel('Dark starts at') === '30%' && hasButton('Follow the house base line'), valueLabel('Dark starts at'))
+
+  console.log('   4. The title sits Left, Center or Right')
+  await openCard()
+  const switchBox = document.querySelector('.cc-title-align')
+  check('above the "Title left/right" slider there is a switch of three buttons: Left, Center and Right',
+    JSON.stringify(alignButtons().map((button) => button.textContent)) === JSON.stringify(['Left', 'Center', 'Right'])
+    && Boolean(switchBox?.querySelector('.cc-segmented[role=group]')) && placeInPage(switchBox) < placeInPage(range('Title left/right')),
+    JSON.stringify(alignButtons().map((button) => button.textContent)))
+  check('Left is on when the page opens, and the title is where it always was: it starts at x 40.5 (72 px on the 1280 card), drawn with the text align "left"',
+    litAlign() === 'Left' && alignButtons().find((button) => button.textContent === 'Left').getAttribute('aria-pressed') === 'true' && titleAligns().join() === 'left' && allNear(titleXs(), 40.5), `${litAlign()} and ${titlePlaces()}`)
+  check('   no titleAlign is in the page address', !where.includes('titleAlign='), where)
+  await clickAlign('Center')
+  check('Center: that button is on, and every line of the title has its middle at x 360, the middle of the 720 px preview, drawn with the text align "center"',
+    litAlign() === 'Center' && titleAligns().join() === 'center' && allNear(titleXs(), 360), `${litAlign()} and ${titlePlaces()}`)
+  check('   the page address says titleAlign=center', where.includes('titleAlign=center') && !where.includes('titleAlign=left'), where)
+  await clickAlign('Right')
+  check('Right: every line ends at x 679.5 (72 px from the right edge of the preview), drawn with the text align "right", and the address says titleAlign=right',
+    litAlign() === 'Right' && titleAligns().join() === 'right' && allNear(titleXs(), 679.5) && where.includes('titleAlign=right'), `${litAlign()} and ${titlePlaces()} and ${where}`)
+  check('   the layout check has nothing against a title in the middle or at the right: no warning', all('.cc-layout-check-list .cc-check-warn').length === 0, all('.cc-layout-check-list .cc-check-warn').map((line) => line.textContent).join(' | '))
+  await clickAlign('Center')
+  await setRange('Title left/right', 10)
+  check('"Title left/right" still shifts the title from the place chosen: with Center and 10% right, the middle of the title is at x 432 and the value reads "10% right"',
+    allNear(titleXs(), 432) && valueLabel('Title left/right') === '10% right' && titleAligns().join() === 'center', `${titlePlaces()} and ${valueLabel('Title left/right')}`)
+  await setRange('Title left/right', 0)
+  check('   back at 0 the value reads "no shift" (it no longer says "centered", which is now the name of a place)', valueLabel('Title left/right') === 'no shift' && allNear(titleXs(), 360), valueLabel('Title left/right'))
+  await clickAlign('Left')
+  check('Left again: the title starts at x 40.5 as before, and titleAlign leaves the address', allNear(titleXs(), 40.5) && titleAligns().join() === 'left' && !where.includes('titleAlign='), `${titlePlaces()} and ${where}`)
+  await openCard('&titleAlign=center')
+  check('a card whose address has titleAlign=center opens with its title in the middle', litAlign() === 'Center' && allNear(titleXs(), 360), `${litAlign()} and ${titlePlaces()}`)
+  await openCard('&titleAlign=middle')
+  check('a word that is not one of the three is ignored: the title is at the left, and nothing is written for it', litAlign() === 'Left' && !where.includes('titleAlign='), `${litAlign()} and ${where}`)
+
+  console.log('   5. The title starts 2.5% below the top edge')
+  check('on the 720 px preview the capitals start 18 px below the top edge (32 px on the 1280 card): the baseline is at 66.0375 px',
+    allNear(titleBaselines(), 66.0375) && Math.abs(66.0375 - 0.7 * 68.63 - 18) < 0.01, titlePlaces())
+
+  console.log('   6. The house zoom makes the roof about 90% of the card wide, until the slider is moved')
+  check('for this picture "House zoom" reads 1.51 without a zoom in the address, and there is no "Fit the house" button',
+    valueLabel('House zoom') === '1.51' && !where.includes('zoom=') && !hasButton('Fit the house'), `${valueLabel('House zoom')} and ${where}`)
+  check('   the picture is 1087.2 px wide on the preview, so the roof is 646.884 px wide: 89.8% of the card',
+    Math.abs(preview().houses.at(-1)[4] - 1087.2) < 1e-6 && Math.abs(0.595 * preview().houses.at(-1)[4] - 646.884) < 1e-6, String(preview().houses.at(-1)[4]))
+  // A picture whose roof takes 85% of its width (a dark bar from 7.5% to 92.5% of it): 0.90 / 0.85 = 1.06
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fwideroof.jpg&title=The%20Spur')
+  await waitFor(() => preview().houses.length === 1)
+  check('a picture whose roof runs from column 31 to column 369 of its 400 px (84.5% of its width) gets zoom 1.0651, so 1.07: the roof is about 90% of the card wide', valueLabel('House zoom') === '1.07', valueLabel('House zoom'))
+  // A picture with a dark sky: its first dark row is right at the top, which is not a roof line, so there is no roof to fit
+  patterns.darkSky = (w, h) => paint(w, h, (x, y) => (y < h * 0.03 ? 10 : y < h * 0.25 ? 200 : y < h * 0.35 && x > w * 0.2 && x < w * 0.8 ? 20 : 150))
+  pictures.set('https://example.com/darksky.jpg', { kind: 'darkSky', width: 400, height: 400 })
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fdarksky.jpg&title=The%20Spur')
+  await waitFor(() => preview().houses.length === 1)
+  check('a picture with a dark sky (its first dark row is at the very top) has no roof line to fit: zoom 1.00', valueLabel('House zoom') === '1.00', valueLabel('House zoom'))
+  // A picture without any dark row (a light sketch): it used to fail to load with a wrong message; since v1.2.13.26 it loads, at zoom 1.00
+  patterns.noRoof = (w, h) => paint(w, h, () => 210)
+  pictures.set('https://example.com/noroof.jpg', { kind: 'noRoof', width: 400, height: 400 })
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fnoroof.jpg&title=The%20Spur')
+  await settle(200)
+  check('a picture that shows no roof line at all still loads (no error message) and gets zoom 1.00', document.querySelector('.cc-house-image') !== null && notice().length === 0 && valueLabel('House zoom') === '1.00', `${notice().join(' | ')} and ${valueLabel('House zoom')}`)
+
+  console.log('   7. The glow is 19 px')
+  await openCard()
+  check('"Glow size" reads 19 px, the glow of the plan is blurred by 10.6875 px on the preview (19 x 720 / 1280), and glowSize is not in the address',
+    valueLabel('Glow size') === '19 px' && preview().glows.length === 1 && blurOnGlowCanvas(preview().glows[0]) === 'blur(10.6875px)' && !where.includes('glowSize='), `${valueLabel('Glow size')} and ${preview().glows.length ? blurOnGlowCanvas(preview().glows[0]) : 'no glow'}`)
+
+  console.log('   8. One answer for the house base before the line is placed')
+  check('while the line is not placed, the layout check and the Spacing block agree: neither warns', all('.cc-layout-check-list .cc-check-warn').length === 0 && spacingAlert() === null, all('.cc-layout-check-list .cc-check-warn').map((line) => line.textContent).join(' | '))
+  await setBase(95)
+  check('   and with the line placed far below the floor plans, both warn and name the same gap (the house and the floor plans)',
+    all('.cc-layout-check-list .cc-check-warn').map((line) => line.children[1].firstChild.textContent).join() === 'Floor plans start below the house base line'
+    && spacingAlert()?.textContent === 'Too tight: the house and the floor plans. Move them apart before you use the card.',
+    `${all('.cc-layout-check-list .cc-check-warn').map((line) => line.textContent).join(' | ')} and ${spacingAlert()?.textContent}`)
+  await setBase(45)
+  check('   the line moved back above the floor plans: neither warns again', all('.cc-layout-check-list .cc-check-warn').length === 0 && spacingAlert() === null)
+
+  console.log('   A saved card opens again with its choices')
+  const savedTexts = () => all('.cc-buttons button').map((button) => button.textContent.trim())
+  const saveTheCard = async () => {
+    await act(async () => byText('button', '💾 Save to Library').click())
+    await waitFor(() => savedTexts().at(-1) === '✅ Saved')
+  }
+  const cutSizes = preview().plans.map((draw) => [draw[1].width, draw[1].height])
+  await clickAlign('Center')
+  await setRange('House zoom', 1.2)
+  await setRange('Dark starts at', 30)
+  const jobsBefore = inserts.filter((row) => row.metadata?.status === 'queued').length
+  await saveTheCard()
+  const centredRow = inserts.filter((row) => row.is_favorited === true).at(-1)
+  check('a card saved with its title in the middle keeps that choice under the name of the page address: titleAlign=center, next to the fixed zoom and start (zoom=1.2, fadeStart=30)',
+    centredRow.options.titleAlign === 'center' && centredRow.options.zoom === '1.2' && centredRow.options.fadeStart === '30', JSON.stringify(centredRow.options))
+  const centredJob = inserts.filter((row) => row.metadata?.status === 'queued').slice(jobsBefore).at(-1)
+  check('   the picture of the saved card was drawn by Inkscape from the same numbers: its job says the title is "center" at x 640, the middle of the 1280 px card',
+    centredJob.options.card.title.align === 'center' && Math.abs(centredJob.options.card.title.x - 640) < 1e-9, JSON.stringify(centredJob.options.card.title))
+  pictures.set(centredRow.options.cut1, { kind: 'sheet', width: cutSizes[0][0], height: cutSizes[0][1] })
+  library.byId['saved-card-20a'] = { ...centredRow, id: 'saved-card-20a' }
+  await openPage('/concept-card?render=saved-card-20a', { profileId: 'maca' })
+  await settle(300)
+  check('opened again (?render=...), the card has its title in the middle: the Center button is on, the title is drawn at x 360, and the address says titleAlign=center',
+    litAlign() === 'Center' && allNear(titleXs(), 360) && where.includes('titleAlign=center'), `${litAlign()} and ${titlePlaces()} and ${where}`)
+  check('   its fixed settings are back too: zoom 1.20 and dark from 30%, each with its small button to follow the card again',
+    valueLabel('House zoom') === '1.20' && valueLabel('Dark starts at') === '30%' && hasButton('Fit the house') && hasButton('Follow the house base line'), `${valueLabel('House zoom')} and ${valueLabel('Dark starts at')}`)
+  // The other way round: a card saved while the settings follow the card
+  await pressButton('Fit the house')
+  await pressButton('Follow the house base line')
+  await clickAlign('Left')
+  await settle()
+  check('both small buttons put the settings back to following the card, and Left puts the title back: 1.51, dark from 48% (3% below the line placed at 45%), x 40.5, and neither setting nor titleAlign in the address',
+    valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '48%' && preview().fadeStops[0][0] === 0.48 && allNear(titleXs(), 40.5) && !/zoom=|fadeStart=|titleAlign=/.test(where), `${valueLabel('House zoom')}, ${valueLabel('Dark starts at')} and ${where}`)
+  await saveTheCard()
+  const followingRow = inserts.filter((row) => row.is_favorited === true).at(-1)
+  check('a card saved while the settings follow the card holds none of the three in its options: it opens the same way',
+    !('zoom' in followingRow.options) && !('fadeStart' in followingRow.options) && !('titleAlign' in followingRow.options), JSON.stringify(followingRow.options))
+  const followingJob = inserts.filter((row) => row.metadata?.status === 'queued').at(-1)
+  check('   the picture of that card was asked for with the numbers the card follows: the zoom that fits the roof (the roof 90% of the card), the fade from 48% and the title at the left',
+    Math.abs(followingJob.options.card.house.width - 1.51 * 1280) < 1e-6 && followingJob.options.card.fade[0].at === 0.48 && followingJob.options.card.title.align === 'left',
+    `${followingJob.options.card.house.width} and ${followingJob.options.card.fade[0].at}`)
+  // This card was saved from the page opened above, whose cut-out is a canvas of its own: it was put in storage once more, under a new address
+  pictures.set(followingRow.options.cut1, { kind: 'sheet', width: cutSizes[0][0], height: cutSizes[0][1] })
+  library.byId['saved-card-20b'] = { ...followingRow, id: 'saved-card-20b' }
+  await openPage('/concept-card?render=saved-card-20b', { profileId: 'maca' })
+  await settle(300)
+  check('opened again, that card follows the roof and the house base line as it did: 1.51 and dark from 48%, no small button, and its title at the left',
+    valueLabel('House zoom') === '1.51' && valueLabel('Dark starts at') === '48%' && !hasButton('Fit the house') && !hasButton('Follow the house base line') && litAlign() === 'Left' && allNear(titleXs(), 40.5),
+    `${valueLabel('House zoom')}, ${valueLabel('Dark starts at')}, ${litAlign()} and ${titlePlaces()}`)
+  check('no notice came up in this section', notice().length === 0, notice().join(' | '))
 }
 
 console.log('')

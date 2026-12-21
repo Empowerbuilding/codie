@@ -20,12 +20,18 @@ The request, as the page sends it (see renderJob in src/lib/conceptCardRender.js
         "cardSize": 1280,
         "house": {"x", "y", "width", "height", "skyTop"} or null,
         "fade": [{"at": 0.4, "opacity": 0}, ...],
-        "glowBlur": 34, "glowStrength": 1,
+        "glowBlur": 19, "glowStrength": 1,
         "plans": [{"x", "y", "width", "height"}, ...],
-        "title": {"x", "baseline", "fontSize", "outlineWidth", "shadow": {...}, "lines": ["The Spur"]},
+        "title": {"x", "align", "baseline", "fontSize", "outlineWidth", "shadow": {...}, "lines": ["The Spur"]},
         "logo": {"x", "y", "width", "height"} or null
       }
     }
+
+The place of the title from left to right is "align" in "title": "left" (every
+line starts at x), "center" (every line has its middle at x) or "right" (every
+line ends at x). It becomes the text anchor of the <text> elements. A job
+without "align" (from a page before v1.2.13.26) keeps the anchor "start", so
+its title is drawn from x to the right, as before.
 """
 
 import base64
@@ -38,6 +44,8 @@ CARD_W = 1280  # the reference card; the page's numbers are pixels on this card
 SKY_STRIP = 0.05  # the sky above the house picture is the top 5% of the picture, stretched
 SKY_BLUR = 0.012  # blurred by this share of the card
 TITLE_FONT = "Rockwell"  # the template's title font
+# The SVG text anchor for each place of the title. Anything else, including a job without a place, starts the title at x.
+TITLE_ANCHORS = {"left": "start", "center": "middle", "right": "end"}
 
 
 def data_uri(path):
@@ -181,10 +189,12 @@ def build_svg(recipe, hero, plans, logo):
     if title.get("lines"):
         font_size = number(title.get("fontSize"), 122, 4, 1000)
         x = number(title.get("x"), 72)
+        anchor = TITLE_ANCHORS.get(str(title.get("align") or "left"), "start")
         baseline = number(title.get("baseline"), 111.4)
         for index, line in enumerate(title["lines"][:4]):
             layers.append(
-                f'  <text x="{x:.2f}" y="{baseline + index * font_size * 1.1:.2f}" style="font-style:italic;font-weight:bold;'
+                f'  <text x="{x:.2f}" y="{baseline + index * font_size * 1.1:.2f}" text-anchor="{anchor}" '
+                f'style="font-style:italic;font-weight:bold;'
                 f'font-size:{font_size:.4g}px;font-family:{TITLE_FONT};fill:#ffffff;stroke:#ffffff;'
                 f'stroke-width:{number(title.get("outlineWidth"), 1.9, 0, 20):.4g};stroke-linejoin:round;'
                 f'paint-order:markers stroke fill" filter="url(#title-shadow)">{html.escape(str(line))}</text>')

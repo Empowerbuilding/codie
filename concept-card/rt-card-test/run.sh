@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs every check of the Concept Card page that works without a browser.
 #   sh run.sh            all of them
-#   sh run.sh <step>     one step: layout | qa | paint | cut | boxcut | knockout | smoke | library | flow | syntax
+#   sh run.sh <step>     one step: layout | defaults | qa | paint | cut | boxcut | knockout | smoke | library | flow | syntax
 TEST=/home/node/.openclaw/workspace/concept-card/rt-card-test
 REPO=/home/node/.openclaw/workspace/repos/render-tool
 cd "$TEST"
@@ -19,6 +19,11 @@ fi
 if want qa; then
   echo "== the layout check: five checks of the card's layout, each with a plain warning (v1.2.13.25) =="
   node qa.test.mjs || status=1
+  echo
+fi
+if want defaults; then
+  echo "== the defaults of v1.2.13.26 in the job for Inkscape and in the Inkscape drawing (title place, fade, glow), through python3 =="
+  node defaults.test.mjs || status=1
   echo
 fi
 if want paint; then
@@ -67,7 +72,7 @@ if want syntax; then
 fi
 
 case "$step" in
-  layout|qa|paint|cut|boxcut|knockout|smoke|library|flow|syntax|all) ;;
+  layout|defaults|qa|paint|cut|boxcut|knockout|smoke|library|flow|syntax|all) ;;
   *) echo "unknown step: $step"; exit 1 ;;
 esac
 exit $status

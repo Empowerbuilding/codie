@@ -43,6 +43,7 @@ function fakeContext(withFilter = true, gradientLabel = 'fade gradient') {
     shadowColor: settings.shadowColor, shadowBlur: settings.shadowBlur, shadowOffsetX: settings.shadowOffsetX, shadowOffsetY: settings.shadowOffsetY,
     globalCompositeOperation: settings.globalCompositeOperation,
     globalAlpha: settings.globalAlpha, // the opacity of a draw; 1 = fully opaque
+    textAlign: settings.textAlign, // where a line of text sits in relation to its x: 'left', 'center' or 'right'
     ...(withFilter ? { filter: settings.filter } : {}),
   })
   const gradient = {
@@ -117,27 +118,31 @@ same('1. black under everything', black.slice(1, 5), [0, 0, 1280, 1280])
 check('   in black', black[5].fillStyle === '#000000', black[5].fillStyle)
 same('2. house picture at x, y, width, height', houseDraw.slice(2, 6), [-115.2, -521.1125, 1510.4, 2684.5])
 same('3. fade runs from the top to the bottom of the card', gradient.slice(1), [0, 0, 0, 1280])
+// Since v1.2.13.26 the usual fade begins at 55% (a little below the house base line) and the bottom of the card is 75% dark
 same('   fade colour stops', context.gradientStops.map(([at, color]) => [at, color]), [
-  [0.4, 'rgba(0, 0, 0, 0)'], [0.6, 'rgba(0, 0, 0, 0.74)'], [0.85, 'rgba(0, 0, 0, 0.93)'], [1, 'rgba(0, 0, 0, 0.97)'],
+  [0.55, 'rgba(0, 0, 0, 0)'], [0.7, 'rgba(0, 0, 0, 0.5722)'], [0.8875, 'rgba(0, 0, 0, 0.7191)'], [1, 'rgba(0, 0, 0, 0.75)'],
 ])
 same('   fade covers the whole card', fade.slice(1, 5), [0, 0, 1280, 1280])
 check('   drawn with the fade gradient', fade[5].fillStyle === 'fade gradient', fade[5].fillStyle)
 same('4. plan 1 blurred copy (the glow) at x, y, width, height', blur1.slice(1, 6), ['plan 1', 57.6, 818.7581, 563.2, 307.6419])
-check('   blur is 34 px (the usual glow since v1.2.13.7, twice as wide as the 19 px before)', blur1[6].filter === 'blur(34px)', blur1[6].filter)
+check('   blur is 19 px (the usual glow since v1.2.13.26, the blur of the template\'s own glow; it was 34 px from v1.2.13.7)', blur1[6].filter === 'blur(19px)', blur1[6].filter)
 same('   plan 1 sharp copy in the same place', sharp1.slice(1, 6), ['plan 1', 57.6, 818.7581, 563.2, 307.6419])
 check('   sharp copy has no blur', sharp1[6].filter === 'none', sharp1[6].filter)
 same('   plan 2 blurred copy', blur2.slice(1, 6), ['plan 2', 659.2, 818.7581, 563.2, 307.6419])
 same('   plan 2 sharp copy', sharp2.slice(1, 6), ['plan 2', 659.2, 818.7581, 563.2, 307.6419])
-same('5. title shadow drawn at x, baseline', shadow.slice(1, 4), ['The Spur', 72, 141.4])
+same('5. title shadow drawn at x, baseline', shadow.slice(1, 4), ['The Spur', 72, 117.4])
+check('   the title starts at x (text align left, its usual place)', shadow[4].textAlign === 'left', shadow[4].textAlign)
 check('   shadow colour rgb(16, 17, 29) at 79%', shadow[4].shadowColor === 'rgba(16, 17, 29, 0.79)', shadow[4].shadowColor)
 check('   shadow blur 18.1', shadow[4].shadowBlur === 18.1, shadow[4].shadowBlur)
 check('   shadow 7.6 px to the left and 7.6 px down', shadow[4].shadowOffsetX === -7.6 && shadow[4].shadowOffsetY === 7.6)
 check('   letters for the shadow are white', shadow[4].fillStyle === '#ffffff', shadow[4].fillStyle)
 check('   title font', shadow[4].font === 'italic bold 122px Rockwell, "Bitter", serif', shadow[4].font)
-same('   outline drawn at x, baseline', outline.slice(1, 4), ['The Spur', 72, 141.4])
+check('   the outline is drawn with the same text align', outline[4].textAlign === 'left', outline[4].textAlign)
+same('   outline drawn at x, baseline', outline.slice(1, 4), ['The Spur', 72, 117.4])
 check('   outline is 1.9 px white', outline[4].lineWidth === 1.9 && outline[4].strokeStyle === '#ffffff')
 check('   outline has no shadow', outline[4].shadowColor === 'transparent')
-same('   letters drawn at x, baseline', letters.slice(1, 4), ['The Spur', 72, 141.4])
+check('   and the letters too', letters[4].textAlign === 'left', letters[4].textAlign)
+same('   letters drawn at x, baseline', letters.slice(1, 4), ['The Spur', 72, 117.4])
 check('   letters are white', letters[4].fillStyle === '#ffffff')
 check('   letters have no shadow', letters[4].shadowColor === 'transparent')
 same('6. logo at x, y, width, height (128 wide, 128 x 500 / 1031 tall)', logoDraw.slice(1, 6), ['logo', 32, r(1280 - 12 - 128 * 500 / 1031), 128, r(128 * 500 / 1031)])
@@ -160,7 +165,7 @@ const longTitle = fakeContext()
 paintCard(longTitle, layout, { ...everything, title: 'The Spur Barndominium' })
 const textCalls = longTitle.calls.filter((call) => call[0] === 'fillText')
 same('   lines', [...new Set(textCalls.map((call) => call[1]))], ['The Spur', 'Barndominium'])
-same('   baselines: first line 141.4, second line 141.4 + 122 x 1.1', textCalls.map((call) => call[3]).filter((y, i, all) => all.indexOf(y) === i), [141.4, 275.6])
+same('   baselines: first line 117.4, second line 117.4 + 122 x 1.1', textCalls.map((call) => call[3]).filter((y, i, all) => all.indexOf(y) === i), [117.4, 251.6])
 
 console.log('5. The preview at 720 px uses the same layout scaled down (720 / 1280)')
 const small = computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize })
@@ -169,9 +174,9 @@ paintCard(preview, small, everything)
 const scale = 720 / 1280
 const previewPlans = preview.calls.filter((call) => call[0] === 'drawImage' && call[1] === 'plan 1')
 same('   plan width', previewPlans[0][4], r(563.2 * scale))
-check('   glow blur scaled (34 x 720 / 1280 = 19.125 px)', previewPlans[0][6].filter === `blur(${r(34 * scale)}px)`, previewPlans[0][6].filter)
+check('   glow blur scaled (19 x 720 / 1280 = 10.6875 px)', previewPlans[0][6].filter === `blur(${r(19 * scale)}px)`, previewPlans[0][6].filter)
 const previewTitle = preview.calls.find((call) => call[0] === 'strokeText')
-same('   title x and baseline', previewTitle.slice(2, 4), [r(72 * scale), r(141.4 * scale)])
+same('   title x and baseline', previewTitle.slice(2, 4), [r(72 * scale), r(117.4 * scale)])
 check('   title font scaled', previewTitle[4].font.startsWith('italic bold 68.63px Rockwell'), previewTitle[4].font)
 
 console.log('6. Sky above the house picture, in Node (no second canvas can be made: one straight draw, no fade)')
@@ -240,7 +245,7 @@ const half = fakeContext()
 paintCard(half, cardWith({ glowStrength: 0.5 }), everything)
 same('   plan draws, in order', planDrawsOf(half).map((call) => call[1]), ['plan 1', 'plan 1', 'plan 2', 'plan 2'])
 same('   opacity of each draw', opacities(planDrawsOf(half)), [0.5, 1, 0.5, 1])
-same('   filter of each draw', filters(planDrawsOf(half)), ['blur(34px)', 'none', 'blur(34px)', 'none'])
+same('   filter of each draw', filters(planDrawsOf(half)), ['blur(19px)', 'none', 'blur(19px)', 'none'])
 same('   the blurred copy is in the plan box, like the sharp copy', planDrawsOf(half)[0].slice(2, 6), [57.6, 818.7581, 563.2, 307.6419])
 same('   nothing left switched on', half.leftBehind(), CLEAN)
 
@@ -249,7 +254,7 @@ const strong = fakeContext()
 paintCard(strong, cardWith({ glowStrength: 1.5 }), everything)
 same('   plan draws, in order', planDrawsOf(strong).map((call) => call[1]), ['plan 1', 'plan 1', 'plan 1', 'plan 2', 'plan 2', 'plan 2'])
 same('   opacity of each draw', opacities(planDrawsOf(strong)), [1, 0.5, 1, 1, 0.5, 1])
-same('   filter of each draw', filters(planDrawsOf(strong)), ['blur(34px)', 'blur(34px)', 'none', 'blur(34px)', 'blur(34px)', 'none'])
+same('   filter of each draw', filters(planDrawsOf(strong)), ['blur(19px)', 'blur(19px)', 'none', 'blur(19px)', 'blur(19px)', 'none'])
 same('   nothing left switched on: the opacity is 1 again afterwards', strong.leftBehind(), CLEAN)
 check('   the sharp copy that follows is at full opacity and not blurred', opacities(planDrawsOf(strong))[2] === 1 && filters(planDrawsOf(strong))[2] === 'none')
 
@@ -277,16 +282,16 @@ same('   fade colour stops: the dark begins at 0.2 and the bottom is fully black
 const movedFade = fakeContext()
 paintCard(movedFade, cardWith({ fadeStart: 0.2 }), everything)
 same('   with only the start moved, the places change and the colours stay', movedFade.gradientStops.map(([at, color]) => [at, color]), [
-  [0.2, 'rgba(0, 0, 0, 0)'], [0.4667, 'rgba(0, 0, 0, 0.74)'], [0.8, 'rgba(0, 0, 0, 0.93)'], [1, 'rgba(0, 0, 0, 0.97)'],
+  [0.2, 'rgba(0, 0, 0, 0)'], [0.4667, 'rgba(0, 0, 0, 0.5722)'], [0.8, 'rgba(0, 0, 0, 0.7191)'], [1, 'rgba(0, 0, 0, 0.75)'],
 ])
 const lighter = fakeContext()
 paintCard(lighter, cardWith({ darkness: 0.5 }), everything)
 same('   and with darkness 0.5: the usual places, lighter colours', lighter.gradientStops.map(([at, color]) => [at, color]), [
-  [0.4, 'rgba(0, 0, 0, 0)'], [0.6, 'rgba(0, 0, 0, 0.3814)'], [0.85, 'rgba(0, 0, 0, 0.4794)'], [1, 'rgba(0, 0, 0, 0.5)'],
+  [0.55, 'rgba(0, 0, 0, 0)'], [0.7, 'rgba(0, 0, 0, 0.3815)'], [0.8875, 'rgba(0, 0, 0, 0.4794)'], [1, 'rgba(0, 0, 0, 0.5)'],
 ])
 
 console.log('10. The same glow when a second canvas can be made (as in a browser): the plan is blurred on that canvas, which is larger than its box, and the canvas is drawn onto the card with no filter')
-const PAD = 3 * 34 // the margin around the plan on its glow canvas: three times the blur (34 px since v1.2.13.7)
+const PAD = 3 * 19 // the margin around the plan on its glow canvas: three times the blur (19 px since v1.2.13.26)
 const box = layout.plans[0] // the box of plan 1 on the 1280 card: x 57.6, y 818.7581, 563.2 x 307.6419
 const paddedPlace = (aBox, pad) => [aBox.x - pad, aBox.y - pad, aBox.width + 2 * pad, aBox.height + 2 * pad].map(r) // where the glow canvas goes on the card
 const paddedSize = (aBox, pad) => [Math.ceil(aBox.width + 2 * pad), Math.ceil(aBox.height + 2 * pad)] // the size of the glow canvas
@@ -299,17 +304,18 @@ same('   calls on the card, back to front', padded.calls.map((call) => call[0]),
   'save', 'fillText', 'restore', 'strokeText', 'fillText', // title
   'drawImage', // logo
 ])
-same('   plan 1: first the glow canvas, drawn onto the card over the plan box and 102 px around it, at full opacity and with no filter of its own',
-  [padded.calls[4].slice(1, 6), opacities([padded.calls[4]]), filters([padded.calls[4]])], [['glow canvas 1', -44.4, 716.7581, 767.2, 511.6419], [1], ['none']])
-same('   that is the plan box grown by 3 x 34 = 102 px on every side', padded.calls[4].slice(2, 6), paddedPlace(box, PAD))
+same('   plan 1: first the glow canvas, drawn onto the card over the plan box and 57 px around it, at full opacity and with no filter of its own',
+  [padded.calls[4].slice(1, 6), opacities([padded.calls[4]]), filters([padded.calls[4]])], [['glow canvas 1', 0.6, 761.7581, 677.2, 421.6419], [1], ['none']])
+same('   that is the plan box grown by 3 x 19 = 57 px on every side', padded.calls[4].slice(2, 6), paddedPlace(box, PAD))
 same('   then the sharp plan, in its box, at full opacity and with no blur', [padded.calls[5].slice(1, 6), filters([padded.calls[5]])], [['plan 1', 57.6, 818.7581, 563.2, 307.6419], ['none']])
 same('   plan 2: first its glow canvas at the padded place', padded.calls[6].slice(1, 6), ['glow canvas 2', ...paddedPlace(layout.plans[1], PAD)])
 same('   then the sharp plan', padded.calls[7].slice(1, 6), ['plan 2', ...[layout.plans[1].x, layout.plans[1].y, layout.plans[1].width, layout.plans[1].height].map(r)])
 check('   two glow canvases were made, one for each plan', made.length === 2, String(made.length))
-same('   the glow canvas of plan 1 is larger than its box by 102 px on every side: 768 x 512 px', [made[0].canvas.width, made[0].canvas.height], paddedSize(box, PAD))
-same('   on it: the plan once, blurred by 34 px, its box 102 px from every edge', made[0].inside.calls.map((call) => call.slice(0, 6)), [['drawImage', 'plan 1', 102, 102, 563.2, 307.6419]])
-check('   with the blur filter, switched off again afterwards', made[0].inside.calls[0][6].filter === 'blur(34px)' && made[0].inside.leftBehind().filter === 'none', made[0].inside.calls[0][6].filter)
-check('   the glow canvas of plan 2 has plan 2 drawn on it, blurred the same way', made[1].inside.calls.length === 1 && made[1].inside.calls[0][1] === 'plan 2' && made[1].inside.calls[0][6].filter === 'blur(34px)')
+same('   the glow canvas of plan 1 is larger than its box by 57 px on every side: 678 x 422 px', [made[0].canvas.width, made[0].canvas.height], paddedSize(box, PAD))
+check('   (that is the box plus twice the margin, rounded up: 563.2 + 114 = 677.2 and 307.6419 + 114 = 421.6419)', made[0].canvas.width === 678 && made[0].canvas.height === 422, `${made[0].canvas.width} x ${made[0].canvas.height}`)
+same('   on it: the plan once, blurred by 19 px, its box 57 px from every edge', made[0].inside.calls.map((call) => call.slice(0, 6)), [['drawImage', 'plan 1', 57, 57, 563.2, 307.6419]])
+check('   with the blur filter, switched off again afterwards', made[0].inside.calls[0][6].filter === 'blur(19px)' && made[0].inside.leftBehind().filter === 'none', made[0].inside.calls[0][6].filter)
+check('   the glow canvas of plan 2 has plan 2 drawn on it, blurred the same way', made[1].inside.calls.length === 1 && made[1].inside.calls[0][1] === 'plan 2' && made[1].inside.calls[0][6].filter === 'blur(19px)')
 same('   nothing left switched on on the card', padded.leftBehind(), CLEAN)
 
 console.log('   Glow strength 1.5 with a second canvas: the same glow canvas is drawn twice, at 1 and then 0.5, before the sharp plan')
@@ -338,6 +344,49 @@ check('   the plan is blurred by 38 px on the glow canvas', made[0].inside.calls
 same('   the glow canvas is larger than the box by 114 px on every side', [made[0].canvas.width, made[0].canvas.height], paddedSize(box, 3 * 38))
 same('   and is drawn onto the card over the box and 114 px around it', paddedWide.calls[4].slice(2, 6), paddedPlace(box, 3 * 38))
 
+
+console.log('11. The place of the title from left to right (v1.2.13.26): every line of the title starts at x, has its middle at x, or ends at x')
+// Michael, 2026-12-21: "do center as middle, right as right and left as left". The place comes from the layout (title.align)
+// and becomes the text align of the canvas: 'left', 'center' or 'right'. x is where the line is placed.
+const titleCard = (titleAlign, more = {}) => computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign, ...more })
+const paintTitle = (layout, text = 'The Spur') => {
+  const aContext = fakeContext()
+  paintCard(aContext, layout, { ...everything, title: text })
+  return aContext
+}
+// Each line is drawn three times: the letters for the shadow, the outline, the letters. One record per draw: [text, x, baseline, text align]
+const titleLines = (aContext, kind = 'fillText') => aContext.calls.filter((call) => call[0] === kind).map((call) => [call[1], call[2], call[3], call[4].textAlign])
+const lettersOf = (aContext) => titleLines(aContext).filter((_, index) => index % 2 === 1) // the letters, without the shadow
+const outlineOf = (aContext) => titleLines(aContext, 'strokeText')
+const leftDraws = paintTitle(titleCard('left'))
+same('left: the letters of the title start at x 72, drawn with the text align "left"', lettersOf(leftDraws), [['The Spur', 72, 117.4, 'left']])
+same('   its outline is drawn the same way', outlineOf(leftDraws), [['The Spur', 72, 117.4, 'left']])
+const centreDraws = paintTitle(titleCard('center'))
+same('center: the letters have their middle at x 640 (the middle of the card), drawn with the text align "center"', lettersOf(centreDraws), [['The Spur', 640, 117.4, 'center']])
+same('   its outline too', outlineOf(centreDraws), [['The Spur', 640, 117.4, 'center']])
+const rightDraws = paintTitle(titleCard('right'))
+same('right: the letters end at x 1208 (72 px from the right edge), drawn with the text align "right"', lettersOf(rightDraws), [['The Spur', 1208, 117.4, 'right']])
+same('   its outline too', outlineOf(rightDraws), [['The Spur', 1208, 117.4, 'right']])
+same('the shadow of the letters is drawn at the same x with the same text align', [leftDraws, centreDraws, rightDraws].map((aContext) => titleLines(aContext).filter((_, index) => index % 2 === 0)).map((draws) => draws[0].slice(1)).join(' | ') === '72,117.4,left | 640,117.4,center | 1208,117.4,right' ? 1 : 0, 1)
+console.log('   The "Title left/right" slider shifts the title from its place, and the text align stays')
+same('center, shifted 5% to the right: x 704, text align "center"', lettersOf(paintTitle(titleCard('center', { titleShiftX: 0.05 }))), [['The Spur', 704, 117.4, 'center']])
+same('right, shifted 10% to the left: x 1080, text align "right"', lettersOf(paintTitle(titleCard('right', { titleShiftX: -0.1 }))), [['The Spur', 1080, 117.4, 'right']])
+console.log('   On the 720 px preview')
+same('center: x 360', lettersOf(paintTitle(computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign: 'center' }))).map((draw) => draw.slice(1)), [[360, r(117.4 * 720 / 1280), 'center']])
+same('right: x 679.5', lettersOf(paintTitle(computeLayout({ cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [planSize, planSize], logo: logoSize, titleAlign: 'right' }))).map((draw) => draw.slice(1)), [[679.5, r(117.4 * 720 / 1280), 'right']])
+console.log('   A long title wraps the same way in every place: the lines keep the room of the card minus 72 px on each side')
+// In this pretend canvas every letter is 73.2 px wide, so at most 15 letters fit in 1136 px
+const wraps = (layout, text) => [...new Set(titleLines(paintTitle(layout, text)).map((draw) => draw[0]))]
+same('"The Spur Barndominium" breaks into the same two lines at the left, in the middle and at the right', ['left', 'center', 'right'].map((titleAlign) => wraps(titleCard(titleAlign), 'The Spur Barndominium').join('/')), ['The Spur/Barndominium', 'The Spur/Barndominium', 'The Spur/Barndominium'])
+same('   and every line is placed at the x of its place', ['left', 'center', 'right'].map((titleAlign) => [...new Set(lettersOf(paintTitle(titleCard(titleAlign), 'The Spur Barndominium')).map((draw) => draw[1]))].join()), ['72', '640', '1208'])
+same('the room of the lines does not shrink when "Title left/right" moves the title: 20% to the right, a title of 13 letters (951.6 px) stays on one line',
+  wraps(titleCard('left', { titleShiftX: 0.2 }), 'The Spur Barn'), ['The Spur Barn'])
+check('   (before v1.2.13.26 the room was measured from the moved x to the same distance from the right edge: 624 px there, so it had broken)', wraps(titleCard('left', { titleShiftX: 0.2 }), 'The Spur Barn').length === 1)
+console.log('   Nothing else on the card is drawn differently for the three places')
+const withoutTitle = (aContext) => JSON.stringify(aContext.calls.filter((call) => call[0] !== 'fillText' && call[0] !== 'strokeText').map((call) => call.slice(0, 6)))
+check('house picture, fade, glow, floor plans and logo: the same draws', [centreDraws, rightDraws].every((aContext) => withoutTitle(aContext) === withoutTitle(leftDraws)))
+check('the same number of draws in all: black, house, fade, two plans with glow, title, logo', [leftDraws, centreDraws, rightDraws].every((aContext) => aContext.calls.length === 14), [leftDraws, centreDraws, rightDraws].map((aContext) => aContext.calls.length).join())
+check('nothing left switched on after any of them', [centreDraws, rightDraws].every((aContext) => JSON.stringify(aContext.leftBehind()) === JSON.stringify(CLEAN)))
 
 console.log('')
 console.log(failures === 0 ? 'Every drawing check passed.' : `${failures} drawing check(s) failed (see WRONG above).`)

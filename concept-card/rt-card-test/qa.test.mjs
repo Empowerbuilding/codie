@@ -57,7 +57,7 @@ check('all five pass', good.length === 5 && good.every((entry) => entry.ok === t
 check('each check says what it found', good.every((entry) => typeof entry.note === 'string' && entry.note.length > 20), JSON.stringify(good.map((entry) => entry.note)))
 check('the floor plans start 12% below the house base line at 52%', one(good, 'plans-below-house').note === 'The floor plans start at 64% of the card, 12% below the house base line at 52%.', one(good, 'plans-below-house').note)
 check('the floor plans end at 88% and stay clear of the logo', one(good, 'plans-end-and-logo').note === 'The floor plans end at 88% of the card and stay clear of the logo.', one(good, 'plans-end-and-logo').note)
-check('the title ends 13% above the roof line at 26%', one(good, 'title-clear-of-roof').note === 'The title ends at 13% of the card, 13% above the roof line at 26%.', one(good, 'title-clear-of-roof').note)
+check('the title ends 15% above the roof line at 26% (since v1.2.13.26 the title starts 2.5% below the top edge, so it ends at 11%)', one(good, 'title-clear-of-roof').note === 'The title ends at 11% of the card, 15% above the roof line at 26%.', one(good, 'title-clear-of-roof').note)
 check('nothing runs off the card', one(good, 'nothing-off-card').note === 'The floor plans, the title and the house picture are inside the card.', one(good, 'nothing-off-card').note)
 check('the two floor plans have 3% of the card between them', one(good, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.', one(good, 'two-plans-level').note)
 check('a passed check has no extra line when there is nothing to add', good.every((entry) => entry.hint === undefined), JSON.stringify(good.map((entry) => entry.hint)))
@@ -123,6 +123,38 @@ check('the same plan with "Floor plan height" at 84%: it starts right under the 
 const at97 = checks({ house: HOUSE, plans: [TALL_PLAN], logo: LOGO, planWidth: 0.5, planBottom: 0.97 }, { ...INFO, houseBase: null })
 check('the same plan with "Floor plan height" at 97%: it starts further down and passes', one(at97, 'plans-below-house').ok === true && one(at97, 'plans-below-house').note.startsWith('The floor plans start at 65% of the card, 13% below the house base line at 52%.'), one(at97, 'plans-below-house').note)
 
+console.log('   Until the line is placed, the check works from the same first guess as the Spacing numbers (v1.2.13.26)')
+// The Spacing block shows a first guess of the line while it is not placed: halfway between the roof line and the top of the
+// floor plans. The page hands that guess to the check, so the card cannot show a warning here and "No gap is too tight" there.
+const guessInfo = (houseBaseGuess) => ({ ...INFO, houseBase: null, houseBaseGuess })
+// Two tall plans start at 41% of the card. With 52% assumed they lie above the line (a warning); with a guess of 33% they lie below it.
+const guessed = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, guessInfo(0.33))
+check('with the first guess of the Spacing numbers (33%), the check works from 33% and passes where 52% gave a warning',
+  one(guessed, 'plans-below-house').ok === true && one(guessed, 'plans-below-house').note === 'The floor plans start at 41% of the card, 8% below the house base line at 33%. The house base line is not placed yet, so its first guess at 33% is used.',
+  one(guessed, 'plans-below-house').note)
+check('   the short line under the name says so too', one(guessed, 'plans-below-house').hint === 'The house base line is not placed yet, so its first guess at 33% is used.', one(guessed, 'plans-below-house').hint)
+const guessLayout = computeLayout({ house: HOUSE, plans: TALL_PLANS, logo: LOGO })
+const guessSpacing = computeSpacing(guessLayout, { hasTitle: true, titleLines: 1, houseBase: 0.33 })
+check('   and the Spacing numbers agree: 8% from the line, not too tight', guessSpacing.houseToPlans > SPACING_MINIMUMS.houseToPlans && guessSpacing.tooTight.length === 0, JSON.stringify(guessSpacing))
+const guessedTight = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, guessInfo(0.41))
+check('a guess just under the floor plans (41%) leaves too little room: a warning that names the guess and the slider',
+  one(guessedTight, 'plans-below-house').ok === false && one(guessedTight, 'plans-below-house').note === "The floor plans start at 41% of the card, less than 1% below the house base line at 41%. The house base line is not placed yet, so its first guess at 41% is used. Move 'Floor plan height' down or make the plans smaller.",
+  one(guessedTight, 'plans-below-house').note)
+const guessedAbove = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, guessInfo(0.45))
+check('a guess above the floor plans (45%) gives the warning that the plans start above the line',
+  one(guessedAbove, 'plans-below-house').ok === false && one(guessedAbove, 'plans-below-house').note === "The floor plans start at 41% of the card, above the house base line at 45%. The house base line is not placed yet, so its first guess at 45% is used. Move 'Floor plan height' down or make the plans smaller.",
+  one(guessedAbove, 'plans-below-house').note)
+const guessTightSpacing = computeSpacing(guessLayout, { hasTitle: true, titleLines: 1, houseBase: 0.41 })
+check('   and the Spacing numbers call that gap too tight as well (0.33%: less than 2%)', guessTightSpacing.tooTight.includes('houseToPlans') === true, JSON.stringify(guessTightSpacing))
+const placedOverGuess = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: 0.6, houseBaseGuess: 0.33 })
+check('once the line is placed, the placed line is used and the guess is ignored (no word of a first guess)',
+  one(placedOverGuess, 'plans-below-house').note === "The floor plans start at 41% of the card, above the house base line at 60%. Move 'Floor plan height' down or make the plans smaller." && one(placedOverGuess, 'plans-below-house').hint === undefined,
+  one(placedOverGuess, 'plans-below-house').note)
+check('without a guess (a card with floor plans but no house picture) 52% of the card is assumed, as before',
+  one(checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: null }), 'plans-below-house').note === "The floor plans start at 41% of the card, above the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed. Move 'Floor plan height' down or make the plans smaller.")
+const guessed720 = one(checkLayout(computeLayout({ cardSize: 720, house: HOUSE, plans: TALL_PLANS, logo: LOGO }), guessInfo(0.33)), 'plans-below-house')
+check('on the 720 px preview the check gives the same answer from the guess', guessed720.ok === true && guessed720.note === one(guessed, 'plans-below-house').note, guessed720.note)
+
 console.log('   The check and the Spacing numbers measure the same gap, once the base line is placed')
 for (const [label, planList, base] of [
   ['plans below the line', WIDE_PLANS, 0.52],
@@ -169,29 +201,36 @@ console.log('4. Title stays clear of the roof and the chimney')
 check(`the least room is the one of the Spacing numbers: ${SPACING_MINIMUMS.titleToRoof * 100}% (it stands for a chimney)`, SPACING_MINIMUMS.titleToRoof === 0.02 ? 1 : 0, 1)
 const titleDown = checks(finished({ titleShiftY: 0.15 }), INFO)
 check('a title moved 15% down lies over the roof line: the check fails, and only that check', one(titleDown, 'title-clear-of-roof').ok === false && failing(titleDown).join() === 'title-clear-of-roof', warningsOf(titleDown))
+// The title starts at 117.4 + 0.22 x 122 = 144.24 px (11.27% of the card); 15% further down that is 26.27%
 check('   the warning says where the title ends, where the roof line is, and names the two sliders',
-  one(titleDown, 'title-clear-of-roof').note === "The title reaches down to 28% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down.",
+  one(titleDown, 'title-clear-of-roof').note === "The title reaches down to 26% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down.",
   one(titleDown, 'title-clear-of-roof').note)
 const titleTwoLines = checks(finished({ titleShiftY: 0.15 }), { ...INFO, titleLines: 2 })
-check('a title of two lines is measured to its last line', one(titleTwoLines, 'title-clear-of-roof').ok === false && one(titleTwoLines, 'title-clear-of-roof').note.startsWith('The title reaches down to 39% of the card and the roof line is at 26%.'), one(titleTwoLines, 'title-clear-of-roof').note)
-const houseLow = checks(finished({ roofAt: 0.12 }), INFO)
-check('a house moved down to 12% brings its roof line under the title: the same warning, from the other slider',
-  one(houseLow, 'title-clear-of-roof').ok === false && one(houseLow, 'title-clear-of-roof').note === "The title reaches down to 13% of the card and the roof line is at 12%. Move 'Title up/down' up or 'House height' down.",
+check('a title of two lines is measured to its last line (one line lower: 11.27% + 10.48% = 36.75%)', one(titleTwoLines, 'title-clear-of-roof').ok === false && one(titleTwoLines, 'title-clear-of-roof').note.startsWith('The title reaches down to 37% of the card and the roof line is at 26%.'), one(titleTwoLines, 'title-clear-of-roof').note)
+// Since v1.2.13.26 the title starts higher (2.5% below the top edge): its lowest ink is at 11.27% of the card,
+// so a roof line at 12% (the bottom of the "House height" slider) is too close to it but no longer under it.
+const houseLow = checks(finished({ roofAt: 0.1 }), INFO)
+check('a house moved down so far that its roof line (10%) lies under the title brings the same warning, from the other slider',
+  one(houseLow, 'title-clear-of-roof').ok === false && one(houseLow, 'title-clear-of-roof').note === "The title reaches down to 11% of the card and the roof line is at 10%. Move 'Title up/down' up or 'House height' down.",
   one(houseLow, 'title-clear-of-roof').note)
-const roofClose = checks(finished({ roofAt: 0.14 }), INFO)
-check('a roof line under the title, but too close: the warning says how little room is left',
-  one(roofClose, 'title-clear-of-roof').ok === false && one(roofClose, 'title-clear-of-roof').note === "The title reaches down to 13% of the card, only 1% above the roof line at 14%. Move 'Title up/down' up or 'House height' down.",
+const roofClose = checks(finished({ roofAt: 0.12 }), INFO)
+check('the roof line at 12%, the bottom of the "House height" slider, comes too close: the warning says how little room is left',
+  one(roofClose, 'title-clear-of-roof').ok === false && one(roofClose, 'title-clear-of-roof').note === "The title reaches down to 11% of the card, only 1% above the roof line at 12%. Move 'Title up/down' up or 'House height' down.",
   one(roofClose, 'title-clear-of-roof').note)
-const roofCloser = checks(finished({ roofAt: 0.136 }), INFO)
-check('   with less than 1% of room it says so',
-  one(roofCloser, 'title-clear-of-roof').ok === false && one(roofCloser, 'title-clear-of-roof').note === "The title reaches down to 13% of the card, less than 1% above the roof line at 14%. Move 'Title up/down' up or 'House height' down.",
+const roofCloser = checks(finished({ roofAt: 0.117 }), INFO)
+check('   with less than 1% of room (0.43%) it says so',
+  one(roofCloser, 'title-clear-of-roof').ok === false && one(roofCloser, 'title-clear-of-roof').note === "The title reaches down to 11% of the card, less than 1% above the roof line at 12%. Move 'Title up/down' up or 'House height' down.",
   one(roofCloser, 'title-clear-of-roof').note)
-const roofAlmost = checks(finished({ roofAt: 0.151 }), INFO)
-check('   with a little under 2% of room it is still a warning, and the room is not called "2%"',
-  one(roofAlmost, 'title-clear-of-roof').ok === false && one(roofAlmost, 'title-clear-of-roof').note === "The title reaches down to 13% of the card, not quite 2% above the roof line at 15%. Move 'Title up/down' up or 'House height' down.",
+const roofAlmost = checks(finished({ roofAt: 0.13 }), INFO)
+check('   with a little under 2% of room (1.73%) it is still a warning, and the room is not called "2%"',
+  one(roofAlmost, 'title-clear-of-roof').ok === false && one(roofAlmost, 'title-clear-of-roof').note === "The title reaches down to 11% of the card, not quite 2% above the roof line at 13%. Move 'Title up/down' up or 'House height' down.",
   one(roofAlmost, 'title-clear-of-roof').note)
-const roofLeast = checks(finished({ roofAt: 0.152 }), INFO)
-check('with 2% of room (the roof line at 15.2%) the check passes', one(roofLeast, 'title-clear-of-roof').ok === true && one(roofLeast, 'title-clear-of-roof').note === 'The title ends at 13% of the card, 2% above the roof line at 15%.', one(roofLeast, 'title-clear-of-roof').note)
+const roofJustShort = checks(finished({ roofAt: 0.1326 }), INFO)
+check('   1.99% of room is still a warning',
+  one(roofJustShort, 'title-clear-of-roof').ok === false && one(roofJustShort, 'title-clear-of-roof').note === "The title reaches down to 11% of the card, not quite 2% above the roof line at 13%. Move 'Title up/down' up or 'House height' down.",
+  one(roofJustShort, 'title-clear-of-roof').note)
+const roofLeast = checks(finished({ roofAt: 0.1327 }), INFO)
+check('with 2% of room (the roof line at 13.27%) the check passes', one(roofLeast, 'title-clear-of-roof').ok === true && one(roofLeast, 'title-clear-of-roof').note === 'The title ends at 11% of the card, 2% above the roof line at 13%.', one(roofLeast, 'title-clear-of-roof').note)
 
 console.log('   The check and the Spacing numbers measure the same gap')
 for (const [label, settings, lines] of [
@@ -233,6 +272,34 @@ check('   the warning names the two ways to fix it',
   one(band, 'nothing-off-card').note)
 const bandZoomed = checks({ house: HOUSE, plans: WIDE_PLANS, logo: LOGO, houseShiftX: 0.1, zoom: 1.2 }, { ...INFO, houseRoof: null })
 check('   the same shift with "House zoom" at 1.20: the picture is wide enough to reach both edges again, and the check passes', one(bandZoomed, 'nothing-off-card').ok === true, one(bandZoomed, 'nothing-off-card').note)
+
+console.log('   b (since v1.2.13.26). The title can also sit in the middle or at the right edge of the card: Left, Center or Right')
+const centre = (more = {}) => checks(finished({ titleAlign: 'center', ...more }), INFO)
+const right = (more = {}) => checks(finished({ titleAlign: 'right', ...more }), INFO)
+check('a title in the middle of the card does not run off it, nor does one at the right edge',
+  one(centre(), 'nothing-off-card').ok === true && one(right(), 'nothing-off-card').ok === true && one(centre(), 'nothing-off-card').note === 'The floor plans, the title and the house picture are inside the card.',
+  `${one(centre(), 'nothing-off-card').note} | ${one(right(), 'nothing-off-card').note}`)
+check('   shifted 10% to either side with "Title left/right", the title in the middle still passes',
+  [centre({ titleShiftX: 0.1 }), centre({ titleShiftX: -0.1 })].every((results) => one(results, 'nothing-off-card').ok === true))
+check('   the title at the right edge passes when it is shifted 10% to the left, or a little to the right (5%: it then ends 8 px inside the card)',
+  [right({ titleShiftX: -0.1 }), right({ titleShiftX: 0.05 })].every((results) => one(results, 'nothing-off-card').ok === true))
+check('   but shifted 10% to the right it ends 56 px beyond the right edge of the card, and is caught',
+  one(right({ titleShiftX: 0.1 }), 'nothing-off-card').ok === false && one(right({ titleShiftX: 0.1 }), 'nothing-off-card').note === "The title runs off the card. Move 'Title left/right'.",
+  one(right({ titleShiftX: 0.1 }), 'nothing-off-card').note)
+check('   at the ends of the slider: 20% to the right or 10% to the left the title in the middle still passes',
+  [centre({ titleShiftX: 0.2 }), centre({ titleShiftX: -0.1 })].every((results) => one(results, 'nothing-off-card').ok === true))
+check('a title in the middle whose middle is shifted off the card (60% to the right, or to the left) is caught',
+  one(centre({ titleShiftX: 0.6 }), 'nothing-off-card').ok === false && one(centre({ titleShiftX: -0.6 }), 'nothing-off-card').ok === false
+  && one(centre({ titleShiftX: -0.6 }), 'nothing-off-card').note === "The title runs off the card. Move 'Title left/right'.",
+  `${one(centre({ titleShiftX: 0.6 }), 'nothing-off-card').note} | ${one(centre({ titleShiftX: -0.6 }), 'nothing-off-card').note}`)
+check('   the warning names the slider to move', one(centre({ titleShiftX: 0.6 }), 'nothing-off-card').note === "The title runs off the card. Move 'Title left/right'.", one(centre({ titleShiftX: 0.6 }), 'nothing-off-card').note)
+check('a title at the right edge that is shifted far to the left (60%, past the middle of the card) is caught too',
+  one(right({ titleShiftX: -0.6 }), 'nothing-off-card').ok === false && one(right({ titleShiftX: -0.6 }), 'nothing-off-card').note === "The title runs off the card. Move 'Title left/right'.",
+  one(right({ titleShiftX: -0.6 }), 'nothing-off-card').note)
+check('a title moved 2% up is still on the card in every place (the capitals start 2.5% below the top edge)',
+  [centre({ titleShiftY: -0.02 }), right({ titleShiftY: -0.02 })].every((results) => one(results, 'nothing-off-card').ok === true))
+check('only the check of the card looks at the place of the title: the other four checks give the same answers wherever it sits',
+  ['center', 'right'].every((titleAlign) => JSON.stringify(checks(finished({ titleAlign }), INFO).map((entry) => [entry.id, entry.ok])) === JSON.stringify(good.map((entry) => [entry.id, entry.ok]))))
 
 console.log('   d. The roof is not cut off by a side of the card (a made-up picture: 400 x 400 px, white, with a dark bar from 7.5% to 92.5% of its width as the roof)')
 const PICTURE_WIDTH = 400
