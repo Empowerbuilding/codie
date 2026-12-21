@@ -200,3 +200,9 @@ whole areas.
 - **Checked on:** Michael's white sheet (two sizes), the hatched Apex sheet, and three catalog pages with a
   frame and a title block. A pool box joined to the plan by long lines stays on the catalog pages; the box
   and outline tools (section 11) remain for cutting such things off by hand.
+- **Sheets up to 2800 px are used at their own size** (v1.2.13.23). A larger sheet is made smaller first, and
+  every pixel of the small copy is the average of all the pixels of the sheet under it, so thin lines survive.
+  Until v1.2.13.22 the small copy was at most 2200 px and made of single picked pixels: on the catalog page
+  "Kitchen level 1" that lost the porch lines, and the plan came out narrower than in the picture Michael
+  approved. The page's code now gives the same cut-out as the reference, pixel for pixel, on all five sheets
+  at their own size.

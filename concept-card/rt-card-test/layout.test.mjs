@@ -100,7 +100,7 @@ check('plan width', big.plans[0].width, 1.6 * two.plans[0].width)
 check('plan top', big.plans[0].y, 1.6 * two.plans[0].y)
 check('plan bottom', big.plans[0].y + big.plans[0].height, 1.6 * 1126.4)
 check('title font size', big.title.fontSize, 195.2)
-check('title baseline', big.title.baseline, 1.6 * 111.4)
+check('title baseline', big.title.baseline, 1.6 * 141.4)
 check('title x', big.title.x, 1.6 * 72)
 check('title outline', big.title.outlineWidth, 1.6 * 1.9)
 check('title shadow blur', big.title.shadow.blur, 1.6 * 18.1)
@@ -117,7 +117,7 @@ check('house picture width', big.house.width, 1.6 * two.house.width)
 
 console.log('6. The title numbers on the 1280 card')
 check('title font size', two.title.fontSize, 122)
-check('title baseline (26 + 122 x 0.7)', two.title.baseline, 111.4)
+check('title baseline (56 + 122 x 0.7)', two.title.baseline, 141.4)
 check('title x', two.title.x, 72)
 
 /* ---------- 7. Sky above the house picture when the roof line is set low ---------- */
@@ -182,11 +182,11 @@ const titleRight = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo,
 check('titleShiftX 0.05 puts the title x at 72 + 0.05 x 1280 = 136 (64 px to the right)', titleRight.title.x, 72 + 0.05 * 1280)
 check('   and leaves the baseline where it was', titleRight.title.baseline - titleBefore.title.baseline, 0)
 const titleDown = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftY: 0.03 })
-check('titleShiftY 0.03 puts the baseline 0.03 x 1280 = 38.4 px lower than before (111.4 + 38.4 = 149.8)', titleDown.title.baseline, titleBefore.title.baseline + 0.03 * 1280)
+check('titleShiftY 0.03 puts the baseline 0.03 x 1280 = 38.4 px lower than before (141.4 + 38.4 = 149.8)', titleDown.title.baseline, titleBefore.title.baseline + 0.03 * 1280)
 check('   and leaves x where it was', titleDown.title.x - titleBefore.title.x, 0)
 const titleLeftUp = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftX: -0.1, titleShiftY: -0.02 })
 check('a negative titleShiftX moves the title to the left (-0.1 = 128 px: x is 72 - 128 = -56)', titleLeftUp.title.x, 72 - 128)
-check('a negative titleShiftY moves the title up (-0.02 = 25.6 px: baseline is 111.4 - 25.6 = 85.8)', titleLeftUp.title.baseline, 111.4 - 25.6)
+check('a negative titleShiftY moves the title up (-0.02 = 25.6 px: baseline is 141.4 - 25.6 = 85.8)', titleLeftUp.title.baseline, 141.4 - 25.6)
 // Everything about the title except its place, and everything else on the card, compared as text
 const restOfTitle = (title) => JSON.stringify({ fontSize: title.fontSize, outlineWidth: title.outlineWidth, font: title.font, shadow: title.shadow })
 const restOfCard = (layout) => JSON.stringify({ house: layout.house, plans: layout.plans, glowBlur: layout.glowBlur, logo: layout.logo })
@@ -197,7 +197,7 @@ check('nothing else on the card moves: house picture, floor plans and logo stay 
 
 console.log('   Without a title shift the title is where it was before the sliders existed')
 check('title x with no shift given', titleBefore.title.x, 72)
-check('title baseline with no shift given', titleBefore.title.baseline, 111.4)
+check('title baseline with no shift given', titleBefore.title.baseline, 141.4)
 const titleZero = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftX: 0, titleShiftY: 0 })
 check('a shift of 0 gives the same x as no shift', titleZero.title.x - titleBefore.title.x, 0)
 check('   and the same baseline', titleZero.title.baseline - titleBefore.title.baseline, 0)
@@ -206,10 +206,10 @@ check('the two default shifts are 0', DEFAULT_TITLE_SHIFT_X + DEFAULT_TITLE_SHIF
 console.log('   The same shifts on other card sizes: the shift is a share of this card, so it grows with the card')
 const bigShifted = computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans, logo, titleShiftX: 0.05, titleShiftY: 0.03 })
 check('on a 2048 card, titleShiftX 0.05 puts x at 1.6 x 72 + 0.05 x 2048 = 217.6', bigShifted.title.x, 1.6 * 72 + 0.05 * 2048)
-check('   and titleShiftY 0.03 puts the baseline at 1.6 x 111.4 + 0.03 x 2048 = 239.68', bigShifted.title.baseline, 1.6 * 111.4 + 0.03 * 2048)
+check('   and titleShiftY 0.03 puts the baseline at 1.6 x 141.4 + 0.03 x 2048 = 239.68', bigShifted.title.baseline, 1.6 * 141.4 + 0.03 * 2048)
 const previewShifted = computeLayout({ cardSize: 720, house: squarePicture, zoom: 1.0, roofAt: 0.26, titleShiftX: 0.1, titleShiftY: 0.05 })
 check('on the 720 px preview, a shift of 0.1 puts x at 72 x 720 / 1280 + 0.1 x 720 = 112.5', previewShifted.title.x, 72 * (720 / 1280) + 0.1 * 720)
-check('   and a shift of 0.05 puts the baseline at 111.4 x 720 / 1280 + 0.05 x 720 = 98.6625', previewShifted.title.baseline, 111.4 * (720 / 1280) + 0.05 * 720)
+check('   and a shift of 0.05 puts the baseline at 141.4 x 720 / 1280 + 0.05 x 720 = 98.6625', previewShifted.title.baseline, 141.4 * (720 / 1280) + 0.05 * 720)
 
 /* ---------- 10. The "Dark and glow" sliders ---------- */
 // The four sliders of the "Dark and glow" group set the size and the strength of the glow around each floor

@@ -89,6 +89,10 @@ console.log('2. Real sheets against the Python reference (the same steps in nump
   // the catalog page has a frame and a grey drawing area; it is 2700 px wide, so a copy 2200 px wide is used
   python('import sys\nfrom PIL import Image\nim = Image.open(sys.argv[1]).convert("RGB")\nim.resize((2200, round(im.height * 2200 / im.width)), Image.LANCZOS).save(sys.argv[2])', `${workspace}concept-card/rt-cutout-test/sheets/deubner.png`, `${build}deubner-2200.png`)
   sheets.push(['catalog page with a frame, a grey drawing area and a title block', `${build}deubner-2200.png`, 'catalog'])
+  // A catalog page at its own size (2700 px, so it is not made smaller). When the page made its small copy of
+  // single picked pixels (until v1.2.13.22), thin porch lines were lost on the way and this page came out
+  // 1992 px wide instead of 2413 px.
+  sheets.push(['catalog page at its own size, 2700 px wide', `${workspace}concept-card/rt-cutout-test/sheets/kitchen_l1.png`, 'kitchen'])
   for (const [label, path, tag] of sheets) {
     if (!existsSync(path)) {
       check(`${label}: the sheet is in ${path}`, false, 'file missing')
@@ -129,10 +133,29 @@ console.log('3. A large sheet (5400 px wide): it is made smaller first, and the 
     let clear = 0
     for (let i = 3; i < plan.rgba.length; i += 4) if (plan.rgba[i] < 16) clear++
     const share = clear / (plan.width * plan.height)
-    check('the cut-out is about 52% of the sheet wide and 91% tall (the plan without the title block, as the 2200 px copy gives it)', Math.abs(plan.width / width - 0.52) < 0.04 && Math.abs(plan.height / height - 0.91) < 0.05, `${plan.width}x${plan.height} of ${width}x${height}`)
-    check('about a third of the cut-out is transparent (the 2200 px copy of the same page gives 31%)', share > 0.24 && share < 0.40, `${(share * 100).toFixed(1)}% transparent`)
+    check('the cut-out is about 52% of the sheet wide and 91% tall (the plan without the title block, as the same page at 2700 px gives it)', Math.abs(plan.width / width - 0.52) < 0.04 && Math.abs(plan.height / height - 0.91) < 0.05, `${plan.width}x${plan.height} of ${width}x${height}`)
+    check('about a third of the cut-out is transparent (the same page at 2700 px gives 36%)', share > 0.24 && share < 0.40, `${(share * 100).toFixed(1)}% transparent`)
     check('it takes under 12 seconds', ms < 12000, `${ms} ms`)
-    check('the mask for the preview is the small copy: at most 2200 px on its longest side', Math.max(plan.footprintWidth, plan.footprintHeight) <= 2200, `${plan.footprintWidth}x${plan.footprintHeight}`)
+    check('the mask for the preview is the small copy: at most 2800 px on its longest side', Math.max(plan.footprintWidth, plan.footprintHeight) <= 2800, `${plan.footprintWidth}x${plan.footprintHeight}`)
+    // The same page at 2700 px (not made smaller): the plan must come out the same, whatever size the sheet has
+    const page = loadPng(`${workspace}concept-card/rt-cutout-test/sheets/deubner.png`, 'page-in')
+    const small = knockoutPlan(page.rgba, page.width, page.height)
+    let same = 0
+    let total = 0
+    for (let y = 0; y < small.height; y++) {
+      const y0 = Math.floor(y * plan.height / small.height)
+      const y1 = Math.max(y0 + 1, Math.floor((y + 1) * plan.height / small.height))
+      for (let x = 0; x < small.width; x++) {
+        const x0 = Math.floor(x * plan.width / small.width)
+        const x1 = Math.max(x0 + 1, Math.floor((x + 1) * plan.width / small.width))
+        let kept = 0
+        let count = 0
+        for (let by = y0; by < y1; by++) for (let bx = x0; bx < x1; bx++) { if (plan.rgba[(by * plan.width + bx) * 4 + 3] > 127) kept++; count++ }
+        total++
+        if (kept * 2 > count === small.rgba[(y * small.width + x) * 4 + 3] > 127) same++
+      }
+    }
+    check('the plan is the same as on the 2700 px copy of the page (99% or more of the pixels kept the same way)', same / total >= 0.99, `${(same / total * 100).toFixed(2)}%`)
   }
 }
 
