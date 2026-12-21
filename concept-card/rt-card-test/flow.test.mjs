@@ -1578,6 +1578,125 @@ if (saveButtons().some((text) => text.includes('Save to Library'))) {
   console.log('15 to 18 skipped: Save to Library and opening a saved card. This copy of the page is from before 2026-12-20 (git pull brings them).')
 }
 
+// Since v1.2.13.25 Step 3 has a layout check under the card preview (Michael, 2026-12-21: "maybe a qa step for the layout
+// of the card"): five checks, each with a plain warning that names the slider to move (src/lib/conceptCardQa.js; the maths
+// itself is tested by qa.test.mjs). Here the page is asked: is the block there, does it follow the sliders, and does a
+// warning name its slider. A house picture with a wide roof is added for the roof check: the roof of the usual pretend
+// house is narrow and is never cut off.
+console.log('19. Layout check: the five checks of the card, right under the preview')
+{
+  const block = () => document.querySelector('.cc-layout-check')
+  const firstLine = () => block()?.querySelector('.cc-sub-title')?.textContent
+  const lines = () => all('.cc-layout-check-list > li')
+  const names = () => lines().map((line) => line.children[1].firstChild.textContent)
+  const warnings = () => lines().filter((line) => line.classList.contains('cc-check-warn'))
+  const passed = () => lines().filter((line) => line.classList.contains('cc-check-ok'))
+  const marks = () => lines().map((line) => line.children[0].textContent).join('')
+  const warningText = (name) => warnings().find((line) => line.children[1].firstChild.textContent === name)?.children[1].children[0]?.textContent
+  const underLine = (name) => lines().find((line) => line.children[1].firstChild.textContent === name)?.children[1].children[0]?.textContent
+  const range = (label) => all('input[type=range]').find((input) => input.id === `cc-slider-${label.toLowerCase().replace(/\s+/g, '-')}`)
+  const setRange = async (label, value) => {
+    await act(async () => setInput(range(label), value))
+    await settle()
+  }
+  const FIVE = ['Floor plans start below the house base line', 'Floor plans end at about 88% and stay clear of the logo', 'Title stays clear of the roof and the chimney',
+    'Nothing runs off the card: house, plans and title', 'Two floor plans sit level with an even gap']
+  const addressOf = (settings) => `/concept-card?hero=https%3A%2F%2Fexample.com%2F${settings.hero || 'house.jpg'}&plan1=https%3A%2F%2Fexample.com%2Flevel1.png${settings.plan2 === false ? '' : '&plan2=https%3A%2F%2Fexample.com%2Flevel1.png'}&title=The%20Spur${settings.more || ''}`
+  const twoPlansCut = () => preview().plans.length === 2 && preview().houses.length === 1
+
+  await openPage()
+  check('the page as it opens has the layout check, as a block of its own under the card preview', Boolean(block()) && Boolean(document.querySelector('.cc-card-stage')))
+  check('   its first line is "Layout check", and it says that the checks fill in as the card does',
+    firstLine() === 'Layout check' && block()?.querySelector('.cc-slider-hint')?.textContent === 'The checks fill in as the house picture, the floor plans and the title are added.', block()?.textContent)
+  check('   and it has no line of checks yet', lines().length === 0, String(lines().length))
+  check('   nothing on the page is a warning', all('[role=alert]').length === 0 && block()?.querySelector('.cc-check-warn') === null)
+
+  // A finished card: a house picture, two floor plans of one sheet and a title
+  await openPage(addressOf({}))
+  await waitFor(twoPlansCut)
+  const stage = document.querySelector('.cc-card-stage')
+  check('the layout check lies directly under the card preview: after the preview, before the slider groups, in the same column as the preview',
+    placeInPage(block()) > placeInPage(stage) && placeInPage(block()) < placeInPage(document.querySelector('.cc-card-controls')) && block()?.parentElement === stage.parentElement,
+    `${placeInPage(stage)} < ${placeInPage(block())} < ${placeInPage(document.querySelector('.cc-card-controls'))}`)
+  check('on a finished card it shows five lines, one per check, with the names of the list, in its order',
+    lines().length === 5 && JSON.stringify(names()) === JSON.stringify(FIVE), JSON.stringify(names()))
+  check('   and its first line counts them: "Layout check: 5 of 5 pass"', firstLine() === 'Layout check: 5 of 5 pass', firstLine())
+  check('   every line has a check mark and the green of a passed check', marks() === '✓✓✓✓✓' && passed().length === 5 && warnings().length === 0, `${marks()} and ${warnings().length} warning(s)`)
+  check('   under the first check a short line says that the house base line is not placed yet',
+    underLine(FIVE[0]) === 'The house base line is not placed yet, so 52% of the card is assumed.', String(underLine(FIVE[0])))
+  check('   the other checks have no line under their names', FIVE.slice(1).every((name) => underLine(name) === undefined), JSON.stringify(FIVE.map(underLine)))
+  check('the layout check is not among the slider groups: the card controls still show their three groups and their blocks in order',
+    JSON.stringify([...cardControls().querySelectorAll('.cc-sub-title')].map((node) => node.textContent)) === JSON.stringify(['Positioning', 'Dark and glow', 'Spacing'])
+    && blockKinds().join(' | ') === 'title field | group "Positioning" | group "Dark and glow" | block "Spacing" | buttons',
+    blockKinds().join(' | '))
+
+  // The checks follow the sliders at once
+  await setRange('Floor plan height', 97)
+  check('"Floor plan height" at 97%: the check of the end of the floor plans fails at once, and its warning names the slider',
+    warnings().length === 1 && warningText(FIVE[1]) === "The floor plans end at 97%. The rule is 88%. Move 'Floor plan height' up. A floor plan comes too close to the logo.",
+    JSON.stringify(warnings().map((line) => line.textContent)))
+  check('   the first line counts the warnings: "Layout check: 1 warning"', firstLine() === 'Layout check: 1 warning', firstLine())
+  check('   the failed line has a warning mark and the amber of a warning, the others keep their check marks',
+    marks() === '✓⚠✓✓✓' && warnings()[0].classList.contains('cc-check') && warnings()[0].classList.contains('cc-check-warn'), marks())
+  await setRange('Title up/down', 15)
+  check('"Title up/down" at 15% down: the title check fails too, with a warning that names its two sliders, and the first line counts two',
+    warnings().length === 2 && warningText(FIVE[2]) === "The title reaches down to 28% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down." && firstLine() === 'Layout check: 2 warnings',
+    `${firstLine()} | ${warningText(FIVE[2])}`)
+  check('   the Spacing numbers say the same about the title and the roof (and about the floor plans, which still end at 97%)',
+    document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the title and the roof, the floor plans and the bottom edge. Move them apart before you use the card.',
+    document.querySelector('.cc-spacing [role=alert]')?.textContent)
+  await setRange('Title up/down', 0)
+  await setRange('Floor plan height', 88)
+  check('both sliders back: the warnings are gone and the first line reads "Layout check: 5 of 5 pass" again', warnings().length === 0 && firstLine() === 'Layout check: 5 of 5 pass' && document.querySelector('.cc-spacing [role=alert]') === null, firstLine())
+
+  // The house base line: placed with its slider, the check works from it and no longer speaks of an assumed value
+  await act(async () => setInput(document.getElementById('cc-house-base'), 60))
+  check('the base of the house placed at 60%, under the floor plans: the check fails and names the slider to move',
+    warnings().length === 1 && warningText(FIVE[0]) === "The floor plans start at 60% of the card, less than 1% below the house base line at 60%. Move 'Floor plan height' down or make the plans smaller.",
+    JSON.stringify(warnings().map((line) => line.textContent)))
+  check('   and the Spacing numbers agree: the gap from the house to the floor plans is too tight',
+    document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the house and the floor plans. Move them apart before you use the card.',
+    document.querySelector('.cc-spacing [role=alert]')?.textContent)
+  await act(async () => setInput(document.getElementById('cc-house-base'), 50))
+  check('the base moved up to 50%, above the floor plans: the check passes, with no line about an assumed value under it',
+    warnings().length === 0 && underLine(FIVE[0]) === undefined && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${underLine(FIVE[0])}`)
+
+  console.log('   A warning that names its slider when "Floor plan height" brings the floor plans up to the house base line')
+  // One floor plan half the card wide (planWidth=50). At 88% it starts 4% under the assumed base line at 52%.
+  // "Floor plan height" says where the floor plans end: a lower number moves them up, and the slider goes down to 84%.
+  await openPage(addressOf({ plan2: false, more: '&planWidth=50' }))
+  await waitFor(() => preview().plans.length === 1)
+  check('one floor plan half the card wide, ending at 88%: four checks, all passed (the check of two floor plans is left out)',
+    lines().length === 4 && warnings().length === 0 && firstLine() === 'Layout check: 4 of 4 pass', `${firstLine()} | ${JSON.stringify(names())}`)
+  await setRange('Floor plan height', 84)
+  check('"Floor plan height" at 84%: the floor plan starts right under the house base line, and the check fails',
+    warnings().length === 1 && warnings()[0].children[1].firstChild.textContent === FIVE[0], JSON.stringify(warnings().map((line) => line.textContent)))
+  check('   the warning says where the plan starts, and names the slider to move',
+    warningText(FIVE[0]) === "The floor plans start at 52% of the card, less than 1% below the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed. Move 'Floor plan height' down or make the plans smaller.",
+    String(warningText(FIVE[0])))
+  check('   the first line reads "Layout check: 1 warning"', firstLine() === 'Layout check: 1 warning', firstLine())
+  await setRange('Floor plan height', 88)
+  check('back at 88% the warning is gone', warnings().length === 0 && firstLine() === 'Layout check: 4 of 4 pass', firstLine())
+
+  console.log('   The ends of the roof are read from the house picture when it is loaded, and the roof check uses them')
+  // A house picture whose roof spans 85% of the picture (a dark bar from 7.5% to 92.5% of its width, on the rows where the
+  // usual pretend house has its roof band). At zoom 1.00 the roof keeps 7.5% of the card from each side; at zoom 1.30 it is cut.
+  patterns.wideRoof = (w, h) => paint(w, h, (x, y) => (y < h * 0.25 ? 200 : y < h * 0.35 && x > w * 0.075 && x < w * 0.925 ? 20 : 150))
+  pictures.set('https://example.com/wideroof.jpg', { kind: 'wideRoof', width: 400, height: 400 })
+  await openPage(addressOf({ hero: 'wideroof.jpg', more: '&zoom=1.3' }))
+  await waitFor(twoPlansCut)
+  check('a house picture with a wide roof at zoom 1.30: the roof reaches both sides of the card, and the warning names the slider to lower',
+    warnings().length === 1 && warningText(FIVE[3]) === "The roof reaches both edges of the card, so the house is cut off on both sides. Lower 'House zoom'.",
+    JSON.stringify(warnings().map((line) => line.textContent)))
+  await setRange('House zoom', 1)
+  check('   at zoom 1.00 the roof keeps clear of both sides: the warning is gone', warnings().length === 0 && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${JSON.stringify(warnings().map((line) => line.textContent))}`)
+  await setRange('House left/right', 8)
+  check('   moving "House left/right" to 8% right brings the roof to the right edge: the warning names both sliders',
+    warningText(FIVE[3]) === "The house picture leaves an empty band at the side of the card. Move 'House left/right' back to the middle or raise 'House zoom'. The roof reaches the right edge of the card, so the house is cut off there. Lower 'House zoom' or move 'House left/right' back to the middle.",
+    String(warningText(FIVE[3])))
+  check('no notice came up while the checks changed', notice().length === 0, notice().join(' | '))
+}
+
 console.log('')
 console.log(failures === 0 ? 'Every page check passed.' : `${failures} page check(s) failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

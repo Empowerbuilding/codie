@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs every check of the Concept Card page that works without a browser.
 #   sh run.sh            all of them
-#   sh run.sh <step>     one step: layout | paint | cut | boxcut | knockout | smoke | library | flow | syntax
+#   sh run.sh <step>     one step: layout | qa | paint | cut | boxcut | knockout | smoke | library | flow | syntax
 TEST=/home/node/.openclaw/workspace/concept-card/rt-card-test
 REPO=/home/node/.openclaw/workspace/repos/render-tool
 cd "$TEST"
@@ -14,6 +14,11 @@ want() { [ "$step" = "$1" ] || [ "$step" = all ]; }
 if want layout; then
   echo "== layout maths of the card (plan and house boxes, title, logo) =="
   node layout.test.mjs || status=1
+  echo
+fi
+if want qa; then
+  echo "== the layout check: five checks of the card's layout, each with a plain warning (v1.2.13.25) =="
+  node qa.test.mjs || status=1
   echo
 fi
 if want paint; then
@@ -56,13 +61,13 @@ if want syntax; then
   for f in src/pages/ConceptCard.jsx src/pages/Library.jsx src/App.jsx; do
     "$REPO/node_modules/.bin/esbuild" "$REPO/$f" --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null > /dev/null && echo "OK $f"
   done
-  for f in src/lib/conceptCardLayout.js src/lib/conceptCardPaint.js src/lib/conceptCardRender.js src/lib/conceptCardCut.js src/lib/floorplanBoxCut.js src/lib/floorplanKnockout.js src/lib/floorplanCutout.worker.js; do
+  for f in src/lib/conceptCardLayout.js src/lib/conceptCardQa.js src/lib/conceptCardPaint.js src/lib/conceptCardRender.js src/lib/conceptCardCut.js src/lib/floorplanBoxCut.js src/lib/floorplanKnockout.js src/lib/floorplanCutout.worker.js; do
     node --check "$REPO/$f" && echo "OK $f"
   done
 fi
 
 case "$step" in
-  layout|paint|cut|boxcut|knockout|smoke|library|flow|syntax|all) ;;
+  layout|qa|paint|cut|boxcut|knockout|smoke|library|flow|syntax|all) ;;
   *) echo "unknown step: $step"; exit 1 ;;
 esac
 exit $status

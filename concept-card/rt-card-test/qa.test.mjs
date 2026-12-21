@@ -1,0 +1,335 @@
+// Layout check test for the Concept Card page.
+//
+//   node qa.test.mjs        (run.sh does this, step "qa")
+//
+// It imports the layout maths and the layout check straight from the repo and
+// runs the five checks on made-up cards: layouts from computeLayout with chosen
+// settings, and for the roof a made-up picture (a dark bar standing for the roof,
+// as raw RGBA).
+import { computeLayout, computeSpacing, SPACING_MINIMUMS } from '../../repos/render-tool/src/lib/conceptCardLayout.js'
+import { checkLayout, findRoof, roofSides, isRoofDark, ASSUMED_HOUSE_BASE } from '../../repos/render-tool/src/lib/conceptCardQa.js'
+
+let failures = 0
+let passes = 0
+function check(name, condition, detail = '') {
+  if (condition) passes++
+  else failures++
+  console.log(`  ${condition ? 'ok      ' : 'WRONG   '}  ${name}${condition || detail === '' ? '' : `   ${detail}`}`)
+}
+
+const NAMES = [
+  'Floor plans start below the house base line',
+  'Floor plans end at about 88% and stay clear of the logo',
+  'Title stays clear of the roof and the chimney',
+  'Nothing runs off the card: house, plans and title',
+  'Two floor plans sit level with an even gap',
+]
+const IDS = ['plans-below-house', 'plans-end-and-logo', 'title-clear-of-roof', 'nothing-off-card', 'two-plans-level']
+
+/** The checks of a card: the layout is made from `settings`, and `info` says what the layout does not hold. */
+function checks(settings, info = {}) {
+  return checkLayout(computeLayout(settings), info)
+}
+/** One check of the results, by its id. */
+const one = (results, id) => results.find((entry) => entry.id === id)
+/** The ids of the results, in order. */
+const ids = (results) => results.map((entry) => entry.id)
+/** The ids of the results that fail. */
+const failing = (results) => results.filter((entry) => !entry.ok).map((entry) => entry.id)
+/** The text of every warning of the results. */
+const warningsOf = (results) => results.filter((entry) => !entry.ok).map((entry) => entry.note).join(' | ')
+
+/* The parts of a finished card: a square house picture with its roof line a fifth of the way down, two wide floor plans,
+   the logo, a one-line title, and the roof of the picture (the left and the right end of its roof line, as shares of the picture). */
+const HOUSE = { width: 1280, height: 1280, roofRow: 256 }
+const WIDE_PLANS = [{ width: 1622, height: 886 }, { width: 1622, height: 886 }]
+const TALL_PLANS = [{ width: 165, height: 175 }, { width: 165, height: 175 }] // two plans that are taller than they are wide
+const LOGO = { width: 1031, height: 500 }
+const INFO = { hasTitle: true, titleLines: 1, houseBase: 0.52, houseRoof: { row: 0.2, left: 0.075, right: 0.925 } }
+const finished = (settings = {}) => ({ house: HOUSE, plans: WIDE_PLANS, logo: LOGO, ...settings })
+
+/* ---------- 1. A good card passes every check ---------- */
+console.log('1. A good card: five checks, all passed')
+const good = checks(finished(), INFO)
+check('the five checks are there, in the order of the list', JSON.stringify(ids(good)) === JSON.stringify(IDS), JSON.stringify(ids(good)))
+check('each has the name of the list', JSON.stringify(good.map((entry) => entry.name)) === JSON.stringify(NAMES), JSON.stringify(good.map((entry) => entry.name)))
+check('all five pass', good.length === 5 && good.every((entry) => entry.ok === true), warningsOf(good))
+check('each check says what it found', good.every((entry) => typeof entry.note === 'string' && entry.note.length > 20), JSON.stringify(good.map((entry) => entry.note)))
+check('the floor plans start 12% below the house base line at 52%', one(good, 'plans-below-house').note === 'The floor plans start at 64% of the card, 12% below the house base line at 52%.', one(good, 'plans-below-house').note)
+check('the floor plans end at 88% and stay clear of the logo', one(good, 'plans-end-and-logo').note === 'The floor plans end at 88% of the card and stay clear of the logo.', one(good, 'plans-end-and-logo').note)
+check('the title ends 13% above the roof line at 26%', one(good, 'title-clear-of-roof').note === 'The title ends at 13% of the card, 13% above the roof line at 26%.', one(good, 'title-clear-of-roof').note)
+check('nothing runs off the card', one(good, 'nothing-off-card').note === 'The floor plans, the title and the house picture are inside the card.', one(good, 'nothing-off-card').note)
+check('the two floor plans have 3% of the card between them', one(good, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.', one(good, 'two-plans-level').note)
+check('a passed check has no extra line when there is nothing to add', good.every((entry) => entry.hint === undefined), JSON.stringify(good.map((entry) => entry.hint)))
+const goodNotPlaced = checks(finished(), { ...INFO, houseBase: null })
+check('with the house base line not placed, the check works from 52% and says so in its note',
+  one(goodNotPlaced, 'plans-below-house').ok === true && one(goodNotPlaced, 'plans-below-house').note === 'The floor plans start at 64% of the card, 12% below the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed.',
+  one(goodNotPlaced, 'plans-below-house').note)
+check('   and shows a short extra line under its name', one(goodNotPlaced, 'plans-below-house').hint === 'The house base line is not placed yet, so 52% of the card is assumed.', one(goodNotPlaced, 'plans-below-house').hint)
+check('52% is the value the page assumes for the base until it is placed', ASSUMED_HOUSE_BASE === 0.52 ? 1 : 0, 1)
+
+console.log('   A check that cannot be made yet is left out')
+check('an empty card has no checks at all', checkLayout(computeLayout({ logo: LOGO }), {}).length === 0, JSON.stringify(checkLayout(computeLayout({ logo: LOGO }), {})))
+const titleAlone = checks({ logo: LOGO }, { hasTitle: true, titleLines: 1 })
+check('a card with a title but no house picture and no floor plans has only the check of the card (the title check needs a roof)',
+  JSON.stringify(ids(titleAlone)) === JSON.stringify(['nothing-off-card']) && titleAlone[0].ok === true && titleAlone[0].note === 'The title is inside the card.', JSON.stringify(titleAlone))
+check('   and a title that starts off the card is caught there too', one(checks({ logo: LOGO, titleShiftX: -0.1 }, { hasTitle: true, titleLines: 1 }), 'nothing-off-card').note === "The title runs off the card. Move 'Title left/right'.")
+const houseOnly = checks({ house: HOUSE }, {})
+check('a house picture alone gives the check of the house picture, and nothing else', JSON.stringify(ids(houseOnly)) === JSON.stringify(['nothing-off-card']) && houseOnly[0].ok === true && houseOnly[0].note === 'The house picture is inside the card.', JSON.stringify(houseOnly))
+const titleOnly = checks({ house: HOUSE }, { hasTitle: true, titleLines: 1 })
+check('a house picture and a title give the title check and the check of the card, and no floor plan check',
+  JSON.stringify(ids(titleOnly)) === JSON.stringify(['title-clear-of-roof', 'nothing-off-card']) && titleOnly.every((entry) => entry.ok) && titleOnly[1].note === 'The title and the house picture are inside the card.',
+  JSON.stringify(titleOnly))
+const onePlan = checks({ house: HOUSE, plans: [WIDE_PLANS[0]], logo: LOGO, planWidth: 0.55 }, INFO)
+check('one floor plan gives four checks: the check of two floor plans is left out', JSON.stringify(ids(onePlan)) === JSON.stringify(IDS.slice(0, 4)) && onePlan.every((entry) => entry.ok), warningsOf(onePlan))
+const noLogo = checks({ house: HOUSE, plans: WIDE_PLANS }, INFO)
+check('without a logo the floor plans still pass the check of the logo (that part is skipped)', one(noLogo, 'plans-end-and-logo').ok === true && one(noLogo, 'plans-end-and-logo').note === 'The floor plans end at 88% of the card.', one(noLogo, 'plans-end-and-logo').note)
+const noRoof = checks(finished(), { ...INFO, houseRoof: null })
+check('a house picture that shows no roof line still passes: the roof part is skipped', noRoof.length === 5 && noRoof.every((entry) => entry.ok), warningsOf(noRoof))
+const noTitle = checks(finished(), { ...INFO, hasTitle: false })
+check('without a title the title check is left out, and the title is not looked for at the edge of the card', JSON.stringify(ids(noTitle)) === JSON.stringify(IDS.filter((id) => id !== 'title-clear-of-roof')) && noTitle.every((entry) => entry.ok) && one(noTitle, 'nothing-off-card').note === 'The floor plans and the house picture are inside the card.', JSON.stringify(noTitle))
+
+/* ---------- 2. Floor plans start below the house base line ---------- */
+console.log('2. Floor plans start below the house base line')
+check(`the least room is the one of the Spacing numbers: ${SPACING_MINIMUMS.houseToPlans * 100}%`, SPACING_MINIMUMS.houseToPlans === 0.02 ? 1 : 0, 1)
+const above = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: null })
+check('two tall floor plans start above the base line: the check fails, and only that check',
+  one(above, 'plans-below-house').ok === false && failing(above).join() === 'plans-below-house', warningsOf(above))
+check("   the warning says where the plans start, where the base line is, and names the slider to move (the base line is not placed yet)",
+  one(above, 'plans-below-house').note === "The floor plans start at 41% of the card, above the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed. Move 'Floor plan height' down or make the plans smaller.",
+  one(above, 'plans-below-house').note)
+const abovePlaced = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: 0.6 })
+check('with the base line placed at 60%, the warning works from that line and no longer speaks of an assumed value',
+  one(abovePlaced, 'plans-below-house').note === "The floor plans start at 41% of the card, above the house base line at 60%. Move 'Floor plan height' down or make the plans smaller.",
+  one(abovePlaced, 'plans-below-house').note)
+const underBase = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: 0.4 })
+check('a base line placed just under the floor plans leaves too little room: a warning',
+  one(underBase, 'plans-below-house').ok === false && one(underBase, 'plans-below-house').note === "The floor plans start at 41% of the card, only 1% below the house base line at 40%. Move 'Floor plan height' down or make the plans smaller.",
+  one(underBase, 'plans-below-house').note)
+const almost = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: 0.395 })
+check('just under the least room the warning does not call the room "2%"',
+  one(almost, 'plans-below-house').ok === false && one(almost, 'plans-below-house').note === "The floor plans start at 41% of the card, not quite 2% below the house base line at 40%. Move 'Floor plan height' down or make the plans smaller.",
+  one(almost, 'plans-below-house').note)
+const roomy = checks({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: 0.39 })
+check('with the least room of 2% the check passes', one(roomy, 'plans-below-house').ok === true && one(roomy, 'plans-below-house').note === 'The floor plans start at 41% of the card, 2% below the house base line at 39%.', one(roomy, 'plans-below-house').note)
+// "Floor plan height" moves the floor plans: 84% is the bottom of the slider and 97% its top
+const TALL_PLAN = { width: 1000, height: 631 } // as tall as the plan of the page test (its height is 63% of its width)
+const at88 = checks({ house: HOUSE, plans: [TALL_PLAN], logo: LOGO, planWidth: 0.5 }, { ...INFO, houseBase: null })
+check('one plan half the card wide ends at 88%: it starts 4% below the base line and passes', one(at88, 'plans-below-house').ok === true && one(at88, 'plans-below-house').note.startsWith('The floor plans start at 56% of the card, 4% below the house base line at 52%.'), one(at88, 'plans-below-house').note)
+const at84 = checks({ house: HOUSE, plans: [TALL_PLAN], logo: LOGO, planWidth: 0.5, planBottom: 0.84 }, { ...INFO, houseBase: null })
+check('the same plan with "Floor plan height" at 84%: it starts right under the base line, and the check fails',
+  one(at84, 'plans-below-house').ok === false && one(at84, 'plans-below-house').note === "The floor plans start at 52% of the card, less than 1% below the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed. Move 'Floor plan height' down or make the plans smaller.",
+  one(at84, 'plans-below-house').note)
+const at97 = checks({ house: HOUSE, plans: [TALL_PLAN], logo: LOGO, planWidth: 0.5, planBottom: 0.97 }, { ...INFO, houseBase: null })
+check('the same plan with "Floor plan height" at 97%: it starts further down and passes', one(at97, 'plans-below-house').ok === true && one(at97, 'plans-below-house').note.startsWith('The floor plans start at 65% of the card, 13% below the house base line at 52%.'), one(at97, 'plans-below-house').note)
+
+console.log('   The check and the Spacing numbers measure the same gap, once the base line is placed')
+for (const [label, planList, base] of [
+  ['plans below the line', WIDE_PLANS, 0.52],
+  ['plans above the line', TALL_PLANS, 0.52],
+  ['plans right under the line', TALL_PLANS, 0.4],
+  ['just under the least room', TALL_PLANS, 0.395],
+  ['the least room', TALL_PLANS, 0.39],
+]) {
+  const layout = computeLayout({ house: HOUSE, plans: planList, logo: LOGO })
+  const info = { ...INFO, houseBase: base }
+  const spacing = computeSpacing(layout, info)
+  const result = one(checkLayout(layout, info), 'plans-below-house')
+  const gap = (Math.min(...layout.plans.map((box) => box.y)) - base * layout.cardSize) / layout.cardSize
+  check(`${label} (${Math.round(gap * 1000) / 10}%): the Spacing numbers ${spacing.tooTight.includes('houseToPlans') ? 'call it' : 'do not call it'} too tight, and the check ${result.ok ? 'passes' : 'fails'}`,
+    spacing.tooTight.includes('houseToPlans') === !result.ok && Math.abs(spacing.houseToPlans - gap) < 1e-12, `${spacing.houseToPlans} and ${result.ok}`)
+}
+
+/* ---------- 3. Floor plans end at about 88% and stay clear of the logo ---------- */
+console.log('3. Floor plans end at about 88% and stay clear of the logo')
+const tooLow = checks(finished({ planBottom: 0.97 }), INFO)
+check('floor plans that end at 97% are too low: the check fails, and only that check', one(tooLow, 'plans-end-and-logo').ok === false && failing(tooLow).join() === 'plans-end-and-logo', warningsOf(tooLow))
+check('   the warning gives the rule, names the slider to move, and says that a plan is now too close to the logo',
+  one(tooLow, 'plans-end-and-logo').note === "The floor plans end at 97%. The rule is 88%. Move 'Floor plan height' up. A floor plan comes too close to the logo.",
+  one(tooLow, 'plans-end-and-logo').note)
+const tooHigh = checks(finished({ planBottom: 0.8 }), INFO)
+check('floor plans that end at 80% are too high: the warning names the slider and the other direction',
+  one(tooHigh, 'plans-end-and-logo').ok === false && one(tooHigh, 'plans-end-and-logo').note === "The floor plans end at 80%. The rule is 88%. Move 'Floor plan height' down.",
+  one(tooHigh, 'plans-end-and-logo').note)
+for (const bottom of [0.84, 0.88, 0.92]) {
+  const result = one(checks(finished({ planBottom: bottom }), INFO), 'plans-end-and-logo')
+  check(`floor plans that end at ${Math.round(bottom * 100)}% are within 84% to 92%: the check passes`, result.ok === true && result.note === `The floor plans end at ${Math.round(bottom * 100)}% of the card and stay clear of the logo.`, result.note)
+}
+const TALL_LOGO = { width: 128, height: 500 } // a logo as tall as its box is wide: its top reaches up to 60% of the card
+const besideLogo = checks({ house: HOUSE, plans: [WIDE_PLANS[0]], logo: TALL_LOGO, planWidth: 0.55, planShiftX: -0.1 }, INFO)
+const besideLogoLayout = computeLayout({ house: HOUSE, plans: [WIDE_PLANS[0]], logo: TALL_LOGO, planWidth: 0.55, planShiftX: -0.1 })
+check('a floor plan moved next to the logo (its left edge at the right edge of the logo) is warned about also when the plans end at 88%',
+  one(besideLogo, 'plans-end-and-logo').ok === false && one(besideLogo, 'plans-end-and-logo').note === "A floor plan comes too close to the logo. Move 'Floor plan height' up.",
+  `plan x ${besideLogoLayout.plans[0].x}, logo ${JSON.stringify(besideLogoLayout.logo)}; ${one(besideLogo, 'plans-end-and-logo').note}`)
+const besideLogoAway = checks({ house: HOUSE, plans: [WIDE_PLANS[0]], logo: TALL_LOGO, planWidth: 0.55, planShiftX: -0.09 }, INFO)
+check('one percent further from the logo the check passes (the least distance is 1% of the card)', one(besideLogoAway, 'plans-end-and-logo').ok === true, one(besideLogoAway, 'plans-end-and-logo').note)
+
+/* ---------- 4. Title stays clear of the roof and the chimney ---------- */
+console.log('4. Title stays clear of the roof and the chimney')
+check(`the least room is the one of the Spacing numbers: ${SPACING_MINIMUMS.titleToRoof * 100}% (it stands for a chimney)`, SPACING_MINIMUMS.titleToRoof === 0.02 ? 1 : 0, 1)
+const titleDown = checks(finished({ titleShiftY: 0.15 }), INFO)
+check('a title moved 15% down lies over the roof line: the check fails, and only that check', one(titleDown, 'title-clear-of-roof').ok === false && failing(titleDown).join() === 'title-clear-of-roof', warningsOf(titleDown))
+check('   the warning says where the title ends, where the roof line is, and names the two sliders',
+  one(titleDown, 'title-clear-of-roof').note === "The title reaches down to 28% of the card and the roof line is at 26%. Move 'Title up/down' up or 'House height' down.",
+  one(titleDown, 'title-clear-of-roof').note)
+const titleTwoLines = checks(finished({ titleShiftY: 0.15 }), { ...INFO, titleLines: 2 })
+check('a title of two lines is measured to its last line', one(titleTwoLines, 'title-clear-of-roof').ok === false && one(titleTwoLines, 'title-clear-of-roof').note.startsWith('The title reaches down to 39% of the card and the roof line is at 26%.'), one(titleTwoLines, 'title-clear-of-roof').note)
+const houseLow = checks(finished({ roofAt: 0.12 }), INFO)
+check('a house moved down to 12% brings its roof line under the title: the same warning, from the other slider',
+  one(houseLow, 'title-clear-of-roof').ok === false && one(houseLow, 'title-clear-of-roof').note === "The title reaches down to 13% of the card and the roof line is at 12%. Move 'Title up/down' up or 'House height' down.",
+  one(houseLow, 'title-clear-of-roof').note)
+const roofClose = checks(finished({ roofAt: 0.14 }), INFO)
+check('a roof line under the title, but too close: the warning says how little room is left',
+  one(roofClose, 'title-clear-of-roof').ok === false && one(roofClose, 'title-clear-of-roof').note === "The title reaches down to 13% of the card, only 1% above the roof line at 14%. Move 'Title up/down' up or 'House height' down.",
+  one(roofClose, 'title-clear-of-roof').note)
+const roofCloser = checks(finished({ roofAt: 0.136 }), INFO)
+check('   with less than 1% of room it says so',
+  one(roofCloser, 'title-clear-of-roof').ok === false && one(roofCloser, 'title-clear-of-roof').note === "The title reaches down to 13% of the card, less than 1% above the roof line at 14%. Move 'Title up/down' up or 'House height' down.",
+  one(roofCloser, 'title-clear-of-roof').note)
+const roofAlmost = checks(finished({ roofAt: 0.151 }), INFO)
+check('   with a little under 2% of room it is still a warning, and the room is not called "2%"',
+  one(roofAlmost, 'title-clear-of-roof').ok === false && one(roofAlmost, 'title-clear-of-roof').note === "The title reaches down to 13% of the card, not quite 2% above the roof line at 15%. Move 'Title up/down' up or 'House height' down.",
+  one(roofAlmost, 'title-clear-of-roof').note)
+const roofLeast = checks(finished({ roofAt: 0.152 }), INFO)
+check('with 2% of room (the roof line at 15.2%) the check passes', one(roofLeast, 'title-clear-of-roof').ok === true && one(roofLeast, 'title-clear-of-roof').note === 'The title ends at 13% of the card, 2% above the roof line at 15%.', one(roofLeast, 'title-clear-of-roof').note)
+
+console.log('   The check and the Spacing numbers measure the same gap')
+for (const [label, settings, lines] of [
+  ['the title high', {}, 1],
+  ['the title moved down', { titleShiftY: 0.15 }, 1],
+  ['the house moved down', { roofAt: 0.12 }, 1],
+  ['two lines', { titleShiftY: 0.02 }, 2],
+  ['the title just clear', { roofAt: 0.152 }, 1],
+  ['the title not quite clear', { roofAt: 0.151 }, 1],
+]) {
+  const layout = computeLayout(finished(settings))
+  const info = { ...INFO, titleLines: lines }
+  const spacing = computeSpacing(layout, info)
+  const result = one(checkLayout(layout, info), 'title-clear-of-roof')
+  check(`${label}: the Spacing numbers ${spacing.tooTight.includes('titleToRoof') ? 'call it' : 'do not call it'} too tight, and the check ${result.ok ? 'passes' : 'fails'}`,
+    spacing.tooTight.includes('titleToRoof') === !result.ok, `${spacing.titleToRoof} and ${result.ok}`)
+}
+
+/* ---------- 5. Nothing runs off the card ---------- */
+console.log('5. Nothing runs off the card, in its four parts')
+const planOff = checks(finished({ planShiftX: 0.1 }), INFO)
+check('a. two floor plans moved 10% to the right: the right one runs off the card', one(planOff, 'nothing-off-card').ok === false && failing(planOff).join() === 'nothing-off-card', warningsOf(planOff))
+check('   the warning names the two ways to fix it',
+  one(planOff, 'nothing-off-card').note === "A floor plan runs off the card. Move 'Floor plans left/right' or make the plans smaller.",
+  one(planOff, 'nothing-off-card').note)
+const planOffLeft = checks({ house: HOUSE, plans: [WIDE_PLANS[0]], logo: LOGO, planWidth: 0.85, planShiftX: -0.1 }, INFO)
+check('   a single wide plan moved to the left runs off the card too', one(planOffLeft, 'nothing-off-card').note === "A floor plan runs off the card. Move 'Floor plans left/right' or make the plans smaller.", one(planOffLeft, 'nothing-off-card').note)
+const titleOff = checks(finished({ titleShiftX: -0.1 }), INFO)
+check('b. a title moved 10% to the left starts off the card (at -56 px on a 1280 px card)', computeLayout(finished({ titleShiftX: -0.1 })).title.x === -56 && one(titleOff, 'nothing-off-card').ok === false, String(computeLayout(finished({ titleShiftX: -0.1 })).title.x))
+check('   the warning names the slider to move', one(titleOff, 'nothing-off-card').note === "The title runs off the card. Move 'Title left/right'.", one(titleOff, 'nothing-off-card').note)
+const titleRight = checks(finished({ titleShiftX: 0.2 }), INFO)
+check('   a title moved 20% to the right (the top of the slider) still has room: it passes', one(titleRight, 'nothing-off-card').ok === true, one(titleRight, 'nothing-off-card').note)
+const titleUp = checks(finished({ titleShiftY: -0.02 }), INFO)
+check('   a title moved 2% up (the top of the slider) is still below the top edge of the card', one(titleUp, 'nothing-off-card').ok === true, one(titleUp, 'nothing-off-card').note)
+const band = checks({ house: HOUSE, plans: WIDE_PLANS, logo: LOGO, houseShiftX: 0.1 }, { ...INFO, houseRoof: null })
+check('c. the house picture moved 10% sideways at zoom 1.00 no longer reaches the left edge of the card', computeLayout({ house: HOUSE, houseShiftX: 0.1 }).house.x === 128 && one(band, 'nothing-off-card').ok === false && failing(band).join() === 'nothing-off-card', warningsOf(band))
+check('   the warning names the two ways to fix it',
+  one(band, 'nothing-off-card').note === "The house picture leaves an empty band at the side of the card. Move 'House left/right' back to the middle or raise 'House zoom'.",
+  one(band, 'nothing-off-card').note)
+const bandZoomed = checks({ house: HOUSE, plans: WIDE_PLANS, logo: LOGO, houseShiftX: 0.1, zoom: 1.2 }, { ...INFO, houseRoof: null })
+check('   the same shift with "House zoom" at 1.20: the picture is wide enough to reach both edges again, and the check passes', one(bandZoomed, 'nothing-off-card').ok === true, one(bandZoomed, 'nothing-off-card').note)
+
+console.log('   d. The roof is not cut off by a side of the card (a made-up picture: 400 x 400 px, white, with a dark bar from 7.5% to 92.5% of its width as the roof)')
+const PICTURE_WIDTH = 400
+const PICTURE_HEIGHT = 400
+const picture = new Uint8ClampedArray(PICTURE_WIDTH * PICTURE_HEIGHT * 4).fill(255)
+const ROOF_LEFT = 30 // 7.5% of 400
+const ROOF_RIGHT = 369 // the last dark column: 92.5% of 400
+for (let row = 100; row < 200; row++) {
+  for (let column = ROOF_LEFT; column <= ROOF_RIGHT; column++) {
+    const offset = (row * PICTURE_WIDTH + column) * 4
+    picture[offset] = picture[offset + 1] = picture[offset + 2] = 20 // nearly black
+  }
+}
+const roof = findRoof(picture, PICTURE_WIDTH, PICTURE_HEIGHT)
+check('the roof line of the picture is the first dark row (100), found with the rule of findRoofRow', roof && roof.row === 100, JSON.stringify(roof))
+check('the ends of the roof on that row are its first and its last dark pixel (30 and 369)', roof && roof.left === ROOF_LEFT && roof.right === ROOF_RIGHT, JSON.stringify(roof))
+check('the pixels at both ends are dark by the rule of findRoofRow, and the ones just outside are not',
+  isRoofDark(picture, (100 * PICTURE_WIDTH + ROOF_LEFT) * 4) && isRoofDark(picture, (100 * PICTURE_WIDTH + ROOF_RIGHT) * 4) && !isRoofDark(picture, (100 * PICTURE_WIDTH + ROOF_LEFT - 1) * 4) && !isRoofDark(picture, (100 * PICTURE_WIDTH + ROOF_RIGHT + 1) * 4))
+check('   a see-through pixel is never dark, and grey 75 is not dark either',
+  isRoofDark(new Uint8ClampedArray([0, 0, 0, 127]), 0) === false && isRoofDark(new Uint8ClampedArray([74, 74, 74, 255]), 0) === true && isRoofDark(new Uint8ClampedArray([75, 75, 75, 255]), 0) === false && isRoofDark(new Uint8ClampedArray([76, 76, 76, 255]), 0) === false)
+check('roofSides gives the same ends for a row it is given, and null for a row without dark pixels', JSON.stringify(roofSides(picture, PICTURE_WIDTH, 150)) === JSON.stringify({ left: ROOF_LEFT, right: ROOF_RIGHT }) && roofSides(picture, PICTURE_WIDTH, 250) === null)
+const roofPicture = { width: PICTURE_WIDTH, height: PICTURE_HEIGHT, roofRow: roof.row }
+const roofInfo = { ...INFO, houseRoof: { row: roof.row / PICTURE_HEIGHT, left: roof.left / PICTURE_WIDTH, right: roof.right / PICTURE_WIDTH } }
+const roofAt = (zoom, settings = {}, info = roofInfo) => checks({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom, ...settings }, info)
+check('at zoom 1.00 the roof keeps 7.5% of the card from each side: it is not cut off, and all five checks pass', roofAt(1).length === 5 && roofAt(1).every((entry) => entry.ok), warningsOf(roofAt(1)))
+check('at zoom 1.10 it still keeps more than 1% from each side: not cut off', roofAt(1.1).every((entry) => entry.ok), warningsOf(roofAt(1.1)))
+const cut = roofAt(1.3)
+check('at zoom 1.30 the roof reaches both sides of the card: the check fails with the warning for the roof, and only that check',
+  one(cut, 'nothing-off-card').ok === false && failing(cut).join() === 'nothing-off-card' && one(cut, 'nothing-off-card').note === "The roof reaches both edges of the card, so the house is cut off on both sides. Lower 'House zoom'.",
+  warningsOf(cut))
+check('   the house picture itself still reaches both edges (it is wider than the card), so only the roof is warned about', computeLayout({ house: roofPicture, zoom: 1.3 }).house.x < 0, JSON.stringify(computeLayout({ house: roofPicture, zoom: 1.3 }).house))
+const cutRight = roofAt(1, { houseShiftX: 0.07 })
+check('a house picture moved 7% to the right at zoom 1.00 brings its roof to the right edge of the card: the warning names both sliders',
+  one(cutRight, 'nothing-off-card').ok === false && one(cutRight, 'nothing-off-card').note === "The house picture leaves an empty band at the side of the card. Move 'House left/right' back to the middle or raise 'House zoom'. The roof reaches the right edge of the card, so the house is cut off there. Lower 'House zoom' or move 'House left/right' back to the middle.",
+  warningsOf(cutRight))
+const bandOnly = roofAt(1, { houseShiftX: 0.07 }, { ...INFO, houseRoof: null })
+check('without the ends of the roof (a picture that shows no roof line) the roof is not looked for: the same card only warns about the empty band',
+  one(bandOnly, 'nothing-off-card').note === "The house picture leaves an empty band at the side of the card. Move 'House left/right' back to the middle or raise 'House zoom'.",
+  one(bandOnly, 'nothing-off-card').note)
+
+console.log('   A picture with a dark sky, or without any dark row')
+const darkSky = new Uint8ClampedArray(200 * 200 * 4).fill(255)
+for (let row = 0; row < 20; row++) for (let column = 0; column < 200; column++) { const offset = (row * 200 + column) * 4; darkSky[offset] = darkSky[offset + 1] = darkSky[offset + 2] = 10 }
+const skyRoof = findRoof(darkSky, 200, 200)
+check('a dark row right at the top of the picture is not taken as a roof: its row is given, but no ends', JSON.stringify(skyRoof) === JSON.stringify({ row: 0, left: null, right: null }), JSON.stringify(skyRoof))
+check('so the card of such a picture has no roof to look at, and the roof part is skipped', checks({ house: { width: 200, height: 200, roofRow: skyRoof.row }, plans: WIDE_PLANS, logo: LOGO }, { ...INFO, houseRoof: { row: 0, left: skyRoof.left, right: skyRoof.right } }).every((entry) => entry.ok))
+check('a picture without a dark row has no roof at all', findRoof(new Uint8ClampedArray(200 * 200 * 4).fill(255), 200, 200) === null)
+
+/* ---------- 6. Two floor plans sit level with an even gap ---------- */
+console.log('6. Two floor plans sit level with an even gap')
+const uneven = checks({ house: HOUSE, plans: [WIDE_PLANS[0], TALL_PLANS[0]], logo: LOGO }, INFO)
+check('two floor plans of different heights do not start level: the check fails',
+  one(uneven, 'two-plans-level').ok === false && one(uneven, 'two-plans-level').note === 'The two floor plans are not level: one starts 23% lower than the other.',
+  one(uneven, 'two-plans-level').note)
+const nearlyLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 900 }], logo: LOGO }, INFO)
+check('two plans whose tops are 0.4% apart are level for this check (1.5% is allowed)', one(nearlyLevel, 'two-plans-level').ok === true && one(nearlyLevel, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.', one(nearlyLevel, 'two-plans-level').note)
+const offLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 1020 }], logo: LOGO }, INFO)
+check('two plans whose tops are 3.6% apart are not level', one(offLevel, 'two-plans-level').ok === false && one(offLevel, 'two-plans-level').note === 'The two floor plans are not level: one starts 4% lower than the other.', one(offLevel, 'two-plans-level').note)
+const justOffLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 956 }], logo: LOGO }, INFO)
+check('two plans whose tops are 1.9% apart are not level either', one(justOffLevel, 'two-plans-level').ok === false && one(justOffLevel, 'two-plans-level').note === 'The two floor plans are not level: one starts 2% lower than the other.', one(justOffLevel, 'two-plans-level').note)
+const justLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 920 }], logo: LOGO }, INFO)
+check('two plans whose tops are 0.9% apart are level', one(justLevel, 'two-plans-level').ok === true, one(justLevel, 'two-plans-level').note)
+check('a single floor plan has no check of two plans', one(onePlan, 'two-plans-level') === undefined)
+
+console.log('   The room between the two plans')
+const wide = checks(finished({ planWidth: 0.55 }), INFO)
+check('two plans 55% of the card wide each do not overlap: the layout keeps its 3% between them and pushes both off the card instead',
+  one(wide, 'two-plans-level').ok === true && one(wide, 'nothing-off-card').ok === false && one(wide, 'nothing-off-card').note === "A floor plan runs off the card. Move 'Floor plans left/right' or make the plans smaller.",
+  warningsOf(wide))
+// computeLayout always keeps 3% between two plans, so a layout with touching plans is made by hand here, in the shape of its result
+const touching = computeLayout(finished())
+touching.plans[1].x = touching.plans[0].x + touching.plans[0].width // the right plan starts where the left one ends
+const touchResult = one(checkLayout(touching, INFO), 'two-plans-level')
+check('two plans that touch (a layout made by hand) are warned about', touchResult.ok === false && touchResult.note === 'The two floor plans touch or overlap. Make them smaller.', touchResult.note)
+const gapOf = (share) => {
+  const layout = computeLayout(finished())
+  layout.plans[1].x = layout.plans[0].x + layout.plans[0].width + share * layout.cardSize
+  return one(checkLayout(layout, INFO), 'two-plans-level')
+}
+check('with 2% of the card between them (the least) the check passes', gapOf(0.02).ok === true && gapOf(0.02).note === 'The two floor plans start level, with 2% of the card between them.', gapOf(0.02).note)
+check('with 1.9% between them it fails', gapOf(0.019).ok === false && gapOf(0.019).note === 'The two floor plans touch or overlap. Make them smaller.', gapOf(0.019).note)
+const overlapping = computeLayout(finished())
+overlapping.plans[1].x = overlapping.plans[0].x + overlapping.plans[0].width - 20
+check('two plans that overlap are warned about', one(checkLayout(overlapping, INFO), 'two-plans-level').note === 'The two floor plans touch or overlap. Make them smaller.')
+
+/* ---------- 7. The same on another card size, and on the preview ---------- */
+console.log('7. The same card at 720 px (the size of the preview): the checks give the same answers')
+const at720 = (settings, info) => checkLayout(computeLayout({ cardSize: 720, ...settings }), info)
+check('the good card passes every check', at720(finished(), INFO).length === 5 && at720(finished(), INFO).every((entry) => entry.ok), warningsOf(at720(finished(), INFO)))
+check('   with the same notes as on the 1280 px card', JSON.stringify(at720(finished(), INFO).map((entry) => [entry.ok, entry.note])) === JSON.stringify(good.map((entry) => [entry.ok, entry.note])))
+check('floor plans too low: the same warning', one(at720(finished({ planBottom: 0.97 }), INFO), 'plans-end-and-logo').note === one(tooLow, 'plans-end-and-logo').note)
+check('title over the roof: the same warning', one(at720(finished({ titleShiftY: 0.15 }), INFO), 'title-clear-of-roof').note === one(titleDown, 'title-clear-of-roof').note)
+check('plans above the base line: the same warning', one(at720({ house: HOUSE, plans: TALL_PLANS, logo: LOGO }, { ...INFO, houseBase: null }), 'plans-below-house').note === one(above, 'plans-below-house').note)
+const roof720 = { ...roofInfo, houseRoof: { ...roofInfo.houseRoof } }
+check('the roof at zoom 1.30: the same warning', one(at720({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1.3 }, roof720), 'nothing-off-card').note === one(cut, 'nothing-off-card').note)
+check('the roof at zoom 1.00: not cut off', at720({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1 }, roof720).every((entry) => entry.ok))
+
+console.log('')
+console.log(failures === 0 ? `Every layout check passed (${passes} checks).` : `${failures} layout check(s) failed (see WRONG above).`)
+process.exit(failures === 0 ? 0 : 1)

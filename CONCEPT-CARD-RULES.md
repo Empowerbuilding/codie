@@ -206,3 +206,28 @@ whole areas.
   "Kitchen level 1" that lost the porch lines, and the plan came out narrower than in the picture Michael
   approved. The page's code now gives the same cut-out as the reference, pixel for pixel, on all five sheets
   at their own size.
+
+## 14. Layout check (2026-12-21, Michael: "maybe a qa step for the layout of the card")
+
+Since v1.2.13.25 Step 3 shows a "Layout check" under the card preview: five checks, each with a check mark or a
+plain warning that names the slider to move. The maths is in `src/lib/conceptCardQa.js` (plain maths, tested by
+`concept-card/rt-card-test/qa.test.mjs`). Every share below is of the card. The two gaps the page also shows
+under "Spacing" are measured the same way and with the same least gaps, so the two never disagree.
+
+1. **The floor plans start below the house base line.** At least 2% of room from the base line to the top of the
+   floor plans. The base line is the "House base" line the user places; until then 52% of the card is assumed
+   (the same value the page uses to size one floor plan), and the check says so.
+2. **The floor plans end at about 88% and stay clear of the logo.** The bottom of the lowest plan lies between
+   84% and 92% (the rule is 88%, section 4), and no plan comes within 1% of the logo.
+3. **The title stays clear of the roof and the chimney.** At least 2% from the bottom of the title (the baseline of
+   its last line plus 0.22 x its size) to the roof line. The 2% stands for a chimney.
+4. **Nothing runs off the card: house, plans and title.** Every plan lies inside the card; the title starts at its
+   left margin and keeps room up to the same margin on the right; the house picture reaches both side edges of
+   the card; and the roof keeps at least 1% of the card from each side. The ends of the roof are the leftmost and
+   the rightmost dark pixel on the roof line of the picture (the rule of `findRoofRow`), read when the picture is
+   loaded. A dark row in the top 4% of a picture is a sky or a border, not a roof, and is skipped.
+5. **Two floor plans sit level with an even gap.** With two plans, their tops are within 1.5% of each other and
+   there is at least 2% of the card between them (the layout keeps 3%).
+
+A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
+The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
