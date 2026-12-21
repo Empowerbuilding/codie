@@ -1551,8 +1551,14 @@ if (saveButtons().some((text) => text.includes('Save to Library'))) {
   check('it opens the Concept Card page with the number of the row, and the window is closed', wherePath === '/concept-card' && where === '?render=saved-card-1' && document.querySelector('.modal-overlay') === null, `${wherePath}${where}`)
   await act(async () => cardOf('exterior').querySelector('.image-wrapper').click())
   await settle()
-  check('the window of another kind of render still offers the Generator, Edit, Video and Studio',
-    JSON.stringify(modalButtons()) === JSON.stringify(['Download Image 💾', 'Load to Generator ↻', '✨ Edit / Square Up', '🎬 Load to Video', '✦ Load to Studio', '🗑️ Remove from Library']), JSON.stringify(modalButtons()))
+  check('the window of another kind of render offers the Generator, Concept Card, Edit, Video and Studio',
+    JSON.stringify(modalButtons()) === JSON.stringify(['Download Image 💾', 'Load to Generator ↻', '🎴 Concept Card ↻', '✨ Edit / Square Up', '🎬 Load to Video', '✦ Load to Studio', '🗑️ Remove from Library']), JSON.stringify(modalButtons()))
+  // The Concept Card button (Michael, 2026-12-21: "load to generator to concept card process"): the picture of the render becomes the house picture
+  await act(async () => byText('.modal-actions button', '🎴 Concept Card ↻').click())
+  await settle()
+  check('   its Concept Card button opens the Concept Card page with the picture of the render as the house picture', wherePath === '/concept-card' && where === `?hero=${encodeURIComponent(exteriorRow.enhanced_image_url)}`, `${wherePath}${where}`)
+  await act(async () => cardOf('exterior').querySelector('.image-wrapper').click())
+  await settle()
   await act(async () => byText('.modal-actions button', 'Load to Generator ↻').click())
   await settle()
   check('   and still sends it to the Generator', wherePath === '/' && where === '', `${wherePath}${where}`)

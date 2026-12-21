@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs every check of the Concept Card page that works without a browser.
 #   sh run.sh            all of them
-#   sh run.sh <step>     one step: layout | paint | cut | boxcut | knockout | smoke | flow | syntax
+#   sh run.sh <step>     one step: layout | paint | cut | boxcut | knockout | smoke | library | flow | syntax
 TEST=/home/node/.openclaw/workspace/concept-card/rt-card-test
 REPO=/home/node/.openclaw/workspace/repos/render-tool
 cd "$TEST"
@@ -41,6 +41,11 @@ if want smoke; then
   node smoke.mjs || status=1
   echo
 fi
+if want library; then
+  echo "== the Library's Concept Card button: the picture of a render becomes the house picture of a card =="
+  NODE_ENV=development node library-to-card.test.mjs || status=1
+  echo
+fi
 if want flow; then
   echo "== the whole page in a stand-in document: uploading, sliders, AI step, downloads =="
   NODE_ENV=development node flow.test.mjs || status=1
@@ -57,7 +62,7 @@ if want syntax; then
 fi
 
 case "$step" in
-  layout|paint|cut|boxcut|knockout|smoke|flow|syntax|all) ;;
+  layout|paint|cut|boxcut|knockout|smoke|library|flow|syntax|all) ;;
   *) echo "unknown step: $step"; exit 1 ;;
 esac
 exit $status
