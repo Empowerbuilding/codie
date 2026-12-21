@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs every check of the Concept Card page that works without a browser.
 #   sh run.sh            all of them
-#   sh run.sh <step>     one step: layout | paint | cut | smoke | flow | syntax
+#   sh run.sh <step>     one step: layout | paint | cut | boxcut | knockout | smoke | flow | syntax
 TEST=/home/node/.openclaw/workspace/concept-card/rt-card-test
 REPO=/home/node/.openclaw/workspace/repos/render-tool
 cd "$TEST"
@@ -26,6 +26,16 @@ if want cut; then
   node cut.test.mjs || status=1
   echo
 fi
+if want boxcut; then
+  echo "== the box cut: straight boxes drawn on the sheet == "
+  node boxcut.test.mjs || status=1
+  echo
+fi
+if want knockout; then
+  echo "== the background removal of a floor plan sheet (the default tool of the page since v1.2.13.22) =="
+  node knockout.test.mjs || status=1
+  echo
+fi
 if want smoke; then
   echo "== first drawing of the page (server-side, no browser) =="
   node smoke.mjs || status=1
@@ -41,13 +51,13 @@ if want syntax; then
   for f in src/pages/ConceptCard.jsx src/pages/Library.jsx src/App.jsx; do
     "$REPO/node_modules/.bin/esbuild" "$REPO/$f" --loader:.jsx=jsx --jsx=automatic --outfile=/dev/null > /dev/null && echo "OK $f"
   done
-  for f in src/lib/conceptCardLayout.js src/lib/conceptCardPaint.js src/lib/conceptCardRender.js src/lib/conceptCardCut.js; do
+  for f in src/lib/conceptCardLayout.js src/lib/conceptCardPaint.js src/lib/conceptCardRender.js src/lib/conceptCardCut.js src/lib/floorplanBoxCut.js src/lib/floorplanKnockout.js src/lib/floorplanCutout.worker.js; do
     node --check "$REPO/$f" && echo "OK $f"
   done
 fi
 
 case "$step" in
-  layout|paint|cut|smoke|flow|syntax|all) ;;
+  layout|paint|cut|boxcut|knockout|smoke|flow|syntax|all) ;;
   *) echo "unknown step: $step"; exit 1 ;;
 esac
 exit $status

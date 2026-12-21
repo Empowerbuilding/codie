@@ -208,6 +208,7 @@ globalThis.Worker = class FakeWorker {
     this.terminated = true
   }
   postMessage(data) {
+    made.messages = (made.messages || 0) + 1 // how many jobs the page sent to a worker
     setTimeout(async () => {
       if (this.terminated) return
       // The worker file expects "self" to exist while it loads and while it works
@@ -558,16 +559,38 @@ console.log('3. A plan sheet is uploaded for Level 1 (cut out through the Web Wo
 await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
 await settle(400)
 check('a worker was started', made.workers === 1, String(made.workers))
-check('the plan comes in with a first guess of one box around it, already cut as a straight cut',
-  Boolean(byText('.cc-check', 'Box cut: everything outside the 1 box was cut off.')) && document.querySelectorAll('.cc-box').length === 1,
+// Since v1.2.13.21 no box is guessed when a sheet comes in (Michael, 2026-12-21): the sheet goes through the
+// two automatic steps, finding the floor plan and removing the background. The box tool is for drawing by hand.
+check('the plan comes in cut out by the automatic steps, with no box drawn',
+  Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && document.querySelectorAll('.cc-box').length === 0,
   all('.cc-check').map((n) => n.textContent).join(' | '))
-await act(async () => byText('button', 'Clear').click()) // back to the automatic cut, whose sliders are tried next
-await settle(400)
-check('after "Clear" the automatic cut is shown with the inside check', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')), all('.cc-check').map((n) => n.textContent).join(' | '))
 check('the cut-out can be downloaded', Boolean(byText('button', 'Download transparent PNG')))
+console.log('   The four sliders of Adjust, and the hatching switch (the background removal, v1.2.13.22)')
+const adjustSliders = all('.cc-adjust input[type=range]')
+check('Adjust shows four sliders: Gap to close, Space around plan, Edge softness, Wall thickness',
+  JSON.stringify(sliderLabels(document.querySelector('.cc-adjust'))) === JSON.stringify(['Gap to close', 'Space around plan', 'Edge softness', 'Wall thickness', 'Take away light hatching']),
+  JSON.stringify(sliderLabels(document.querySelector('.cc-adjust'))))
+const inTheMiddle = adjustSliders.map((input) => Number(input.getAttribute('value')) === (Number(input.getAttribute('min')) + Number(input.getAttribute('max'))) / 2)
+check('every usual value is in the middle of its slider: 1..7 at 4, 0..24 at 12, 0..4 at 2, 1..3 at 2',
+  inTheMiddle.every(Boolean) && JSON.stringify(adjustSliders.map(rangeOf)) === JSON.stringify(['range 1 7 1 4', 'range 0 24 1 12', 'range 0 4 1 2', 'range 1 3 1 2']),
+  `${JSON.stringify(inTheMiddle)} ${JSON.stringify(adjustSliders.map(rangeOf))}`)
+check('the values are shown as shares of the sheet width and as pixels: 0.4%, 1.2%, 2 px, 2 px',
+  JSON.stringify([...document.querySelectorAll('.cc-adjust .cc-slider-value')].map((node) => node.textContent)) === JSON.stringify(['0.4%', '1.2%', '2 px', '2 px']),
+  JSON.stringify([...document.querySelectorAll('.cc-adjust .cc-slider-value')].map((node) => node.textContent)))
+check('light hatching is taken away by default (the switch is on)', document.querySelector('.cc-adjust input[type=checkbox]')?.checked === true)
+const gapInput = sliderNamed('cc-1-gap')
+const runsBefore = made.messages
+await act(async () => setInput(gapInput, 6))
+await settle(500)
+check('moving "Gap to close" shows the new value (0.6%) and cuts the sheet out again', document.getElementById('cc-1-gap').value === '6' && document.querySelector('.cc-adjust .cc-slider-value').textContent === '0.6%' && made.messages === runsBefore + 1, `${document.querySelector('.cc-adjust .cc-slider-value').textContent}; ${document.getElementById('cc-1-gap').value}, ${made.messages} message(s) to the worker, ${runsBefore} before`)
+await act(async () => byText('button', 'Reset').click())
+await settle(500)
+check('Reset puts every slider back to its usual value', all('.cc-adjust input[type=range]').map((input) => input.value).join() === '4,12,2,2', all('.cc-adjust input[type=range]').map((input) => input.value).join())
 check('the preview shows one floor plan, blurred and sharp', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
 const planDraw = preview().plans[0] // the sharp plan
-check('the plan is 55% of the card wide (396 px of 720)', Math.abs(planDraw[4] - 0.55 * 720) < 1e-6, String(planDraw[4]))
+// 387.72 px is 53.85% of the 720 px preview: the plan of this sheet is tall, so it is made a little narrower
+// than 55% to end below the house base line. (394.27 px with the cut-out of the old automatic cut, before v1.2.13.22.)
+check('the plan width is auto-fitted to stay below the house base line (about 388 px of 720)', Math.abs(planDraw[4] - 387.72) < 1e-3, String(planDraw[4]))
 check('the plan ends at 88% of the card', Math.abs(planDraw[3] + planDraw[5] - 0.88 * 720) < 1e-6, String(planDraw[3] + planDraw[5]))
 // The glow is not drawn straight onto the card (there a blur is cut off at the edges of the plan's box). The page makes a
 // second canvas for it, larger than the box by three times the blur on every side, draws the plan on it with the blur,
@@ -802,7 +825,7 @@ await settle()
 check('the title is drawn on the preview', preview().titles.includes('The Spur'), preview().titles.join(' | '))
 
 // The two title sliders move the title that is drawn. On the 720 px preview the title starts at
-// x = 72 x 720 / 1280 = 40.5 and baseline = 111.4 x 720 / 1280 = 62.6625. One percent of the card is 7.2 px.
+// x = 72 x 720 / 1280 = 40.5 and baseline = 111.4 x 720 / 1280 = 79.5375. One percent of the card is 7.2 px.
 console.log('   The two title sliders')
 const titleXInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-left/right')
 const titleYInput = all('input[type=range]').find((input) => input.id === 'cc-slider-title-up/down')
@@ -817,11 +840,11 @@ check('both title sliders are range inputs: left/right from -10 to 20 and up/dow
   attribute(titleXInput, 'type') === 'range' && attribute(titleXInput, 'min') === '-10' && attribute(titleXInput, 'max') === '20' && attribute(titleXInput, 'step') === '1'
   && attribute(titleYInput, 'type') === 'range' && attribute(titleYInput, 'min') === '-2' && attribute(titleYInput, 'max') === '15' && attribute(titleYInput, 'step') === '1',
   `${attribute(titleXInput, 'min')} to ${attribute(titleXInput, 'max')} and ${attribute(titleYInput, 'min')} to ${attribute(titleYInput, 'max')}`)
-check('with no shift the title is drawn at x 40.5 and baseline 62.6625 (twice: shadow and letters)', allNear(titleXs(), 40.5) && allNear(titleBaselines(), 62.6625) && titleDraws().length === 2, titlePlaces())
+check('with no shift the title is drawn at x 40.5 and baseline 79.5375 (twice: shadow and letters)', allNear(titleXs(), 40.5) && allNear(titleBaselines(), 79.5375) && titleDraws().length === 2, titlePlaces())
 await act(async () => setInput(titleXInput, 10))
 await settle()
 check('moving "Title left/right" moves the title sideways in what is drawn: 10% = 72 px to the right (x 112.5), same baseline',
-  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 62.6625), titlePlaces())
+  allNear(titleXs(), 40.5 + 72) && allNear(titleBaselines(), 79.5375), titlePlaces())
 check('   the value reads "10% right"', valueLabel('Title left/right') === '10% right', valueLabel('Title left/right'))
 await act(async () => setInput(titleXInput, -5))
 await settle()
@@ -832,14 +855,14 @@ check('   back at 0 it reads "centered" and the title is drawn where it was', va
 await act(async () => setInput(titleYInput, 5))
 await settle()
 check('moving "Title up/down" moves the title up or down in what is drawn: 5% = 36 px down (baseline 98.6625), same x',
-  allNear(titleBaselines(), 62.6625 + 36) && allNear(titleXs(), 40.5), titlePlaces())
+  allNear(titleBaselines(), 79.5375 + 36) && allNear(titleXs(), 40.5), titlePlaces())
 check('   the value reads "5% down"', valueLabel('Title up/down') === '5% down', valueLabel('Title up/down'))
 await act(async () => setInput(titleYInput, -2))
 await settle()
-check('   a negative value moves it up (2% = 14.4 px, baseline 48.2625) and reads "2% up"', allNear(titleBaselines(), 62.6625 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
+check('   a negative value moves it up (2% = 14.4 px, baseline 48.2625) and reads "2% up"', allNear(titleBaselines(), 79.5375 - 14.4) && valueLabel('Title up/down') === '2% up', `${titlePlaces()} and ${valueLabel('Title up/down')}`)
 await act(async () => setInput(titleYInput, 0))
 await settle()
-check('   back at 0 it reads "normal" and the title is drawn where it was', valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 62.6625), valueLabel('Title up/down'))
+check('   back at 0 it reads "normal" and the title is drawn where it was', valueLabel('Title up/down') === 'normal' && allNear(titleBaselines(), 79.5375), valueLabel('Title up/down'))
 
 console.log('5. Downloads')
 // Since 2026-12-20 the finished PNG is drawn by Inkscape (see renderedCardPng in ConceptCard.jsx): the page hands the
@@ -917,7 +940,7 @@ await act(async () => byText('button', 'Remove Level 2').click())
 await settle()
 check('one plan block is left', all('.cc-plan').length === 1)
 check('the preview shows one plan again', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
-check('the plan size goes back to 55%', valueLabel('Floor plan size') === '55%', valueLabel('Floor plan size'))
+check('the plan size goes back to 54% (auto-fitted for this tall plan)', valueLabel('Floor plan size') === '54%', valueLabel('Floor plan size'))
 
 console.log('7. The AI step with an uploaded file')
 // Since commit 6d1a0fa the AI answer is not used as it comes: the page draws the original picture and the
@@ -982,7 +1005,7 @@ globalThis.fetch = async (address, options) => {
 await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The%20Spur')
 check('the house picture was loaded from the address', document.querySelector('.cc-house-image')?.getAttribute('src') === 'https://example.com/house.jpg')
 check('the title was filled in', document.getElementById('cc-title').value === 'The Spur', document.getElementById('cc-title').value)
-check('the plan sheet was loaded from its address and comes in with its first guess of a box, already cut', Boolean(byText('.cc-check', 'Box cut: everything outside the 1 box was cut off.')), all('.cc-check').map((n) => n.textContent).join(' | '))
+check('the plan sheet was loaded from its address and comes in cut out by the automatic steps, with no box drawn', Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && document.querySelectorAll('.cc-box').length === 0, all('.cc-check').map((n) => n.textContent).join(' | '))
 check('the card shows house, plan and title', preview().houses.length === 1 && preview().glows.length === 1 && preview().plans.length === 1 && preview().titles.includes('The Spur'))
 await act(async () => byText('button', 'Extend the bottom with AI').click())
 await settle()

@@ -6,8 +6,9 @@
 //   A  one filled room next to one room drawn with thin lines only (white paper inside)
 //   B  one filled room next to a room with a pale fill and a room drawn with thin lines only
 //   C  one filled room with an outline 1 px thick, and nothing else
-// Every sheet is cut out three times: with the usual rule (no setting given), with 'paper' (the rule
-// the page had before) and with the copy of the module from before the rule existed
+// Every sheet is cut out three times: with the outline rule ('outline', the usual rule of the page from
+// v1.2.13.7 to v1.2.13.18), with 'paper' (the usual rule again since v1.2.13.20, and what the page had
+// before the outline rule) and with the copy of the module from before the outline rule existed
 // (_floorplanCutout.before-outline.mjs, the file as it was at commit 900c810).
 import { pathToFileURL } from 'node:url'
 
@@ -116,7 +117,7 @@ function sameOutsideFootprint(a, b, footprint) {
 console.log('A. One filled room next to one room drawn with thin lines only')
 const a = sheetA()
 const freshA = sheetA() // the same sheet again, to see that the cut-out leaves its input alone
-const usualA = current.runFloorplanCutout(a, W, H)
+const usualA = current.runFloorplanCutout(a, W, H, { hollowRooms: 'outline' }) // the outline rule, asked for on purpose
 const paperA = current.runFloorplanCutout(a, W, H, { hollowRooms: 'paper' })
 const beforeA = before.runFloorplanCutout(a, W, H)
 check('the sheet was not changed by the cut-out', a.every((value, i) => value === freshA[i]))
@@ -133,7 +134,7 @@ for (let y = 160; y <= 220; y++) {
     else notTransparent.push(`${x},${y}: ${text(pixel)}`)
   }
 }
-check('with the usual rule the inside of the thin-line room is fully transparent', notTransparent.length === 0, `${notTransparent.length} pixels are not, for example ${notTransparent.slice(0, 3).join('; ')}`)
+check('with the outline rule the inside of the thin-line room is fully transparent', notTransparent.length === 0, `${notTransparent.length} pixels are not, for example ${notTransparent.slice(0, 3).join('; ')}`)
 check('   and it is a real room: thousands of pixels', transparent > 4000, String(transparent))
 check('   its lines are white and opaque: the right line (x 330), the top line (y 150), the bottom line (y 230)',
   same(pixelOf(usualA, W, 330, 200), [255, 255, 255, 255]) && same(pixelOf(usualA, W, 300, 150), [255, 255, 255, 255]) && same(pixelOf(usualA, W, 300, 230), [255, 255, 255, 255]),
@@ -168,7 +169,7 @@ check('the footprint and the other masks are the same with both rules', samePict
 
 // The QA count
 check('the inside of the thin-line room is enclosed by opaque pixels (so the old count would have called it a hole)', enclosedTransparent(usualA) > 5000, String(enclosedTransparent(usualA)))
-check('but the QA count of enclosed transparent spots is 0 with the usual rule', usualA.stats.holes === 0, String(usualA.stats.holes))
+check('but the QA count of enclosed transparent spots is 0 with the outline rule', usualA.stats.holes === 0, String(usualA.stats.holes))
 
 console.log('   With the paper rule the result is as before')
 check('the inside of the thin-line room keeps its paper: cream, opaque', same(pixelOf(paperA, W, 300, 200), [...PAPER_RULE_CREAM, 255]), text(pixelOf(paperA, W, 300, 200)))
@@ -176,14 +177,17 @@ check('   its lines are the black of the sheet', same(pixelOf(paperA, W, 330, 20
 check('the cut-out is pixel for pixel the one the module made before the rule existed', samePicture(paperA, beforeA) && paperA.stats.holes === beforeA.stats.holes)
 check('the cut-out is of the same size as before', usualA.width === beforeA.width && usualA.height === beforeA.height, `${usualA.width}x${usualA.height} vs ${beforeA.width}x${beforeA.height}`)
 
-console.log('   The usual rule is used when the setting is missing or not one of the two rules')
+console.log('   The paper rule is used when the setting is missing or not one of the two rules (since v1.2.13.20)')
+const noSettingA = current.runFloorplanCutout(a, W, H)
 const unknownA = current.runFloorplanCutout(a, W, H, { hollowRooms: 'Paper' })
-check('"Paper" (wrong case) gives the usual rule', samePicture(unknownA, usualA))
-check('"outline" gives the same as no setting', samePicture(current.runFloorplanCutout(a, W, H, { hollowRooms: 'outline' }), usualA))
+check('"Paper" (wrong case) gives the usual rule', samePicture(unknownA, noSettingA))
+check('no setting gives the same as the paper rule', samePicture(noSettingA, paperA))
+check('so the inside of the thin-line room keeps its paper when nothing is asked for', same(pixelOf(noSettingA, W, 328, 200), [...PAPER_RULE_CREAM, 255]), text(pixelOf(noSettingA, W, 328, 200)))
+check('and the outline rule, asked for on purpose, is not the same as no setting', !samePicture(current.runFloorplanCutout(a, W, H, { hollowRooms: 'outline' }), noSettingA))
 
 console.log('B. A room with a pale fill is a room with furniture: it stays as it is, the room next to it becomes an outline')
 const b = sheetB()
-const usualB = current.runFloorplanCutout(b, W, H)
+const usualB = current.runFloorplanCutout(b, W, H, { hollowRooms: 'outline' }) // the outline rule, asked for on purpose
 const paperB = current.runFloorplanCutout(b, W, H, { hollowRooms: 'paper' })
 const beforeB = before.runFloorplanCutout(b, W, H)
 check('with the paper rule the cut-out is pixel for pixel the one the module made before the rule existed', samePicture(paperB, beforeB) && paperB.stats.holes === beforeB.stats.holes)
@@ -194,7 +198,7 @@ for (let y = 150; y <= 230; y++) {
     if (!same(pixelOf(usualB, W, x, y), [b[p], b[p + 1], b[p + 2], 255])) paleChanged.push(`${x},${y}: ${text(pixelOf(usualB, W, x, y))}`)
   }
 }
-check('with the usual rule the pale room keeps every pixel of the sheet: its fill, its wall and its label', paleChanged.length === 0, `${paleChanged.length} pixels changed, for example ${paleChanged.slice(0, 3).join('; ')}`)
+check('with the outline rule the pale room keeps every pixel of the sheet: its fill, its wall and its label', paleChanged.length === 0, `${paleChanged.length} pixels changed, for example ${paleChanged.slice(0, 3).join('; ')}`)
 check('   for example its fill', same(pixelOf(usualB, W, 300, 200), [...PALE, 255]), text(pixelOf(usualB, W, 300, 200)))
 check('   its wall', same(pixelOf(usualB, W, 230, 200), [0, 0, 0, 255]), text(pixelOf(usualB, W, 230, 200)))
 check('   and its label', same(pixelOf(usualB, W, 281, 189), [0, 0, 0, 255]), text(pixelOf(usualB, W, 281, 189)))
@@ -209,7 +213,7 @@ console.log('C. A filled room with a thin outline keeps its outline: the wall li
 // Only the outline and the paper right outside it are what step 5 adds; there is no room drawn with thin lines only.
 const sheetC = () => sheet((x, y) => (edge(x, y, 150, 150, 230, 230, 1) ? [0, 0, 0] : inside(x, y, 150, 150, 230, 230) ? [225, 225, 225] : null))
 const c = sheetC()
-const usualC = current.runFloorplanCutout(c, W, H)
+const usualC = current.runFloorplanCutout(c, W, H, { hollowRooms: 'outline' }) // the outline rule, asked for on purpose
 const paperC = current.runFloorplanCutout(c, W, H, { hollowRooms: 'paper' })
 check('with the paper rule the cut-out is pixel for pixel the one the module made before the rule existed', samePicture(paperC, before.runFloorplanCutout(c, W, H)))
 let outlineChanged = []
@@ -218,9 +222,9 @@ for (let x = 150; x <= 230; x++) {
     if (!same(pixelOf(usualC, W, px, py), [0, 0, 0, 255])) outlineChanged.push(`${px},${py}: ${text(pixelOf(usualC, W, px, py))}`)
   }
 }
-check('with the usual rule every pixel of the thin outline is still black', outlineChanged.length === 0, `${outlineChanged.length} pixels changed, for example ${outlineChanged.slice(0, 3).join('; ')}`)
+check('with the outline rule every pixel of the thin outline is still black', outlineChanged.length === 0, `${outlineChanged.length} pixels changed, for example ${outlineChanged.slice(0, 3).join('; ')}`)
 check('   and the fill of the room is unchanged', same(pixelOf(usualC, W, 190, 190), [225, 225, 225, 255]), text(pixelOf(usualC, W, 190, 190)))
-check('the paper outside the outline, which the cut-out keeps a little of, is transparent with the usual rule', same(pixelOf(usualC, W, 190, 149), [0, 0, 0, 0]), text(pixelOf(usualC, W, 190, 149)))
+check('the paper outside the outline, which the cut-out keeps a little of, is transparent with the outline rule', same(pixelOf(usualC, W, 190, 149), [0, 0, 0, 0]), text(pixelOf(usualC, W, 190, 149)))
 check('   and cream with the paper rule', same(pixelOf(paperC, W, 190, 149), [...PAPER_RULE_CREAM, 255]), text(pixelOf(paperC, W, 190, 149)))
 check('the QA count of enclosed transparent spots is 0', usualC.stats.holes === 0, String(usualC.stats.holes))
 

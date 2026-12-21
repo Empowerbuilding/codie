@@ -134,6 +134,10 @@ with a porte-cochere, and a plan with coloured rooms).
   as joined to the outside through its door openings).
 - The lines of the figure itself are not part of the finished floor plan. There is no white edge drawn
   along them.
+- Nothing inside the plan is ever taken away, and the card never shows through it (Michael,
+  2026-12-21: the background is taken away only outside the edge walls). The page does not fall back to
+  the automatic cut-out, which can leave part of a room out: when its first guess of boxes cannot be
+  used, it cuts with one loose box around the whole plan.
 - Blue dimension strings are left out ("Leave out blue dimension lines", on by default).
 
 **How the lines are placed**
@@ -174,3 +178,25 @@ parts, and place each line about 30 to 40 px outside them (scaled with the sheet
 5. **Download PNG 2048.** The file must be named `concept-card-2048.png`. A name ending in
    `-browser.png` means Inkscape did not answer and the browser drew it: try again, and tell Codie.
 6. **Save to Library** when the card is final.
+
+## 13. Background removal of the sheet (2026-12-21, Michael: "make this the default tool in the render page")
+
+Since v1.2.13.22 a plan sheet comes in through one tool: the background removal in
+`src/lib/floorplanKnockout.js` (Python reference with the same steps:
+`concept-card/rt-card-test/plan_knockout_ref.py`). It starts from Tony's knockout and keeps the plan as
+whole areas.
+
+- **The plan is kept whole.** The building is found by its thick walls; every enclosed area that touches it is
+  kept (rooms, patios, porches, the porte-cochere), and nothing inside a kept area is ever taken away.
+- **Everything else on the sheet goes:** the paper, the frame, title blocks, tables, key plans, north arrows
+  and text outside the house.
+- **Paper is more than white.** Neutral light grey counts as paper (pages with a grey drawing area), and light
+  blue or lavender stripes count as paper when "Take away light hatching" is on (the Apex sheet).
+- **Edge:** a soft edge, near-white half-transparent pixels made opaque, and a white backing a little wider
+  than the plan.
+- **Sliders (Adjust), every usual value in the middle:** Gap to close 0.1 to 0.7% of the sheet width (usual
+  0.4%), Space around plan 0 to 2.4% (usual 1.2%), Edge softness 0 to 4 px (usual 2), Wall thickness 1 to
+  3 px (usual 2). Plus the hatching switch, on by default.
+- **Checked on:** Michael's white sheet (two sizes), the hatched Apex sheet, and three catalog pages with a
+  frame and a title block. A pool box joined to the plan by long lines stays on the catalog pages; the box
+  and outline tools (section 11) remain for cutting such things off by hand.
