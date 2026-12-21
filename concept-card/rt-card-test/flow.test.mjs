@@ -2313,12 +2313,15 @@ console.log('24. The AI steps are noted, saved with the card and shown again whe
 // Since v1.2.13.28 (Michael, 2026-12-21: "this a rare case and maybe we can check mark it.... Where floorplans can kinda stack
 // can you do that and see how that would be") Step 3 has a check mark, "Stack the floor plans", under the floor plan sliders.
 // Two very wide floor plans are tiny when they sit side by side (44% of the card wide each). With the box on, Level 1 lies
-// above Level 2: both plans get the same height and keep their own shape, so each is centred on its own, with 2% of the card
-// between them; Level 2 ends where "Floor plan height" says; the stack fills the room from there up to the base line of the
-// house (the line placed with "House base", or 52% plus 2% until it is placed); each plan is at most 40% of the card tall.
-// "Floor plan size" has no effect while the plans are stacked, and its hint says so. The page address keeps the choice as
-// stack=1, a card saved to the library stores it with its other settings, and the fifth check of the layout check takes the
-// name "Two stacked floor plans sit centred with room between them". The maths is tested by layout.test.mjs and qa.test.mjs.
+// above Level 2: both plans get the same width and keep their own shape (the card Michael approved; the first build gave them the
+// same height), so both are centred, with 2% of the card between them; Level 2 ends where "Floor plan height" says; the stack
+// fills the room from there up to 2% below the base line of the house (the line placed with "House base", or 52% plus 2% until
+// it is placed); both plans are at most 80% of the card wide. With the line placed, the stack starts 2% below it, so the first
+// check and the Spacing numbers pass (in the first build the stack started right at the line, and both always warned). The
+// second check accepts stacked plans that end anywhere from 84% to 96%. "Floor plan size" has no effect while the plans are
+// stacked, and its hint says so. The page address keeps the choice as stack=1, a card saved to the library stores it with its
+// other settings, and the fifth check of the layout check takes the name "Two stacked floor plans sit centred with room between
+// them". The maths is tested by layout.test.mjs and qa.test.mjs.
 // On a copy of the page from before v1.2.13.28 there is no such box: these checks fail, and the test goes on.
 console.log('25. Two floor plans can be stacked: the check mark "Stack the floor plans" (v1.2.13.28)')
 {
@@ -2354,16 +2357,22 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
   const CARD2 = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel1.png&title=The+Spur'
   const CARD1 = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The+Spur'
   // The stacked boxes the rules give for cut-outs of these sizes (the width and the height of each cut-out in pixels), on the
-  // 720 px preview. The room runs from where the stack starts (`start`: the placed base line, or 54% = 52% assumed plus 2%)
-  // down to where the plans end (`end`). Each plan is half of that room minus half of the 2% gap, at most 40% and at least 4%
-  // of the card tall; each keeps its own shape and is centred, and both are then moved sideways by `shift`.
+  // 720 px preview. The room runs from where the stack starts (`start`: 2% below the base line, placed or assumed, so 54% until
+  // the line is placed) down to where the plans end (`end`). Both plans get the same width: the room without the 2% gap, divided
+  // by the height the two plans have together for one pixel of their width (1 / shape of each). That width is at least what keeps
+  // the flatter plan 4% of the card tall, and at most 80% of the card. Each plan keeps its own shape and is centred; Level 2
+  // ends at `end`; both are then moved sideways by `shift`.
   const stackedBoxes = (sizes, { start = 0.54, end = 0.88, shift = 0 } = {}) => {
     const gap = 0.02 * SIZE
-    const height = Math.min(0.4 * SIZE, Math.max(0.04 * SIZE, ((end - start) * SIZE - gap) / 2))
-    const under = sizes.length - 1 // how many plans lie under the first one
-    return sizes.map(([cutWidth, cutHeight], index) => {
-      const width = (height * cutWidth) / cutHeight
-      return [(SIZE - width) / 2 + shift * SIZE, end * SIZE - height * (under - index + 1) - gap * (under - index), width, height]
+    const shapes = sizes.map(([cutWidth, cutHeight]) => cutWidth / cutHeight)
+    const perWidth = shapes.reduce((sum, shape) => sum + 1 / shape, 0)
+    const width = Math.min(0.8 * SIZE, Math.max(0.04 * SIZE * Math.max(...shapes), ((end - start) * SIZE - gap) / perWidth))
+    let y = end * SIZE - (width * perWidth + gap)
+    return shapes.map((shape) => {
+      const height = width / shape
+      const box = [(SIZE - width) / 2 + shift * SIZE, y, width, height]
+      y += height + gap
+      return box
     })
   }
   const cutSizesNow = () => preview().plans.map((draw) => [draw[1].width, draw[1].height])
@@ -2396,10 +2405,11 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
   const cutSizes = cutSizesNow()
   const stackedDraws = drawnBoxes()
   const [stackTop, stackBottom] = stackedDraws
-  check('the plans are then drawn stacked, in the boxes the rules give: both 16% of the card tall, each centred on its own, 2% between them, Level 2 ending at 88%, the stack starting at 54%',
+  check('the plans are then drawn stacked, in the boxes the rules give: both as wide as each other, each keeping its own shape and centred, 2% between them, Level 2 ending at 88%, the stack starting at 54%',
     sameBoxes(stackedDraws, stackedBoxes(cutSizes)), `${boxesText(stackedDraws)} for cut-outs ${JSON.stringify(cutSizes)}; expected ${boxesText(stackedBoxes(cutSizes))}`)
   check('Level 1 is the top plan and Level 2 the one below', stackTop[1] + stackTop[3] <= stackBottom[1] && stackTop[1] < stackBottom[1], boxesText(stackedDraws))
-  check('   both are as tall as each other (115.2 px: 16% of the preview)', Math.abs(stackTop[3] - 115.2) < 1e-4 && Math.abs(stackBottom[3] - 115.2) < 1e-4, `${stackTop[3]} and ${stackBottom[3]}`)
+  check('   both are as wide as each other', Math.abs(stackTop[2] - stackBottom[2]) < 1e-4, `${stackTop[2]} and ${stackBottom[2]}`)
+  check('   and each keeps its own shape: its height is its width divided by its own width / height', Math.abs(stackTop[3] - stackTop[2] * cutSizes[0][1] / cutSizes[0][0]) < 1e-4 && Math.abs(stackBottom[3] - stackBottom[2] * cutSizes[1][1] / cutSizes[1][0]) < 1e-4, `${stackTop[3]} and ${stackBottom[3]} for cut-outs ${JSON.stringify(cutSizes)}`)
   check('   each is centred on its own', Math.abs(stackTop[0] + stackTop[2] / 2 - SIZE / 2) < 1e-4 && Math.abs(stackBottom[0] + stackBottom[2] / 2 - SIZE / 2) < 1e-4, `${stackTop[0] + stackTop[2] / 2} and ${stackBottom[0] + stackBottom[2] / 2}`)
   check('   with 2% of the card between them (14.4 px)', Math.abs(stackBottom[1] - (stackTop[1] + stackTop[3]) - 14.4) < 1e-4, String(stackBottom[1] - (stackTop[1] + stackTop[3])))
   check('   Level 2 ends at 88% (633.6 px)', Math.abs(stackBottom[1] + stackBottom[3] - 0.88 * SIZE) < 1e-4, String(stackBottom[1] + stackBottom[3]))
@@ -2418,18 +2428,43 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
   check('   the slider reads 70%, and the page address holds planWidth=70 (the setting is kept for when the plans are side by side again)', valueLabel('Floor plan size') === '70%' && where.includes('planWidth=70'), `${valueLabel('Floor plan size')} and ${where}`)
   await setRange('Floor plan size', 44)
 
-  console.log('   The base line of the house, placed with "House base"')
+  console.log("   Michael's approved stacked card: the plans end at 95%, and the second check accepts that")
+  await setRange('Floor plan height', 95)
+  check('with "Floor plan height" at 95% the stack still starts at 54% and Level 2 ends at 95%',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { end: 0.95 })) && Math.abs(drawnBoxes()[0][1] - 0.54 * SIZE) < 1e-4, `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { end: 0.95 }))}`)
+  check('   the second check passes for stacked plans that end at 95%, and all five pass',
+    marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass' && checkLines()[1].getAttribute('title') === 'The floor plans end at 95% of the card and stay clear of the logo.',
+    `${firstLine()} | ${checkLines()[1].getAttribute('title')}`)
+  await setRange('Floor plan height', 97)
+  // The words under the name of a check that fails (a check that passes keeps its note in the title of its line)
+  const warningText = (index) => checkLines()[index].children[1].children[0]?.textContent ?? null
+  await setRange('Floor plan height', 97)
+  check('   at 97% the second check warns (stacked plans may end between 84% and 96%), and only that check',
+    marks() === '✓⚠✓✓✓' && firstLine() === 'Layout check: 1 warning' && warningText(1) === "The floor plans end at 97%. The rule is 88%. Move 'Floor plan height' up.",
+    `${firstLine()} | ${warningText(1)}`)
+  await setRange('Floor plan height', 95)
+  await setStack(false)
+  check('with the box off, the same plans side by side and ending at 95% get the warning',
+    marks() === '✓⚠✓✓✓' && warningText(1)?.startsWith('The floor plans end at 95%. The rule is 88%.'), `${firstLine()} | ${warningText(1)}`)
+  await setStack(true)
+  await setRange('Floor plan height', 88)
+  check('back to 88% with the box on: all five checks pass again', marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${marks()}`)
+
+  console.log('   The base line of the house, placed with "House base": the stack starts 2% below the line')
   await act(async () => setInput(document.getElementById('cc-house-base'), 50))
   await settle()
-  check('with the line placed at 50%, the stack starts at the line (360 px) and fills the room down to 88%: each plan 129.6 px tall (18%)',
-    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { start: 0.5 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { start: 0.5 }))}`)
-  check('   the plans now start right at the line, so the first check of the layout check and the Spacing numbers ask for room there, as they do for plans side by side that touch the line',
-    checkLines()[0].classList.contains('cc-check-warn') && document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the house and the floor plans. Move them apart before you use the card.',
-    `${checkLines()[0].textContent} | ${document.querySelector('.cc-spacing [role=alert]')?.textContent}`)
+  check('with the line placed at 50%, the stack starts 2% below the line (374.4 px) and fills the room down to 88%',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { start: 0.52 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { start: 0.52 }))}`)
+  check('   the first check of the layout check passes, and the Spacing numbers do not call the gap too tight (in the first build the stack started right at the line, and both warned)',
+    !checkLines()[0].classList.contains('cc-check-warn') && checkLines()[0].getAttribute('title') === 'The floor plans start at 52% of the card, 2% below the house base line at 50%.'
+    && document.querySelector('.cc-spacing [role=alert]') === null && all('.cc-spacing-row').find((row) => row.querySelector('dt').textContent === 'House to floor plans')?.querySelector('dd').textContent === '2%',
+    `${checkLines()[0].getAttribute('title')} | ${document.querySelector('.cc-spacing')?.textContent}`)
+  check('   and all five checks pass', marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${marks()}`)
   await act(async () => setInput(document.getElementById('cc-house-base'), 46))
   await settle()
-  check('the line moved up to 46%: the stack starts there (331.2 px) and the plans are a little taller (144 px: 20% of the card)',
-    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { start: 0.46 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { start: 0.46 }))}`)
+  check('the line moved up to 46%: the stack starts 2% below it (345.6 px) and the plans are a little larger',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { start: 0.48 })) && !checkLines()[0].classList.contains('cc-check-warn') && document.querySelector('.cc-spacing [role=alert]') === null,
+    `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { start: 0.48 }))}`)
 
   console.log('   "Floor plans left/right" still moves both stacked plans sideways')
   await openPage(`${CARD2}&stack=1`)
@@ -2462,8 +2497,8 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
   check('the plan boxes in the job are the stacked boxes the preview shows, on the 1280 px card',
     jobPlans.length === 2 && jobPlans.every((box, index) => boxSides.every((name, side) => nearly(box[name], drawnNow[index][side] * toReference))),
     `${JSON.stringify(jobPlans)} for preview boxes ${boxesText(drawnNow)}`)
-  check('   Level 1 above Level 2 in the job, both as tall, 25.6 px (2% of the card) between them, Level 2 ending at 88% (1126.4 px)',
-    jobPlans.length === 2 && jobPlans[0].y + jobPlans[0].height <= jobPlans[1].y && nearly(jobPlans[0].height, jobPlans[1].height) && nearly(jobPlans[1].y - (jobPlans[0].y + jobPlans[0].height), 25.6) && nearly(jobPlans[1].y + jobPlans[1].height, 1126.4),
+  check('   Level 1 above Level 2 in the job, both as wide as each other, 25.6 px (2% of the card) between them, the stack starting at 54% (691.2 px) and Level 2 ending at 88% (1126.4 px)',
+    jobPlans.length === 2 && jobPlans[0].y + jobPlans[0].height <= jobPlans[1].y && nearly(jobPlans[0].width, jobPlans[1].width) && nearly(jobPlans[1].y - (jobPlans[0].y + jobPlans[0].height), 25.6) && nearly(jobPlans[0].y, 691.2) && nearly(jobPlans[1].y + jobPlans[1].height, 1126.4),
     JSON.stringify(jobPlans))
   check('   the file is the PNG Inkscape drew', downloads.at(-1).name === 'concept-card-1280.png', String(downloads.at(-1)?.name))
 
@@ -2481,6 +2516,14 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
   const mixedSizes = cutSizesNow()
   check('when a second plan is loaded again, the check mark is back, still ticked, and the two plans are stacked (each keeping its own shape)',
     box()?.checked === true && twoPlans() && sameBoxes(drawnBoxes(), stackedBoxes(mixedSizes)), `${box()?.checked} and ${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(mixedSizes))}`)
+  // The two plans now have different shapes (the sheet of Level 2 is taller than it is wide). They still get the same width,
+  // as on the card Michael approved; the first build gave them the same height instead, which made them different widths.
+  const [mixedTop, mixedBottom] = drawnBoxes()
+  const shapes = mixedSizes.map(([cutWidth, cutHeight]) => cutWidth / cutHeight)
+  check('the two plans have different shapes, and still get the same width',
+    Math.abs(shapes[0] - shapes[1]) > 0.5 && Math.abs(mixedTop[2] - mixedBottom[2]) < 1e-4, `${boxesText([mixedTop, mixedBottom])} for cut-outs ${JSON.stringify(mixedSizes)}`)
+  check('   their heights differ, each keeping its own shape (height = width / shape)', Math.abs(mixedTop[3] - mixedBottom[3]) > 1 && Math.abs(mixedTop[3] - mixedTop[2] / shapes[0]) < 1e-4 && Math.abs(mixedBottom[3] - mixedBottom[2] / shapes[1]) < 1e-4, boxesText([mixedTop, mixedBottom]))
+  check('   Level 2 ends at 88% and the stack starts at 54%, so the stack fills the room', Math.abs(mixedBottom[1] + mixedBottom[3] - 0.88 * SIZE) < 1e-4 && Math.abs(mixedTop[1] - 0.54 * SIZE) < 1e-4, boxesText([mixedTop, mixedBottom]))
 
   await pressButton('Start a new card')
   await settle()

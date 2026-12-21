@@ -171,10 +171,12 @@ const [jobTop, jobBottom] = stackedJob.card.plans
 const near = (a, b) => Math.abs(a - b) < 1e-9
 check('the layout is stacked (planStack), and the job holds its two plan boxes as they are, rounded to 4 decimals',
   stackedLayout.planStack === true && stackedJob.card.plans.length === 2 && JSON.stringify(stackedJob.card.plans) === JSON.stringify(stackedLayout.plans.map(roundedBox)), JSON.stringify(stackedJob.card.plans))
-check('Level 1, the first plan, lies above Level 2, and both are as tall as each other (204.8 px)', jobTop.y + jobTop.height <= jobBottom.y && near(jobTop.height, 204.8) && near(jobTop.height, jobBottom.height), JSON.stringify([jobTop, jobBottom]))
+// Both plans get the same width (the card Michael approved): the room from 54% to 88% without the 2% gap, 32% of the card, divided by 1/3 + 1/2.7
+const COMMON_WIDTH = (0.32 * 1280) / (1 / 3 + 1 / 2.7) // 582.06 px
+check('Level 1, the first plan, lies above Level 2, and both are as wide as each other (582.06 px)', jobTop.y + jobTop.height <= jobBottom.y && near(jobTop.width, r(COMMON_WIDTH)) && near(jobTop.width, jobBottom.width), JSON.stringify([jobTop, jobBottom]))
 check('with 25.6 px between them (2% of the card)', near(jobBottom.y - (jobTop.y + jobTop.height), 25.6), String(jobBottom.y - (jobTop.y + jobTop.height)))
-check('Level 1 is centred on its own (x 332.8, 614.4 px wide) and Level 2 on its own (x 363.52, 552.96 px wide)',
-  near(jobTop.x, 332.8) && near(jobTop.width, 614.4) && near(jobBottom.x, 363.52) && near(jobBottom.width, 552.96), `${jobTop.x} and ${jobBottom.x}`)
+check('both are centred (the same x, 348.97): Level 1 keeps its shape (194.02 px tall) and Level 2 its own (215.58 px tall)',
+  near(jobTop.x, r((1280 - COMMON_WIDTH) / 2)) && near(jobBottom.x, jobTop.x) && near(jobTop.height, r(COMMON_WIDTH / 3)) && near(jobBottom.height, r(COMMON_WIDTH / 2.7)), `${jobTop.x} and ${jobBottom.x}; ${jobTop.height} and ${jobBottom.height}`)
 check('the stack runs from 54% of the card (691.2 px) down to 88% (1126.4 px), where Level 2 ends', near(jobTop.y, 691.2) && near(jobBottom.y + jobBottom.height, 1126.4), `${jobTop.y} and ${jobBottom.y + jobBottom.height}`)
 const withoutPlans = (card) => JSON.stringify({ ...card, plans: null })
 check('the job says nothing about stacking itself: its card holds the boxes, as before, and everything else in it is the job of the same card without the check mark',
@@ -191,7 +193,7 @@ try {
   stackedSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
 }
 const twoDecimals = (box) => Object.fromEntries(['x', 'y', 'width', 'height'].map((side) => [side, Number(box[side].toFixed(2))]))
-check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 above Level 2, each centred on its own',
+check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 above Level 2, both centred and as wide as each other',
   Array.isArray(stackedSvg) && stackedSvg.length === 2 && JSON.stringify(stackedSvg) === JSON.stringify(stackedJob.card.plans.map(twoDecimals)),
   stackedSvgError || JSON.stringify(stackedSvg))
 check('   so Inkscape draws the stacked card with the same plan boxes as the preview', Array.isArray(stackedSvg) && stackedSvg.length === 2 && stackedSvg[0].y + stackedSvg[0].height <= stackedSvg[1].y, JSON.stringify(stackedSvg))

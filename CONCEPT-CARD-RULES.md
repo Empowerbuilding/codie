@@ -75,14 +75,19 @@ Working mockup tool: `concept-card/card_mockup.py`.
 - **Two wide plans can be stacked instead (v1.2.13.28, Michael, 2026-12-21: "this a rare case and maybe we can check mark
   it.... Where floorplans can kinda stack can you do that and see how that would be").** Step 3 has a check mark, "Stack the
   floor plans", under the floor plan sliders. It is shown only while two plans are loaded and is off by default. With it on,
-  Level 1 lies above Level 2: both plans have the same height and keep their own shape, so each is centred on its own, with
-  2% of the card between them. Level 2 ends where "Floor plan height" says (88% by default). The stack fills the room from
-  there up to the house base line: the line placed with "House base", or 52% of the card (assumed) plus 2% until it is placed.
-  Each plan is half of that room minus half the gap, and never more than 40% of the card tall, so the plans do not become huge
-  when the house is small or missing. "Floor plans left/right" still moves both plans sideways. "Floor plan size" has no
-  effect while the plans are stacked (its hint says so). The page address keeps the choice as `stack=1`, and a card saved to
-  the library stores it with its other settings. Example on a 1280 card with the base line not placed: plans of 3:1 and 2.7:1
-  are 204.8 px tall, the first 614.4 px wide from 54% to 70%, the second 553 px wide from 72% to 88%.
+  Level 1 lies above Level 2: **both plans have the same width** and keep their own shape (the card Michael approved,
+  2026-12-21; the first build gave them the same height, which made a 3:1 plan and a 2.7:1 plan 48% and 43% wide), so both
+  are centred, with 2% of the card between them. Level 2 ends where "Floor plan height" says (88% by default). The stack
+  fills the room from there up to **2% below the house base line**: the line placed with "House base", or 52% of the card
+  (assumed) until it is placed. So the top of the stack is at 54% until the line is placed, and also with the line placed at
+  52%. The common width is that room without the gap, divided by the height the two plans have together for one pixel of
+  their width (1 ÷ shape of each plan, shape = width ÷ height). The width is never more than 80% of the card (the stack
+  then starts lower than the top of its room), and never less than what keeps the flatter plan 4% of the card tall.
+  "Floor plans left/right" still moves both plans sideways. "Floor plan size" has no effect while the plans are stacked
+  (its hint says so). The page address keeps the choice as `stack=1`, and a card saved to the library stores it with its
+  other settings. Example, Michael's approved stacked card on a 1280 card, with the base line not placed and the plans
+  ending at 95% ("Floor plan height" at 95): plans of 3:1 and 2.7:1 are both 709 px wide (55% of the card); Level 1 is
+  236 px tall, from 54% to 72.5%; Level 2 is 263 px tall, from 74.5% to 95%.
 - Two wide plans cannot fill the bottom from 60% down the way one tall plan can. Starting at about
   65% is normal for two wide plans.
 - Glow: the template's "Dark and Glow" blur of 19 px on a 1280 card (a standard deviation, the same unit as SVG
@@ -302,6 +307,10 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    uses to size one floor plan).
 2. **The floor plans end at about 88% and stay clear of the logo.** The bottom of the lowest plan lies between
    84% and 92% (the rule is 88%, section 4), and no plan comes within 1% of the logo.
+   **With stacked plans (v1.2.13.28) the check accepts a lower end: anywhere from 84% to 96%.** The plans are then
+   centred, so the logo at the bottom left is not in their way, and Michael had them end at 95% on the stacked card he
+   approved (2026-12-21). The plans still have to keep clear of the logo, 88% stays the usual value of "Floor plan height",
+   and for plans side by side nothing changes (95% is still warned about).
 3. **The title stays clear of the roof and the chimney.** At least 2% from the bottom of the title (the baseline of
    its last line plus 0.22 x its size) to the roof line. The 2% stands for a chimney.
 4. **Nothing runs off the card: house, plans and title.** Every plan lies inside the card; the title keeps to its
@@ -333,9 +342,10 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    them."** It no longer looks for level tops, since the plans lie one above the other on purpose. It checks that the two
    stacked plans are centred: the middle of each within 1% of the card's middle, or within 1% of each other once "Floor plans
    left/right" was moved; and that they keep at least 2% of the card between them. The first check stays as it is and measures
-   from the top plan. Until the base line is placed the stack starts at 54% (52% plus 2%), so there is exactly 2% of room and
-   the check passes. With the line placed the stack starts right at the line, so the first check and the Spacing numbers then
-   ask for room there: the line has to be moved up by 2% of the card for them to pass.
+   from the top plan. The stack always starts 2% below the base line of the house, the line placed with "House base" as well
+   as the assumed 52% (so at 54% until the line is placed). That is exactly the room the first check and the Spacing numbers
+   ask for, so both pass with a placed line too. (The first build of v1.2.13.28 started the stack right at a placed line, so
+   the first check and the Spacing numbers always warned there.)
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
 The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
@@ -352,3 +362,9 @@ that is saved with the card (section 12).
 Changed on 2026-12-21 (v1.2.13.28), Michael: two floor plans can be stacked with a check mark, "Stack the floor plans"
 (section 4), for two very wide plans that are tiny side by side. With it on, the fifth check of the layout check is the one for
 stacked plans.
+
+Corrected the same day on the card Michael approved, in three points (still v1.2.13.28): the two stacked plans get the same
+**width**, not the same height (section 4); the stack starts 2% below the house base line also when the line is placed, so the
+first check and the Spacing numbers pass (section 4 and section 14, check 5); and the second check accepts stacked plans that end
+anywhere from 84% to 96% (section 14, check 2). The hint of "Floor plan size" now says that one plan starts at 55% of the card
+(it said 70%).

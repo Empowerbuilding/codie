@@ -546,7 +546,11 @@ check('the roof at zoom 1.00: not cut off', at720({ house: roofPicture, plans: W
 // planStack: true, see layout.test.mjs). The tops of the two plans are then apart on purpose, so the fifth check no longer
 // looks for level tops. It is named "Two stacked floor plans sit centred with room between them" and checks that the two plans
 // are centred (the middle of each within 1% of the card's middle, or within 1% of each other once "Floor plans left/right" was
-// moved) and that they keep at least 2% of the card between them. The first check works from the top plan, as before.
+// moved) and that they keep at least 2% of the card between them. The first check works from the top plan, as before: the stack
+// starts 2% below the base line (placed or assumed), the room the first check asks for, so it passes with a placed line too
+// (in the first build the stack started right at a placed line, and the first check and the Spacing numbers always warned).
+// The second check accepts a lower end for stacked plans, anywhere from 84% to 96%: they are centred, so the logo is not in their
+// way, and Michael had them end at 95% on the card he approved (layout.test.mjs, section 14).
 console.log('8. Two stacked floor plans: the fifth check with the check mark on (v1.2.13.28)')
 const STACKED_NAME = 'Two stacked floor plans sit centred with room between them'
 const STACK_PLANS = [{ width: 3000, height: 1000 }, { width: 2700, height: 1000 }] // two plans of about 3:1 and 2.7:1
@@ -571,17 +575,37 @@ check('the checks of the end of the plans, of the title and of the card say the 
   ['plans-end-and-logo', 'title-clear-of-roof', 'nothing-off-card'].every((id) => one(stacked, id).ok === one(good, id).ok && one(stacked, id).note === one(good, id).note),
   ['plans-end-and-logo', 'title-clear-of-roof', 'nothing-off-card'].map((id) => one(stacked, id).note).join(' | '))
 
-console.log('   The base line of the house, placed')
-const onTheLine = stackedCard({ houseBase: 0.52 }, INFO) // the line placed at 52%: the stack starts right at the line
-check('with the line placed where the stack starts (52%), the first check asks for room there, as it does for plans side by side that touch the line: the only warning',
-  failing(onTheLine).join() === 'plans-below-house' && one(onTheLine, 'plans-below-house').note === "The floor plans start at 52% of the card, less than 1% below the house base line at 52%. Move 'Floor plan height' down or make the plans smaller.",
-  warningsOf(onTheLine))
-check('   the fifth check does not look at the room above the stack: it passes', one(onTheLine, 'two-plans-level').ok === true && one(onTheLine, 'two-plans-level').note === stackedNote, one(onTheLine, 'two-plans-level').note)
-const highLine = stackedCard({ houseBase: 0.3 }, { ...INFO, houseBase: 0.3 }) // placed at 30%: the room is larger, so the plans are taller
-check('with the line placed higher (30%) the plans are taller, and the fifth check passes in the same words',
+console.log('   The base line of the house, placed: the stack starts 2% below the line, so the first check passes')
+const onTheLine = stackedCard({ houseBase: 0.52 }, INFO) // the line placed at 52%: the stack starts at 54%
+check('with the line placed at 52%, the stack starts 2% below it (at 54%): every check passes', onTheLine.every((entry) => entry.ok === true), warningsOf(onTheLine))
+check('   the first check says so: 2% below the placed line, with no word of an assumed value',
+  one(onTheLine, 'plans-below-house').note === 'The floor plans start at 54% of the card, 2% below the house base line at 52%.' && one(onTheLine, 'plans-below-house').hint === undefined,
+  one(onTheLine, 'plans-below-house').note)
+check('   the plans are the same as with the line not placed (the stack starts at 54% in both cases)',
+  JSON.stringify(computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true, houseBase: 0.52 }).plans) === JSON.stringify(computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true }).plans))
+const at50 = stackedCard({ houseBase: 0.5 }, { ...INFO, houseBase: 0.5 }) // placed at 50%: the stack starts at 52%
+check('with the line placed at 50%, the stack starts at 52% and the first check passes',
+  failing(at50).length === 0 && one(at50, 'plans-below-house').note === 'The floor plans start at 52% of the card, 2% below the house base line at 50%.', one(at50, 'plans-below-house').note)
+// The Spacing numbers take the line from the top of the plans without room for rounding, so the layout makes sure the top lies
+// 2% below the line to the last digit: wherever the slider places the line and the plans fill their room, the Spacing numbers
+// do not call the gap too tight.
+let spacingLines = 0
+for (const percent of [30, 46, 50, 52, 60, 75]) {
+  const layout = computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true, houseBase: percent / 100 })
+  const spacing = computeSpacing(layout, { hasTitle: true, titleLines: 1, houseBase: percent / 100 })
+  const result = one(checkLayout(layout, { ...INFO, houseBase: percent / 100 }), 'plans-below-house')
+  if (spacing.houseToPlans >= SPACING_MINIMUMS.houseToPlans && !spacing.tooTight.includes('houseToPlans') && result.ok === true) spacingLines++
+}
+check('wherever the "House base" slider places the line, the Spacing numbers and the first check agree: the room from the line to the plans is 2%, and not too tight', spacingLines === 6, spacingLines)
+const highLine = stackedCard({ houseBase: 0.3 }, { ...INFO, houseBase: 0.3 }) // placed at 30%: the room is larger, so the plans are larger
+check('with the line placed higher (30%) the plans are larger, and the fifth check passes in the same words',
   one(highLine, 'two-plans-level').ok === true && one(highLine, 'two-plans-level').note === stackedNote, one(highLine, 'two-plans-level').note)
-check('   and the plans are taller: each 28% of the card (the room from 30% to 88%, halved, minus half the gap)',
-  Math.abs(computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true, houseBase: 0.3 }).plans[0].height - 0.28 * 1280) < 1e-9 ? 1 : 0, 1)
+check('   and the plans are larger: both 76.7% of the card wide (the room from 32% to 88% without the gap, 54% of the card, divided by 1/3 + 1/2.7)',
+  Math.abs(computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true, houseBase: 0.3 }).plans[0].width - (0.54 * 1280) / (1 / 3 + 1 / 2.7)) < 1e-9 ? 1 : 0, 1)
+const noRoom = stackedCard({ houseBase: 0.8 }, { ...INFO, houseBase: 0.8 }) // placed at 80%: 4% of the card is left without the gap
+check('with the line placed so low that the plans cannot fill the room and stay 4% tall (80%), the stack starts above the line plus 2%, and the first check says so',
+  one(noRoom, 'plans-below-house').ok === false && one(noRoom, 'plans-below-house').note === "The floor plans start at 78% of the card, above the house base line at 80%. Move 'Floor plan height' down or make the plans smaller.",
+  warningsOf(noRoom))
 
 console.log('   "Floor plans left/right" moves both stacked plans together')
 const movedStack = stackedCard({ planShiftX: 0.1 })
@@ -617,6 +641,50 @@ check('a stacked plan moved 2% down by hand leaves no gap and is warned about to
     layout.plans[0].y += 0.04 * layout.cardSize // the top plan moved down over the gap
     return one(checkLayout(layout, NOT_PLACED), 'two-plans-level').ok === false
   })())
+
+console.log('   The second check accepts a lower end for stacked plans: anywhere from 84% to 96% (the plans are centred, so the logo is not in their way)')
+check('the rule for plans side by side stays 84% to 92% (PLAN_END_RANGE), and stacked plans may end between 84% and 96% (STACK_PLAN_END_RANGE)',
+  JSON.stringify(qaModule.PLAN_END_RANGE) === JSON.stringify([0.84, 0.92]) && JSON.stringify(qaModule.STACK_PLAN_END_RANGE) === JSON.stringify([0.84, 0.96]),
+  `${JSON.stringify(qaModule.PLAN_END_RANGE)} and ${JSON.stringify(qaModule.STACK_PLAN_END_RANGE)}`)
+const approved = stackedCard({ planBottom: 0.95 })
+check("Michael's approved stacked card, with the plans ending at 95%: the second check passes, and says where they end",
+  one(approved, 'plans-end-and-logo').ok === true && one(approved, 'plans-end-and-logo').note === 'The floor plans end at 95% of the card and stay clear of the logo.', one(approved, 'plans-end-and-logo').note)
+check('   the check keeps its name, and all five checks pass on this card',
+  one(approved, 'plans-end-and-logo').name === NAMES[1] && approved.length === 5 && approved.every((entry) => entry.ok === true), warningsOf(approved))
+for (const bottom of [0.84, 0.88, 0.92, 0.96]) {
+  const result = one(stackedCard({ planBottom: bottom }), 'plans-end-and-logo')
+  check(`stacked plans that end at ${Math.round(bottom * 100)}% are within 84% to 96%: the check passes`, result.ok === true && result.note === `The floor plans end at ${Math.round(bottom * 100)}% of the card and stay clear of the logo.`, result.note)
+}
+const stackedTooLow = stackedCard({ planBottom: 0.97 })
+check('stacked plans that end at 97% are too low: the check fails with the usual warning, and only that check',
+  one(stackedTooLow, 'plans-end-and-logo').ok === false && failing(stackedTooLow).join() === 'plans-end-and-logo'
+  && one(stackedTooLow, 'plans-end-and-logo').note === "The floor plans end at 97%. The rule is 88%. Move 'Floor plan height' up.",
+  warningsOf(stackedTooLow))
+const stackedTooHigh = stackedCard({ planBottom: 0.83 })
+check('stacked plans that end at 83% are too high, as for plans side by side',
+  one(stackedTooHigh, 'plans-end-and-logo').ok === false && one(stackedTooHigh, 'plans-end-and-logo').note === "The floor plans end at 83%. The rule is 88%. Move 'Floor plan height' down.",
+  one(stackedTooHigh, 'plans-end-and-logo').note)
+const sideTooLow = checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planBottom: 0.95 }, NOT_PLACED)
+check('plans side by side that end at 95% still get the warning: the lower end is for stacked plans only',
+  one(sideTooLow, 'plans-end-and-logo').ok === false && one(sideTooLow, 'plans-end-and-logo').note === "The floor plans end at 95%. The rule is 88%. Move 'Floor plan height' up. A floor plan comes too close to the logo.",
+  one(sideTooLow, 'plans-end-and-logo').note)
+const sideAt92 = checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planBottom: 0.92 }, NOT_PLACED)
+check('   and side by side, 92% is still the most that passes', one(sideAt92, 'plans-end-and-logo').ok === true, one(sideAt92, 'plans-end-and-logo').note)
+const sideAt93 = checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planBottom: 0.93 }, NOT_PLACED)
+check('   93% is warned about', one(sideAt93, 'plans-end-and-logo').ok === false && one(sideAt93, 'plans-end-and-logo').note.startsWith('The floor plans end at 93%. The rule is 88%.'), one(sideAt93, 'plans-end-and-logo').note)
+// Stacked plans keep clear of the logo: they are centred and at most 80% of the card wide, so only a wide stack that ends low comes near it.
+// With the line at 15% and the plans ending at 96% both plans are 80% of the card wide (the cap), from 10% to 90% of the card,
+// and Level 2 ends below the top of the logo (at about 94% of the card): its left part is right over the logo.
+const overLogo = stackedCard({ houseBase: 0.15, planBottom: 0.96 }, { ...INFO, houseBase: 0.15 })
+check('stacked plans keep clear of the logo as before: a wide stack (80% of the card, the cap) ending at 96% comes too close to it, and the check warns about that alone',
+  one(overLogo, 'plans-end-and-logo').ok === false && one(overLogo, 'plans-end-and-logo').note === "A floor plan comes too close to the logo. Move 'Floor plan height' up.",
+  one(overLogo, 'plans-end-and-logo').note)
+const clearOfLogo = stackedCard({ houseBase: 0.15, planBottom: 0.93 }, { ...INFO, houseBase: 0.15 })
+check('   the same wide stack ending at 93% passes: it ends above the logo', one(clearOfLogo, 'plans-end-and-logo').ok === true && one(clearOfLogo, 'plans-end-and-logo').note === 'The floor plans end at 93% of the card and stay clear of the logo.', one(clearOfLogo, 'plans-end-and-logo').note)
+const usualStacked = stackedCard()
+check('the usual end of 88% is still the usual value: a fresh stacked card ends there, as a card with plans side by side does',
+  Math.max(...computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true }).plans.map((box) => box.y + box.height)) === 0.88 * 1280
+  && one(usualStacked, 'plans-end-and-logo').note === one(good, 'plans-end-and-logo').note, one(usualStacked, 'plans-end-and-logo').note)
 
 console.log('   The name of the fifth check follows the check mark')
 const sideBySide = checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO }, NOT_PLACED)
