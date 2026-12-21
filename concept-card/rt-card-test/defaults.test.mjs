@@ -151,6 +151,51 @@ if (Array.isArray(written) && written.length === 6) {
   check('   and there is no glow filter at all when the glow size is 0', moved.glowBlur === null, String(moved.glowBlur))
 }
 
+/* ---------- 3. Stacked floor plans: the job carries the stacked boxes as they are (v1.2.13.28) ---------- */
+console.log('3. The job for Inkscape carries stacked floor plans as they are (v1.2.13.28)')
+// Michael, 2026-12-21: "this a rare case and maybe we can check mark it.... Where floorplans can kinda stack can you do that and
+// see how that would be". With the check mark "Stack the floor plans" on, Level 1 lies above Level 2 (layout.test.mjs, section 14).
+// renderJob sends the plan boxes of the layout as they are, rounded, so nothing in the job changes: the Inkscape worker draws
+// each plan picture in its box, wherever it lies. This section makes sure of it with a stacked layout, through the job and on
+// into the SVG of the Inkscape drawing. On a copy of the page from before v1.2.13.28 the plans come out side by side, and
+// every check here fails instead of the file stopping.
+const STACK_PLANS = [{ width: 3000, height: 1000 }, { width: 2700, height: 1000 }] // two plans of about 3:1 and 2.7:1
+const roundedBox = (box) => Object.fromEntries(['x', 'y', 'width', 'height'].map((side) => [side, r(box[side])]))
+const stackedLayout = layoutMaths.computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true })
+measure.font = stackedLayout.title.font
+const stackedLines = drawing.wrapLines(measure, TITLE, stackedLayout.title.maxWidth)
+const stackedJob = jobMaths.renderJob(stackedLayout, stackedLines, 2048, { ...PICTURES, title: TITLE })
+const sideLayout = layoutMaths.computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO })
+const sideJob = jobMaths.renderJob(sideLayout, stackedLines, 2048, { ...PICTURES, title: TITLE })
+const [jobTop, jobBottom] = stackedJob.card.plans
+const near = (a, b) => Math.abs(a - b) < 1e-9
+check('the layout is stacked (planStack), and the job holds its two plan boxes as they are, rounded to 4 decimals',
+  stackedLayout.planStack === true && stackedJob.card.plans.length === 2 && JSON.stringify(stackedJob.card.plans) === JSON.stringify(stackedLayout.plans.map(roundedBox)), JSON.stringify(stackedJob.card.plans))
+check('Level 1, the first plan, lies above Level 2, and both are as tall as each other (204.8 px)', jobTop.y + jobTop.height <= jobBottom.y && near(jobTop.height, 204.8) && near(jobTop.height, jobBottom.height), JSON.stringify([jobTop, jobBottom]))
+check('with 25.6 px between them (2% of the card)', near(jobBottom.y - (jobTop.y + jobTop.height), 25.6), String(jobBottom.y - (jobTop.y + jobTop.height)))
+check('Level 1 is centred on its own (x 332.8, 614.4 px wide) and Level 2 on its own (x 363.52, 552.96 px wide)',
+  near(jobTop.x, 332.8) && near(jobTop.width, 614.4) && near(jobBottom.x, 363.52) && near(jobBottom.width, 552.96), `${jobTop.x} and ${jobBottom.x}`)
+check('the stack runs from 54% of the card (691.2 px) down to 88% (1126.4 px), where Level 2 ends', near(jobTop.y, 691.2) && near(jobBottom.y + jobBottom.height, 1126.4), `${jobTop.y} and ${jobBottom.y + jobBottom.height}`)
+const withoutPlans = (card) => JSON.stringify({ ...card, plans: null })
+check('the job says nothing about stacking itself: its card holds the boxes, as before, and everything else in it is the job of the same card without the check mark',
+  !('planStack' in stackedJob.card) && !('planStack' in stackedJob) && withoutPlans(stackedJob.card) === withoutPlans(sideJob.card), JSON.stringify(Object.keys(stackedJob.card)))
+check('   while the plan boxes are not: side by side, the same plans lie next to each other, 563.2 px wide each',
+  sideJob.card.plans[0].x + sideJob.card.plans[0].width <= sideJob.card.plans[1].x && sideJob.card.plans.every((box) => box.width === 563.2), JSON.stringify(sideJob.card.plans))
+
+// What the Inkscape drawing makes of the stacked job: each plan picture lies in the box of the job (recipe_title.py reports the boxes too)
+let stackedSvg = null
+let stackedSvgError = null
+try {
+  stackedSvg = inkscapeWrites([stackedJob])[0].plans
+} catch (error) {
+  stackedSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+const twoDecimals = (box) => Object.fromEntries(['x', 'y', 'width', 'height'].map((side) => [side, Number(box[side].toFixed(2))]))
+check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 above Level 2, each centred on its own',
+  Array.isArray(stackedSvg) && stackedSvg.length === 2 && JSON.stringify(stackedSvg) === JSON.stringify(stackedJob.card.plans.map(twoDecimals)),
+  stackedSvgError || JSON.stringify(stackedSvg))
+check('   so Inkscape draws the stacked card with the same plan boxes as the preview', Array.isArray(stackedSvg) && stackedSvg.length === 2 && stackedSvg[0].y + stackedSvg[0].height <= stackedSvg[1].y, JSON.stringify(stackedSvg))
+
 console.log('')
 console.log(failures === 0 ? `Every check of the defaults passed (${passes} checks).` : `${failures} check(s) of the defaults failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

@@ -72,6 +72,17 @@ Working mockup tool: `concept-card/card_mockup.py`.
   A tall plan can be wider, a wide plan should be narrower.
 - Two-story house: two plans side by side, Level 1 on the left, each about 44% of the card width
   (published range 38% to 46%), with a gap of about 3% between them and at least 4% at each side.
+- **Two wide plans can be stacked instead (v1.2.13.28, Michael, 2026-12-21: "this a rare case and maybe we can check mark
+  it.... Where floorplans can kinda stack can you do that and see how that would be").** Step 3 has a check mark, "Stack the
+  floor plans", under the floor plan sliders. It is shown only while two plans are loaded and is off by default. With it on,
+  Level 1 lies above Level 2: both plans have the same height and keep their own shape, so each is centred on its own, with
+  2% of the card between them. Level 2 ends where "Floor plan height" says (88% by default). The stack fills the room from
+  there up to the house base line: the line placed with "House base", or 52% of the card (assumed) plus 2% until it is placed.
+  Each plan is half of that room minus half the gap, and never more than 40% of the card tall, so the plans do not become huge
+  when the house is small or missing. "Floor plans left/right" still moves both plans sideways. "Floor plan size" has no
+  effect while the plans are stacked (its hint says so). The page address keeps the choice as `stack=1`, and a card saved to
+  the library stores it with its other settings. Example on a 1280 card with the base line not placed: plans of 3:1 and 2.7:1
+  are 204.8 px tall, the first 614.4 px wide from 54% to 70%, the second 553 px wide from 72% to 88%.
 - Two wide plans cannot fill the bottom from 60% down the way one tall plan can. Starting at about
   65% is normal for two wide plans.
 - Glow: the template's "Dark and Glow" blur of 19 px on a 1280 card (a standard deviation, the same unit as SVG
@@ -318,6 +329,13 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    because they have different heights. That is normal." It is worded as a
    fact, so that nobody takes it for a mistake. (The page has one "Floor plan size" for both plans; making one
    of them smaller on its own is not possible with the sliders as they are.)
+   **With stacked plans (v1.2.13.28) the fifth check is another one: "Two stacked floor plans sit centred with room between
+   them."** It no longer looks for level tops, since the plans lie one above the other on purpose. It checks that the two
+   stacked plans are centred: the middle of each within 1% of the card's middle, or within 1% of each other once "Floor plans
+   left/right" was moved; and that they keep at least 2% of the card between them. The first check stays as it is and measures
+   from the top plan. Until the base line is placed the stack starts at 54% (52% plus 2%), so there is exactly 2% of room and
+   the check passes. With the line placed the stack starts right at the line, so the first check and the Spacing numbers then
+   ask for room there: the line has to be moved up by 2% of the card for them to pass.
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
 The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
@@ -330,3 +348,7 @@ Changed on 2026-12-21 (v1.2.13.27), Michael, while testing: the roof ends are th
 dark trees at the sides (check 4), and two floor plans may start up to 4% apart (check 5). The same day the page
 got a "Remove" button on every floor plan, "Start a new card" at the top of the page, and the list of AI steps
 that is saved with the card (section 12).
+
+Changed on 2026-12-21 (v1.2.13.28), Michael: two floor plans can be stacked with a check mark, "Stack the floor plans"
+(section 4), for two very wide plans that are tiny side by side. With it on, the fifth check of the layout check is the one for
+stacked plans.

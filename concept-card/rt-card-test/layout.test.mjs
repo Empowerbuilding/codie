@@ -377,6 +377,108 @@ check('with "Title up/down" at its top (-2%) the capitals still start on the car
 check('with the usual values the title clears the roof at 26%: the title ends at 16.1% of the card, almost 10% above the roof line',
   computeLayout({ house, roofAt: 0.26 }).title.baseline + 0.22 * 122 < 0.26 * 1280 - 0.02 * 1280 ? 1 : 0, 1)
 
+/* ---------- 14. Two floor plans stacked: Level 1 above Level 2 (v1.2.13.28) ---------- */
+// Michael, 2026-12-21: "this a rare case and maybe we can check mark it.... Where floorplans can kinda stack can you do
+// that and see how that would be". Two very wide floor plans (Silverton: about 3:1) are tiny when they sit side by side, 44%
+// of the card wide each. So Step 3 has a check mark, "Stack the floor plans", and with it on the layout is given planStack: true.
+// Level 1 then lies above Level 2. Both plans get the same height and keep their own shape, so each is centred on its own,
+// with 2% of the card between them. Level 2 ends where planBottom says (88% by default). The stack fills the room from there
+// up to the house base line: the line placed with "House base" (houseBase), or 52% of the card (assumed) plus 2% until it is
+// placed. The common height is half of that room minus half the gap, and never more than 40% of the card. "Floor plan size"
+// (planWidth) has no effect while the plans are stacked.
+// The two numbers of the module are read from the module itself, so that this section also runs on a copy of the page from
+// before v1.2.13.28 (there its checks fail, instead of the test stopping).
+console.log('14. Two floor plans stacked: Level 1 above Level 2 (v1.2.13.28)')
+const STACK_GAP = layoutMaths.STACK_PLAN_GAP // the room between two stacked plans, as a share of the card
+const STACK_MAX = layoutMaths.STACK_PLAN_MAX_HEIGHT // the most one stacked plan is tall, as a share of the card
+const PLAN3 = { width: 3000, height: 1000 } // a plan about 3:1, as wide as the Silverton plans
+const PLAN27 = { width: 2700, height: 1000 } // a plan about 2.7:1
+const WIDE_TWO = [PLAN3, PLAN27]
+const stackLayout = (more = {}) => computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: true, ...more })
+const sideLayout = (more = {}) => computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, ...more })
+const sameBoxes = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+
+console.log('   Two plans of 3:1 and 2.7:1 on a 1280 px card, the base line of the house not placed')
+const stacked = stackLayout()
+const [top, bottom] = stacked.plans // Level 1 lies above Level 2
+printBox('Level 1 (3:1), on top', top)
+printBox('Level 2 (2.7:1), below', bottom)
+check('the layout says that the plans are stacked (planStack), and says so only with two plans',
+  stacked.planStack === true && sideLayout().planStack === false && computeLayout({ plans: [PLAN3], planStack: true }).planStack === false ? 1 : 0, 1)
+check('Level 1, the first plan, lies above Level 2', top.y + top.height <= bottom.y ? 1 : 0, 1)
+check('both plans are as tall as each other', top.height - bottom.height, 0)
+// The room runs from 54% (52%, the assumed base of the house, plus 2%) down to 88%: 34% of the card. Half of it is 17%, and
+// half of the 2% gap comes off: 16% of the card, 204.8 px.
+check('that height is 16% of the card (204.8 px): half of the room from 54% to 88%, minus half of the 2% gap', top.height, 204.8)
+check('Level 1 keeps its own shape (3:1): 3 x 204.8 = 614.4 px wide', top.width, 614.4)
+check('Level 2 keeps its own shape (2.7:1): 2.7 x 204.8 = 552.96 px wide', bottom.width, 552.96)
+check('Level 1 is centred on its own: x 332.8, so its middle is at 640', top.x, 332.8)
+check('Level 2 is centred on its own: x 363.52, so its middle is at 640 too', bottom.x, 363.52)
+check('the gap between the two plans is 2% of the card (25.6 px)', bottom.y - (top.y + top.height), 25.6)
+check('Level 2 ends at 88% of the card (1126.4 px), where "Floor plan height" says', bottom.y + bottom.height, 1126.4)
+check('the stack starts at 54% of the card (691.2 px): 52%, the assumed base of the house, plus 2%', top.y, 691.2)
+check('so the top of the stack is not above the base line plus 2%', Math.max(0, top.y - 0.54 * 1280), 0)
+check('Level 2 starts at 72% of the card (921.6 px)', bottom.y, 921.6)
+
+console.log('   "Floor plan size" has no effect while the plans are stacked')
+check('30%, 44% and 85% give the same stacked boxes (the slider is not used)',
+  [0.3, 0.44, 0.85].every((planWidth) => sameBoxes(stackLayout({ planWidth }).plans, stacked.plans)) ? 1 : 0, 1)
+check('   without the check mark the same plans are 44% of the card wide each, side by side',
+  sideLayout().plans.every((box) => box.width === 563.2) && sideLayout().plans[0].x + sideLayout().plans[0].width <= sideLayout().plans[1].x ? 1 : 0, 1)
+
+console.log('   "Floor plans left/right" still moves both plans sideways')
+const stackRight = stackLayout({ planShiftX: 0.05 }).plans
+const stackLeft = stackLayout({ planShiftX: -0.05 }).plans
+check('5% to the right moves Level 1 64 px right', stackRight[0].x - top.x, 64)
+check('   and Level 2 the same 64 px right, so the two stay one above the other', stackRight[1].x - bottom.x, 64)
+check('   with the same sizes and heights', stackRight[0].width - top.width === 0 && stackRight[0].height - top.height === 0 && stackRight[1].y - bottom.y === 0 ? 1 : 0, 1)
+check('   and its middle moves with it: both plans stay one above the other',
+  Math.abs((stackRight[0].x + stackRight[0].width / 2) - (stackRight[1].x + stackRight[1].width / 2)), 0)
+check('5% to the left moves Level 1 64 px left', stackLeft[0].x - top.x, -64)
+check('   and Level 2 the same 64 px left', stackLeft[1].x - bottom.x, -64)
+
+console.log('   The base line of the house, placed with "House base"')
+const onTheLine = stackLayout({ houseBase: 0.52 }).plans
+printBox('Level 1, base line placed at 52%', onTheLine[0])
+// The room now runs from the line (52%) down to 88%: 36% of the card. Half of it, minus half the gap, is 17% (217.6 px).
+check('with the line placed at 52%, the stack starts at the line (665.6 px)', onTheLine[0].y, 665.6)
+check('   and fills the room down to 88%: each plan is 17% of the card tall (217.6 px)', onTheLine[0].height, 217.6)
+check('   both as tall as each other', onTheLine[1].height - onTheLine[0].height, 0)
+check('   with the same 2% gap (25.6 px)', onTheLine[1].y - (onTheLine[0].y + onTheLine[0].height), 25.6)
+check('   Level 2 still ends at 88% (1126.4 px)', onTheLine[1].y + onTheLine[1].height, 1126.4)
+check('   the top of the stack is at the base line, so it is not above the base line plus 2%', Math.max(0, onTheLine[0].y - 0.54 * 1280), 0)
+const lowLine = stackLayout({ houseBase: 0.15 }).plans // 15% is the bottom of the "House base" slider
+check('with the line placed low (15%), each plan is 35.5% of the card tall (454.4 px)', lowLine[0].height, 454.4)
+check('   and the stack starts at the line (192 px)', lowLine[0].y, 192)
+check('a card without a house picture cannot have the line placed: the stack starts at 54%, as assumed',
+  sameBoxes(computeLayout({ plans: WIDE_TWO, planStack: true }).plans, computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: true, houseBase: undefined }).plans) ? 1 : 0, 1)
+
+console.log('   A small house does not make the plans huge: 40% of the card is the most')
+const smallHouse = stackLayout({ houseBase: 0.05, planBottom: 0.97 }).plans
+check('the room from a base line at 5% down to 97% would make each plan 45% of the card tall: the height stops at 40% (512 px)', smallHouse[0].height, 512)
+check('   the stack then starts at 192 px (15%), below the base line', smallHouse[0].y, 192)
+check('   and keeps its 2% gap (25.6 px)', smallHouse[1].y - (smallHouse[0].y + smallHouse[0].height), 25.6)
+check('40% exactly is allowed: the line at 15% and the plans ending at 97% give 40% (512 px)', stackLayout({ houseBase: 0.15, planBottom: 0.97 }).plans[0].height, 512)
+check('the most one stacked plan is tall is 40% of the card (STACK_PLAN_MAX_HEIGHT)', STACK_MAX ?? NaN, 0.4) // NaN on a copy from before v1.2.13.28: the check fails there instead of the file stopping
+check('the gap between two stacked plans is 2% of the card (STACK_PLAN_GAP)', STACK_GAP ?? NaN, 0.02)
+
+console.log('   "Floor plan height" and the size of the card')
+const lower = stackLayout({ planBottom: 0.9 }).plans
+check('with "Floor plan height" at 90%, the stack fills the room from 54% to 90%: each plan 217.6 px tall', lower[0].height, 217.6)
+check('   Level 2 ends at 90% (1152 px)', lower[1].y + lower[1].height, 1152)
+check('   and the stack still starts at 54% (691.2 px)', lower[0].y, 691.2)
+const bigStacked = computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: true }).plans
+check('on a 2048 px card every number of the stacked boxes is 1.6 times as big',
+  bigStacked.every((box, index) => ['x', 'y', 'width', 'height'].every((side) => Math.abs(box[side] - 1.6 * stacked.plans[index][side]) <= 1e-9)) ? 1 : 0, 1)
+
+console.log('   Without the check mark nothing changes')
+check('planStack false gives the side-by-side boxes of a card without planStack',
+  sameBoxes(computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: false }).plans, sideLayout().plans) ? 1 : 0, 1)
+check('with one plan there is nothing to stack: the plan is placed as without the check mark',
+  sameBoxes(computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [PLAN3], logo, planStack: true }).plans, computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [PLAN3], logo }).plans) ? 1 : 0, 1)
+const rest = (layout) => JSON.stringify({ house: layout.house, title: layout.title, logo: layout.logo, fade: layout.fade, glowBlur: layout.glowBlur, glowStrength: layout.glowStrength })
+check('nothing else on the card changes when the plans are stacked: house picture, title, logo, dark fade and glow stay as they are', rest(stacked) === rest(sideLayout()) ? 1 : 0, 1)
+
 console.log('')
 console.log(failures === 0 ? 'All numbers match.' : `${failures} number(s) differ from the expected value (see DIFFERENT above).`)
 process.exit(failures === 0 ? 0 : 1)

@@ -11,6 +11,7 @@ Output: one JSON object per job on stdout, with
     texts     the <text> elements of the title, one per line: {x, y, anchor, text}
     fade      the stops of the dark fade: [[place, opacity], ...]
     glowBlur  the blur written into the glow filter (None when there is no glow)
+    plans     the boxes of the floor plans: {x, y, width, height} each, in order
 
     node defaults.test.mjs      (run.sh does this; it calls this script)
 """
@@ -60,6 +61,20 @@ def glow_blur(svg):
     return None if blur is None else float(blur.group(1))
 
 
+def plan_boxes(svg, count):
+    """The boxes of the floor plans in the SVG: {x, y, width, height} for each, in order (Level 1 first).
+
+    The floor plans are the first `count` pictures after the dark fade: the house picture
+    comes before the fade and the logo after the plans.
+    """
+    start = svg.find('fill="url(#fade)"')
+    boxes = []
+    for match in re.finditer(r"<image ([^>]*)/>", svg[start:]):
+        attributes = dict(re.findall(r'([\w-]+)="([^"]*)"', match.group(1)))
+        boxes.append({name: float(attributes[name]) for name in ("x", "y", "width", "height")})
+    return boxes[:count]
+
+
 def main():
     jobs = json.load(sys.stdin)
     answers = []
@@ -74,6 +89,7 @@ def main():
                 "texts": title_texts(svg),
                 "fade": fade_stops(svg),
                 "glowBlur": glow_blur(svg),
+                "plans": plan_boxes(svg, len(job["plans"])),
             })
     json.dump(answers, sys.stdout)
     sys.stdout.write("\n")

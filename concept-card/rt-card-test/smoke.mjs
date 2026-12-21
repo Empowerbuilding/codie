@@ -118,6 +118,9 @@ for (const text of ['value="The Spur"', 'cc-plan-title', 'House picture']) look(
 // Since v1.2.13.27 every floor plan has a "Remove" button (it was "Remove Level 2", for Level 2 only). Like the "Remove" of
 // the house picture it is shown only once a plan is loaded, and no plan is loaded in a first drawing: the page test covers it.
 for (const text of ['Remove Level', '>Remove<']) look(sent, text, false)
+// Since v1.2.13.28 Step 3 has a check mark "Stack the floor plans". It is shown only while two floor plans are loaded, and no
+// plan is loaded in a first drawing (the plans sent in the address are cut out after it): the page test shows the box (flow.test.mjs).
+for (const html of [plain, sent]) look(html, 'Stack the floor plans', false)
 look(sent, 'Add a Level 2 plan', false)
 const blocks2 = sent.split('class="cc-plan-title"').length - 1
 if (blocks2 !== 2) failures++

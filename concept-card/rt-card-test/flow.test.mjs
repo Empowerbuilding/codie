@@ -2310,6 +2310,216 @@ console.log('24. The AI steps are noted, saved with the card and shown again whe
   check('no notice came up in this section', notice().length === 0, notice().join(' | '))
 }
 
+// Since v1.2.13.28 (Michael, 2026-12-21: "this a rare case and maybe we can check mark it.... Where floorplans can kinda stack
+// can you do that and see how that would be") Step 3 has a check mark, "Stack the floor plans", under the floor plan sliders.
+// Two very wide floor plans are tiny when they sit side by side (44% of the card wide each). With the box on, Level 1 lies
+// above Level 2: both plans get the same height and keep their own shape, so each is centred on its own, with 2% of the card
+// between them; Level 2 ends where "Floor plan height" says; the stack fills the room from there up to the base line of the
+// house (the line placed with "House base", or 52% plus 2% until it is placed); each plan is at most 40% of the card tall.
+// "Floor plan size" has no effect while the plans are stacked, and its hint says so. The page address keeps the choice as
+// stack=1, a card saved to the library stores it with its other settings, and the fifth check of the layout check takes the
+// name "Two stacked floor plans sit centred with room between them". The maths is tested by layout.test.mjs and qa.test.mjs.
+// On a copy of the page from before v1.2.13.28 there is no such box: these checks fail, and the test goes on.
+console.log('25. Two floor plans can be stacked: the check mark "Stack the floor plans" (v1.2.13.28)')
+{
+  const box = () => document.getElementById('cc-plan-stack') // the check mark itself, or null while it is not shown
+  const boxName = () => document.querySelector('.cc-stack-name')?.textContent ?? null // the words next to it
+  // Ticks or unticks the box the way a click does in a browser: the browser switches the box first, and the page then answers the click
+  const setStack = async (on) => {
+    const input = box()
+    if (!input) return false
+    await act(async () => {
+      input.checked = on
+      input.dispatchEvent(new window.Event('click', { bubbles: true }))
+    })
+    await settle()
+    return true
+  }
+  const range = (label) => all('input[type=range]').find((input) => input.id === `cc-slider-${label.toLowerCase().replace(/\s+/g, '-')}`)
+  const setRange = async (label, value) => {
+    await act(async () => setInput(range(label), value))
+    await settle()
+  }
+  const hintOf = (label) => all('.cc-slider > label').find((node) => node.textContent === label)?.parentElement.querySelector('.cc-slider-hint')?.textContent ?? null
+  const checkLines = () => all('.cc-layout-check-list > li')
+  const names = () => checkLines().map((line) => line.children[1].firstChild.textContent)
+  const marks = () => checkLines().map((line) => line.children[0].textContent).join('')
+  const firstLine = () => document.querySelector('.cc-layout-check .cc-sub-title')?.textContent
+  const boxOf = (draw) => draw.slice(2, 6) // x, y, width and height of a drawing on the preview
+  const SIZE = 720 // the preview is 720 px wide
+  const twoPlans = () => preview().plans.length === 2 && preview().houses.length === 1
+  const STACKED = 'Two stacked floor plans sit centred with room between them'
+  const SIDE = 'Two floor plans sit level with an even gap'
+  const TWELVE = ['House zoom', 'House height', 'House left/right', 'Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']
+  const CARD2 = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel1.png&title=The+Spur'
+  const CARD1 = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&title=The+Spur'
+  // The stacked boxes the rules give for cut-outs of these sizes (the width and the height of each cut-out in pixels), on the
+  // 720 px preview. The room runs from where the stack starts (`start`: the placed base line, or 54% = 52% assumed plus 2%)
+  // down to where the plans end (`end`). Each plan is half of that room minus half of the 2% gap, at most 40% and at least 4%
+  // of the card tall; each keeps its own shape and is centred, and both are then moved sideways by `shift`.
+  const stackedBoxes = (sizes, { start = 0.54, end = 0.88, shift = 0 } = {}) => {
+    const gap = 0.02 * SIZE
+    const height = Math.min(0.4 * SIZE, Math.max(0.04 * SIZE, ((end - start) * SIZE - gap) / 2))
+    const under = sizes.length - 1 // how many plans lie under the first one
+    return sizes.map(([cutWidth, cutHeight], index) => {
+      const width = (height * cutWidth) / cutHeight
+      return [(SIZE - width) / 2 + shift * SIZE, end * SIZE - height * (under - index + 1) - gap * (under - index), width, height]
+    })
+  }
+  const cutSizesNow = () => preview().plans.map((draw) => [draw[1].width, draw[1].height])
+  const drawnBoxes = () => preview().plans.map(boxOf)
+  // True when the drawn boxes are the expected ones (the preview's numbers are rounded to 4 decimals)
+  const sameBoxes = (drawn, expected) => drawn.length === expected.length && drawn.every((box, index) => box.every((value, side) => Math.abs(value - expected[index][side]) < 1e-4))
+  const boxesText = (boxes) => boxes.map((box) => box.map((n) => Math.round(n * 100) / 100).join(', ')).join(' | ')
+
+  console.log('   The check mark is shown only while two plans are loaded')
+  await openPage()
+  check('on an empty page the check mark "Stack the floor plans" is not on the page', box() === null && boxName() === null, String(boxName()))
+  await openPage(CARD1)
+  await waitFor(() => preview().plans.length === 1 && preview().houses.length === 1)
+  check('with one floor plan it is not shown either', box() === null && !document.querySelector('.cc-card-controls').textContent.includes('Stack the floor plans'), String(boxName()))
+  await openPage(CARD2)
+  await waitFor(twoPlans)
+  check('with two floor plans it is shown under the floor plan sliders: right after "Floor plans left/right" and before the buttons for the title',
+    boxName() === 'Stack the floor plans' && box()?.type === 'checkbox' && placeInPage(box()) > placeInPage(range('Floor plans left/right')) && placeInPage(box()) < placeInPage(document.querySelector('.cc-title-align')),
+    `${boxName()} between places ${placeInPage(range('Floor plans left/right'))} and ${placeInPage(document.querySelector('.cc-title-align'))}`)
+  check('   it is off when the page opens, and "stack" is not in the page address', box()?.checked === false && !where.includes('stack='), `${box()?.checked} and ${where}`)
+  check('   with a short line under it that says what it does', document.querySelector('.cc-stack .cc-slider-hint')?.textContent === 'Puts Level 1 above Level 2. Good for two wide floor plans.', document.querySelector('.cc-stack')?.textContent)
+  check('   and it is not a slider: the card controls still show the twelve sliders, in their order', JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(TWELVE), JSON.stringify(sliderLabels(cardControls())))
+  const [sideLeft, sideRight] = drawnBoxes()
+  check('with the box off the two plans lie side by side, 44% of the card wide each, Level 1 on the left',
+    Math.abs(sideLeft[2] - 0.44 * SIZE) < 1e-4 && Math.abs(sideRight[2] - 0.44 * SIZE) < 1e-4 && sideLeft[0] < sideRight[0] && Math.abs(sideLeft[1] - sideRight[1]) < 1e-4, boxesText([sideLeft, sideRight]))
+  check('   and the fifth check of the layout check is the one for plans side by side, and all five pass', names()[4] === SIDE && marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${JSON.stringify(names())}`)
+
+  console.log('   The box on: Level 1 lies above Level 2')
+  check('the box can be ticked', await setStack(true) && box()?.checked === true, String(box()?.checked))
+  const cutSizes = cutSizesNow()
+  const stackedDraws = drawnBoxes()
+  const [stackTop, stackBottom] = stackedDraws
+  check('the plans are then drawn stacked, in the boxes the rules give: both 16% of the card tall, each centred on its own, 2% between them, Level 2 ending at 88%, the stack starting at 54%',
+    sameBoxes(stackedDraws, stackedBoxes(cutSizes)), `${boxesText(stackedDraws)} for cut-outs ${JSON.stringify(cutSizes)}; expected ${boxesText(stackedBoxes(cutSizes))}`)
+  check('Level 1 is the top plan and Level 2 the one below', stackTop[1] + stackTop[3] <= stackBottom[1] && stackTop[1] < stackBottom[1], boxesText(stackedDraws))
+  check('   both are as tall as each other (115.2 px: 16% of the preview)', Math.abs(stackTop[3] - 115.2) < 1e-4 && Math.abs(stackBottom[3] - 115.2) < 1e-4, `${stackTop[3]} and ${stackBottom[3]}`)
+  check('   each is centred on its own', Math.abs(stackTop[0] + stackTop[2] / 2 - SIZE / 2) < 1e-4 && Math.abs(stackBottom[0] + stackBottom[2] / 2 - SIZE / 2) < 1e-4, `${stackTop[0] + stackTop[2] / 2} and ${stackBottom[0] + stackBottom[2] / 2}`)
+  check('   with 2% of the card between them (14.4 px)', Math.abs(stackBottom[1] - (stackTop[1] + stackTop[3]) - 14.4) < 1e-4, String(stackBottom[1] - (stackTop[1] + stackTop[3])))
+  check('   Level 2 ends at 88% (633.6 px)', Math.abs(stackBottom[1] + stackBottom[3] - 0.88 * SIZE) < 1e-4, String(stackBottom[1] + stackBottom[3]))
+  check('   and the stack starts at 54% (388.8 px): 52%, the assumed base of the house, plus 2%', Math.abs(stackTop[1] - 0.54 * SIZE) < 1e-4, String(stackTop[1]))
+  check('each plan keeps its glow, drawn just before it: two glows and two sharp plans', preview().glows.length === 2 && preview().calls.indexOf(preview().glows[1]) === preview().calls.indexOf(preview().plans[1]) - 1, String(preview().glows.length))
+  check('the page address says stack=1', where.includes('stack=1'), where)
+  check('the fifth check of the layout check now has the name for stacked plans and passes; the first line still says "Layout check: 5 of 5 pass"',
+    names()[4] === STACKED && names().length === 5 && marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${JSON.stringify(names())}`)
+  check('   its line says that the plans sit one above the other in the middle of the card, with 2% between them',
+    checkLines()[4].getAttribute('title') === 'The two stacked floor plans sit one above the other in the middle of the card, with 2% of the card between them.', String(checkLines()[4].getAttribute('title')))
+
+  console.log('   "Floor plan size" has no effect while the plans are stacked')
+  check('the hint of "Floor plan size" says so while the plans are stacked', hintOf('Floor plan size') === 'Not used while the floor plans are stacked. Their size then follows the room under the house.', hintOf('Floor plan size'))
+  await setRange('Floor plan size', 70)
+  check('moving "Floor plan size" to 70% does not move the plans: the same stacked boxes', sameBoxes(drawnBoxes(), stackedDraws), boxesText(drawnBoxes()))
+  check('   the slider reads 70%, and the page address holds planWidth=70 (the setting is kept for when the plans are side by side again)', valueLabel('Floor plan size') === '70%' && where.includes('planWidth=70'), `${valueLabel('Floor plan size')} and ${where}`)
+  await setRange('Floor plan size', 44)
+
+  console.log('   The base line of the house, placed with "House base"')
+  await act(async () => setInput(document.getElementById('cc-house-base'), 50))
+  await settle()
+  check('with the line placed at 50%, the stack starts at the line (360 px) and fills the room down to 88%: each plan 129.6 px tall (18%)',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { start: 0.5 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { start: 0.5 }))}`)
+  check('   the plans now start right at the line, so the first check of the layout check and the Spacing numbers ask for room there, as they do for plans side by side that touch the line',
+    checkLines()[0].classList.contains('cc-check-warn') && document.querySelector('.cc-spacing [role=alert]')?.textContent === 'Too tight: the house and the floor plans. Move them apart before you use the card.',
+    `${checkLines()[0].textContent} | ${document.querySelector('.cc-spacing [role=alert]')?.textContent}`)
+  await act(async () => setInput(document.getElementById('cc-house-base'), 46))
+  await settle()
+  check('the line moved up to 46%: the stack starts there (331.2 px) and the plans are a little taller (144 px: 20% of the card)',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { start: 0.46 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { start: 0.46 }))}`)
+
+  console.log('   "Floor plans left/right" still moves both stacked plans sideways')
+  await openPage(`${CARD2}&stack=1`)
+  await waitFor(twoPlans)
+  check('a page whose address has stack=1 opens with the box ticked and the plans stacked', box()?.checked === true && sameBoxes(drawnBoxes(), stackedDraws), `${box()?.checked} and ${boxesText(drawnBoxes())}`)
+  await setRange('Floor plans left/right', 5)
+  check('5% to the right moves both plans 36 px to the right, and nothing else about them changes',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { shift: 0.05 })) && Math.abs(drawnBoxes()[0][0] - stackTop[0] - 36) < 1e-4 && Math.abs(drawnBoxes()[1][0] - stackBottom[0] - 36) < 1e-4, boxesText(drawnBoxes()))
+  check('   the value reads "5% right"', valueLabel('Floor plans left/right') === '5% right', valueLabel('Floor plans left/right'))
+  check('   the fifth check still passes: the two plans moved together and stay one above the other', names()[4] === STACKED && marks() === '✓✓✓✓✓', `${firstLine()} | ${marks()}`)
+  check('   its line no longer says that the plans are in the middle of the card', checkLines()[4].getAttribute('title') === 'The two stacked floor plans sit one above the other, with 2% of the card between them.', String(checkLines()[4].getAttribute('title')))
+  await setRange('Floor plans left/right', 0)
+
+  console.log('   The box off again')
+  check('the box can be unticked', await setStack(false) && box()?.checked === false, String(box()?.checked))
+  check('the plans lie side by side again, where they were', sameBoxes(drawnBoxes(), [sideLeft, sideRight]), boxesText(drawnBoxes()))
+  check('   "stack" leaves the page address', !where.includes('stack='), where)
+  check('   the fifth check has its name for plans side by side again, and passes', names()[4] === SIDE && marks() === '✓✓✓✓✓', `${firstLine()} | ${JSON.stringify(names())}`)
+  check('   and the hint of "Floor plan size" is the usual one again (the width of one floor plan)', hintOf('Floor plan size')?.startsWith('Width of one floor plan, as a share of the card.') === true, hintOf('Floor plan size'))
+
+  console.log('   The download: the job for Inkscape carries the stacked boxes as they are')
+  await setStack(true)
+  const jobsBefore = inserts.filter((row) => row.metadata?.status === 'queued').length
+  const downloadsBefore = downloads.length
+  await act(async () => byText('button', 'Download PNG 1280').click())
+  await waitFor(() => downloads.length === downloadsBefore + 1)
+  const stackJob = inserts.filter((row) => row.metadata?.status === 'queued').slice(jobsBefore).at(-1)
+  const jobPlans = stackJob?.options?.card?.plans || []
+  const drawnNow = drawnBoxes()
+  check('the plan boxes in the job are the stacked boxes the preview shows, on the 1280 px card',
+    jobPlans.length === 2 && jobPlans.every((box, index) => boxSides.every((name, side) => nearly(box[name], drawnNow[index][side] * toReference))),
+    `${JSON.stringify(jobPlans)} for preview boxes ${boxesText(drawnNow)}`)
+  check('   Level 1 above Level 2 in the job, both as tall, 25.6 px (2% of the card) between them, Level 2 ending at 88% (1126.4 px)',
+    jobPlans.length === 2 && jobPlans[0].y + jobPlans[0].height <= jobPlans[1].y && nearly(jobPlans[0].height, jobPlans[1].height) && nearly(jobPlans[1].y - (jobPlans[0].y + jobPlans[0].height), 25.6) && nearly(jobPlans[1].y + jobPlans[1].height, 1126.4),
+    JSON.stringify(jobPlans))
+  check('   the file is the PNG Inkscape drew', downloads.at(-1).name === 'concept-card-1280.png', String(downloads.at(-1)?.name))
+
+  console.log('   A plan removed while the box is on')
+  await act(async () => planRemoveButton(1)?.click())
+  await settle()
+  check('with Level 2 removed the check mark is not shown any more, and the one plan is drawn as usual: one plan, centred, ending at 88%',
+    box() === null && preview().plans.length === 1 && Math.abs(preview().plans[0][2] + preview().plans[0][4] / 2 - SIZE / 2) < 1e-4 && Math.abs(preview().plans[0][3] + preview().plans[0][5] - 0.88 * SIZE) < 1e-4,
+    `${boxName()} and ${boxesText(drawnBoxes())}`)
+  check('   the setting stays in the page address (stack=1): there is nothing to stack with one plan', where.includes('stack=1'), where)
+  await pressButton('Add a Level 2 plan')
+  await settle()
+  await chooseFile(all('.cc-plan input[type=file]')[1], SHEET2)
+  await settle(400)
+  const mixedSizes = cutSizesNow()
+  check('when a second plan is loaded again, the check mark is back, still ticked, and the two plans are stacked (each keeping its own shape)',
+    box()?.checked === true && twoPlans() && sameBoxes(drawnBoxes(), stackedBoxes(mixedSizes)), `${box()?.checked} and ${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(mixedSizes))}`)
+
+  await pressButton('Start a new card')
+  await settle()
+  await pressButton('Yes, start a new card')
+  await settle(300)
+  check('"Start a new card" puts the check mark back to off: stack leaves the page address', !where.includes('stack='), where)
+
+  console.log('   A card saved to the library keeps the choice')
+  await openPage(CARD2)
+  await waitFor(twoPlans)
+  await setStack(true)
+  const savedRows = () => inserts.filter((row) => row.is_favorited === true)
+  await act(async () => byText('button', '💾 Save to Library').click())
+  await waitFor(() => all('.cc-buttons button').at(-1)?.textContent.trim() === '✅ Saved')
+  const stackRow = savedRows().at(-1)
+  check('"Save to Library" stores the choice with the other settings of the card: stack is "1" in the row, under the name of the page address',
+    stackRow?.options?.stack === '1' && stackRow?.options?.kind === 'concept-card' && stackRow?.options?.title === 'The Spur', JSON.stringify(stackRow?.options && Object.fromEntries(Object.entries(stackRow.options).filter(([name]) => !/^(hero|cut\d)$/.test(name)))))
+  const savedJob = inserts.filter((row) => row.metadata?.status === 'queued').at(-1)
+  check('   and the picture of the saved card was drawn by Inkscape from the stacked boxes (its job says so)',
+    savedJob?.options?.card?.plans?.length === 2 && savedJob.options.card.plans[0].y + savedJob.options.card.plans[0].height <= savedJob.options.card.plans[1].y && savedJob.metadata.size === 2048,
+    JSON.stringify(savedJob?.options?.card?.plans))
+  // The pictures in storage "contain" the same pictures as before saving: the house picture from the web, and each cut-out at its own size
+  pictures.set(stackRow.options.cut1, { kind: 'sheet', width: cutSizes[0][0], height: cutSizes[0][1] })
+  pictures.set(stackRow.options.cut2, { kind: 'sheet', width: cutSizes[1][0], height: cutSizes[1][1] })
+  library.byId['saved-card-25'] = { ...stackRow, id: 'saved-card-25' }
+  await openPage('/concept-card?render=saved-card-25', { profileId: 'maca' })
+  await waitFor(twoPlans)
+  check('opened from the library, the card comes up stacked: the check mark is ticked and the plans are drawn in the stacked boxes',
+    box()?.checked === true && sameBoxes(drawnBoxes(), stackedBoxes(cutSizes)), `${box()?.checked} and ${boxesText(drawnBoxes())}`)
+  check('   the page address says stack=1 and no longer names the row', where.includes('stack=1') && !where.includes('render='), where)
+  check('   and the fifth check is the one for stacked plans', names()[4] === STACKED && marks() === '✓✓✓✓✓', `${firstLine()} | ${JSON.stringify(names())}`)
+  await openPage('/concept-card?render=saved-card-1', { profileId: 'maca' })
+  await waitFor(twoPlans)
+  check('a card saved before this change (no stack in its row) opens with the check mark off and its plans side by side',
+    box()?.checked === false && !where.includes('stack=') && preview().plans[0][2] < preview().plans[1][2] && Math.abs(preview().plans[1][2] - (preview().plans[0][2] + preview().plans[0][4]) - 0.03 * SIZE) < 1e-4,
+    `${box()?.checked} and ${where}`)
+  check('no notice came up in this section', notice().length === 0, notice().join(' | '))
+}
+
 console.log('')
 console.log(failures === 0 ? 'Every page check passed.' : `${failures} page check(s) failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

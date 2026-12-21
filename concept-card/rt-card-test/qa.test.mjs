@@ -540,6 +540,97 @@ const roof720 = { ...roofInfo, houseRoof: { ...roofInfo.houseRoof } }
 check('the roof at zoom 1.30: the same warning', one(at720({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1.3 }, roof720), 'nothing-off-card').note === one(cut, 'nothing-off-card').note)
 check('the roof at zoom 1.00: not cut off', at720({ house: roofPicture, plans: WIDE_PLANS, logo: LOGO, zoom: 1 }, roof720).every((entry) => entry.ok))
 
+/* ---------- 8. Two stacked floor plans (v1.2.13.28): the fifth check with the check mark on ---------- */
+// Michael, 2026-12-21: "this a rare case and maybe we can check mark it.... Where floorplans can kinda stack can you do that
+// and see how that would be". With the check mark "Stack the floor plans" on, Level 1 lies above Level 2 (the layout is given
+// planStack: true, see layout.test.mjs). The tops of the two plans are then apart on purpose, so the fifth check no longer
+// looks for level tops. It is named "Two stacked floor plans sit centred with room between them" and checks that the two plans
+// are centred (the middle of each within 1% of the card's middle, or within 1% of each other once "Floor plans left/right" was
+// moved) and that they keep at least 2% of the card between them. The first check works from the top plan, as before.
+console.log('8. Two stacked floor plans: the fifth check with the check mark on (v1.2.13.28)')
+const STACKED_NAME = 'Two stacked floor plans sit centred with room between them'
+const STACK_PLANS = [{ width: 3000, height: 1000 }, { width: 2700, height: 1000 }] // two plans of about 3:1 and 2.7:1
+const NOT_PLACED = { ...INFO, houseBase: null } // the base line of the house is not placed: 52% of the card is assumed
+const stackedCard = (settings = {}, info = NOT_PLACED) => checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true, ...settings }, info)
+const stackedNote = 'The two stacked floor plans sit one above the other in the middle of the card, with 2% of the card between them.'
+const stacked = stackedCard()
+check('a card with two stacked plans has the five checks, in the order of the list', JSON.stringify(ids(stacked)) === JSON.stringify(IDS), JSON.stringify(ids(stacked)))
+check('the fifth is the check for stacked plans: its name says so', one(stacked, 'two-plans-level').name === STACKED_NAME, String(one(stacked, 'two-plans-level').name))
+check('   the name of the check for plans side by side is not used for stacked plans', one(stacked, 'two-plans-level').name !== NAMES[4])
+check('it passes, and says that the plans sit one above the other in the middle of the card, with 2% of the card between them',
+  one(stacked, 'two-plans-level').ok === true && one(stacked, 'two-plans-level').note === stackedNote, one(stacked, 'two-plans-level').note)
+check('all five checks pass: the stack starts at 54%, so there is 2% of room below the assumed base line at 52%', stacked.every((entry) => entry.ok === true), warningsOf(stacked))
+check('the first check measures from the top plan, as before',
+  one(stacked, 'plans-below-house').note === 'The floor plans start at 54% of the card, 2% below the house base line at 52%. The house base line is not placed yet, so 52% of the card is assumed.',
+  one(stacked, 'plans-below-house').note)
+const guessedStack = stackedCard({}, { ...INFO, houseBase: null, houseBaseGuess: 0.4 })
+check('   and from the first guess of the line while it is not placed, as the Spacing numbers do',
+  one(guessedStack, 'plans-below-house').ok === true && one(guessedStack, 'plans-below-house').note === 'The floor plans start at 54% of the card, 14% below the house base line at 40%. The house base line is not placed yet, so its first guess at 40% is used.',
+  one(guessedStack, 'plans-below-house').note)
+check('the checks of the end of the plans, of the title and of the card say the same as for plans side by side',
+  ['plans-end-and-logo', 'title-clear-of-roof', 'nothing-off-card'].every((id) => one(stacked, id).ok === one(good, id).ok && one(stacked, id).note === one(good, id).note),
+  ['plans-end-and-logo', 'title-clear-of-roof', 'nothing-off-card'].map((id) => one(stacked, id).note).join(' | '))
+
+console.log('   The base line of the house, placed')
+const onTheLine = stackedCard({ houseBase: 0.52 }, INFO) // the line placed at 52%: the stack starts right at the line
+check('with the line placed where the stack starts (52%), the first check asks for room there, as it does for plans side by side that touch the line: the only warning',
+  failing(onTheLine).join() === 'plans-below-house' && one(onTheLine, 'plans-below-house').note === "The floor plans start at 52% of the card, less than 1% below the house base line at 52%. Move 'Floor plan height' down or make the plans smaller.",
+  warningsOf(onTheLine))
+check('   the fifth check does not look at the room above the stack: it passes', one(onTheLine, 'two-plans-level').ok === true && one(onTheLine, 'two-plans-level').note === stackedNote, one(onTheLine, 'two-plans-level').note)
+const highLine = stackedCard({ houseBase: 0.3 }, { ...INFO, houseBase: 0.3 }) // placed at 30%: the room is larger, so the plans are taller
+check('with the line placed higher (30%) the plans are taller, and the fifth check passes in the same words',
+  one(highLine, 'two-plans-level').ok === true && one(highLine, 'two-plans-level').note === stackedNote, one(highLine, 'two-plans-level').note)
+check('   and the plans are taller: each 28% of the card (the room from 30% to 88%, halved, minus half the gap)',
+  Math.abs(computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true, houseBase: 0.3 }).plans[0].height - 0.28 * 1280) < 1e-9 ? 1 : 0, 1)
+
+console.log('   "Floor plans left/right" moves both stacked plans together')
+const movedStack = stackedCard({ planShiftX: 0.1 })
+check('moved 10% to the right: both plans move together and stay one above the other, so the fifth check passes',
+  one(movedStack, 'two-plans-level').ok === true && warningsOf(movedStack).length === 0, warningsOf(movedStack))
+check('   its note no longer says that the plans are in the middle of the card',
+  one(movedStack, 'two-plans-level').note === 'The two stacked floor plans sit one above the other, with 2% of the card between them.', one(movedStack, 'two-plans-level').note)
+check('the narrow stacked plans stay on the card at 10%: the check of the card passes too', one(movedStack, 'nothing-off-card').ok === true, one(movedStack, 'nothing-off-card').note)
+const nearlyStack = stackedCard({ planShiftX: 0.01 })
+check('moved 1% only: the plans still count as in the middle of the card', one(nearlyStack, 'two-plans-level').ok === true && one(nearlyStack, 'two-plans-level').note === stackedNote, one(nearlyStack, 'two-plans-level').note)
+
+console.log('   What the fifth check warns about with stacked plans (layouts made by hand: the page always stacks the plans centred)')
+const stackBeside = computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true })
+stackBeside.plans[1].x += 0.03 * stackBeside.cardSize // Level 2 moved 3% to the right
+const besideResult = one(checkLayout(stackBeside, NOT_PLACED), 'two-plans-level')
+check('a stacked plan that does not sit above the other (Level 2 moved 3% sideways) is warned about, and the warning names the slider to move',
+  besideResult.ok === false && besideResult.note === "The two stacked floor plans do not sit one above the other. Move 'Floor plans left/right' back to the middle.", besideResult.note)
+check('   and it is the only warning', failing(checkLayout(stackBeside, NOT_PLACED)).join() === 'two-plans-level', warningsOf(checkLayout(stackBeside, NOT_PLACED)))
+const stackTouching = computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true })
+stackTouching.plans[1].y = stackTouching.plans[0].y + stackTouching.plans[0].height + 0.01 * stackTouching.cardSize // Level 2 moved up by hand: 1% left between them
+const stackTouchResult = one(checkLayout(stackTouching, NOT_PLACED), 'two-plans-level')
+check('two stacked plans with less than 2% of the card between them (1% here) are warned about',
+  stackTouchResult.ok === false && stackTouchResult.note === 'The two stacked floor plans touch or overlap.', stackTouchResult.note)
+const stackBoth = computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true })
+stackBoth.plans[1].x += 0.03 * stackBoth.cardSize
+stackBoth.plans[1].y = stackBoth.plans[0].y + stackBoth.plans[0].height // touching
+check('both at once: both warnings, and only the fifth check fails',
+  one(checkLayout(stackBoth, NOT_PLACED), 'two-plans-level').note === "The two stacked floor plans do not sit one above the other. Move 'Floor plans left/right' back to the middle. The two stacked floor plans touch or overlap."
+  && failing(checkLayout(stackBoth, NOT_PLACED)).join() === 'two-plans-level', warningsOf(checkLayout(stackBoth, NOT_PLACED)))
+check('a stacked plan moved 2% down by hand leaves no gap and is warned about too',
+  (() => {
+    const layout = computeLayout({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true })
+    layout.plans[0].y += 0.04 * layout.cardSize // the top plan moved down over the gap
+    return one(checkLayout(layout, NOT_PLACED), 'two-plans-level').ok === false
+  })())
+
+console.log('   The name of the fifth check follows the check mark')
+const sideBySide = checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO }, NOT_PLACED)
+check('with the check mark off, the fifth check is the one for plans side by side', one(sideBySide, 'two-plans-level').name === NAMES[4] && one(sideBySide, 'two-plans-level').name !== STACKED_NAME, one(sideBySide, 'two-plans-level').name)
+check('   with planStack false as well', one(checks({ house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: false }, NOT_PLACED), 'two-plans-level').name === NAMES[4])
+check('   and it passes there: the two plans are as tall as each other, as before', one(sideBySide, 'two-plans-level').ok === true, one(sideBySide, 'two-plans-level').note)
+check('with one plan there is no fifth check, with or without the check mark',
+  ids(checks({ house: HOUSE, plans: STACK_PLANS.slice(0, 1), logo: LOGO, planStack: true }, NOT_PLACED)).join() === IDS.slice(0, 4).join()
+  && ids(checks({ house: HOUSE, plans: STACK_PLANS.slice(0, 1), logo: LOGO }, NOT_PLACED)).join() === IDS.slice(0, 4).join())
+check('the middles may lie 1% of the card from the middle of the card, or from each other (STACK_CENTRE_TOLERANCE)', qaModule.STACK_CENTRE_TOLERANCE === 0.01 ? 1 : 0, 1)
+const stacked720 = checkLayout(computeLayout({ cardSize: 720, house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true }), NOT_PLACED)
+check('on the 720 px preview the checks give the same answers as on the 1280 px card',
+  JSON.stringify(stacked720.map((entry) => [entry.ok, entry.note])) === JSON.stringify(stacked.map((entry) => [entry.ok, entry.note])), JSON.stringify(stacked720.map((entry) => entry.note)))
+
 console.log('')
 console.log(failures === 0 ? `Every layout check passed (${passes} checks).` : `${failures} layout check(s) failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)
