@@ -14,10 +14,14 @@
 //     blob: address, as in a browser. Nothing is sent over the network.
 //   - the storage and the renders table are stand-ins too (supabase-stub.mjs): "Save to Library" and
 //     opening a saved card write down what they would upload and save.
+//   - a file can be dropped on an element and a picture pasted on it, as a user does on the house picture
+//   - a section that is closed (<details> without "open") is not shown: the test tells shown text apart from
+//     text that is only in the page (shownText), and opens such a section as a browser does when its
+//     summary is clicked
 //
 // What this cannot show: how the card looks. Colours, fonts and the blur need a real browser.
 import { createRequire } from 'node:module'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 
@@ -47,6 +51,8 @@ const made = {} // what the pretend parts have seen
 // What each pretend uploaded file "contains": its kind of picture and its size in pixels
 made.files = {
   'house.png': { kind: 'house', width: 400, height: 400 },
+  'house2.png': { kind: 'house', width: 300, height: 500 }, // another house picture, of another size: dropped on the loaded one (section 2b)
+  'house3.png': { kind: 'house', width: 640, height: 480 }, // a third one: pasted on the loaded one (section 2b)
   'plan1.png': { kind: 'sheet', width: 400, height: 300 },
   'plan2.png': { kind: 'sheet', width: 300, height: 400 },
 }
@@ -331,7 +337,7 @@ writeFileSync(path.join(build, 'supabase-stub.mjs'), `
 
 /* ---------------- load the real page and React ---------------- */
 
-const { buildPage, buildLibrary, BUILD } = await import('./build_page.mjs')
+const { buildPage, buildLibrary, BUILD, REPO } = await import('./build_page.mjs')
 const ConceptCard = await buildPage({ supabaseStub: true })
 const { uploads, inserts, updates, library } = await import(pathToFileURL(path.join(BUILD, 'supabase-stub.mjs')).href)
 
@@ -400,7 +406,36 @@ async function chooseFile(input, file) {
     await new Promise((resolve) => setTimeout(resolve, 20))
   })
 }
+// Presses the button with exactly this text. When the page has no such button, one check fails and the test
+// goes on (on a page from before the button existed, the checks after it fail too, instead of the test stopping).
+async function pressButton(name) {
+  const button = byText('button', name)
+  if (!button) {
+    check(`the button "${name}" is on the page`, false)
+    return false
+  }
+  await act(async () => button.click())
+  return true
+}
 const file = (name, type = 'image/png') => new File(['pretend picture'], name, { type })
+// A file dropped on an element, the way a user drops it (the file input is not used for this)
+async function dropFile(element, dropped) {
+  await act(async () => {
+    const event = new window.Event('drop', { bubbles: true })
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [dropped] } })
+    element.dispatchEvent(event)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+}
+// A picture pasted on an element (Ctrl+V), as the clipboard hands it over: an item of the kind image/png
+async function pasteFile(element, pasted) {
+  await act(async () => {
+    const event = new window.Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { items: [{ type: 'image/png', getAsFile: () => pasted }], getData: () => '' } })
+    element.dispatchEvent(event)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+}
 
 /** The last drawing of the card preview, split into kinds of drawing. (The canvas keeps every drawing since the page opened.) */
 function preview() {
@@ -442,6 +477,42 @@ const isGlowCanvas = (canvas) => canvas._context.calls.some((call) => call[0] ==
 
 /** The labels of the sliders inside a part of the page, in the order they are shown. */
 const sliderLabels = (scope) => [...scope.querySelectorAll('.cc-slider > label')].map((node) => node.textContent)
+
+/** The text a user can read inside `scope`. What lies in a section that is closed (a <details> without "open") is left out, except its summary. */
+function shownText(scope) {
+  let text = ''
+  const walk = (node) => {
+    if (node.nodeType === 3) { // a piece of text
+      text += node.data
+      return
+    }
+    if (node.tagName === 'DETAILS' && !node.hasAttribute('open')) { // a closed section: only its summary is shown
+      walk(node.firstElementChild)
+      return
+    }
+    node.childNodes.forEach(walk)
+  }
+  walk(scope)
+  return text
+}
+// The two collapsed sections of a plan block: "Adjust" and "Cut by hand (optional)", each found by its summary
+const planSections = () => all('.cc-plan details.cc-adjust')
+const planSection = (summary) => planSections().find((node) => node.querySelector('summary')?.textContent === summary)
+const toolButton = (name) => all('.cc-segmented button').find((button) => button.textContent === name) // "Boxes" or "Outline"
+const toolOn = (name) => toolButton(name)?.classList.contains('is-on') === true
+const boxLayer = () => document.querySelector('[data-testid="cc-box-layer"]')
+// Where an element comes in the page, counted over every element: a smaller number comes first
+const placeInPage = (element) => all('*').indexOf(element)
+// A pointer used on the layer over the sheet picture: pressed at (x, y), moved, let go. The stand-in document
+// has no layout, so the layer is told first where it lies (the sheet is 400 x 300 in this test).
+function sheetPointer(layer) {
+  layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 })
+  return (type, x, y) => {
+    const event = new window.Event(type, { bubbles: true })
+    Object.defineProperties(event, { clientX: { value: x }, clientY: { value: y }, pointerId: { value: 1 } })
+    layer.dispatchEvent(event)
+  }
+}
 const cardControls = () => document.querySelector('.cc-card-controls') // the controls next to the card preview
 const sliderNamed = (id) => all('input[type=range]').find((input) => input.id === id) // a slider, by the id of its input
 const rangeOf = (input) => ['type', 'min', 'max', 'step', 'value'].map((name) => input?.getAttribute(name)).join(' ') // what a slider's tag says about its range
@@ -480,12 +551,20 @@ check('"Floor plans left/right" starts centered', valueLabel('Floor plans left/r
 check('"Title left/right" starts centered', valueLabel('Title left/right') === 'centered', valueLabel('Title left/right'))
 check('"Title up/down" starts at "normal"', valueLabel('Title up/down') === 'normal', valueLabel('Title up/down'))
 check('the Step 1 block shows no slider', all('.cc-step')[0].querySelectorAll('.cc-slider').length === 0)
+check('Step 1 has no "Remove" button while there is no house picture', byText('button', 'Remove') === undefined && all('.cc-house-picture').length === 0)
 
 console.log('2. A house picture is uploaded')
 await chooseFile(document.querySelector('input[type=file]'), HOUSE)
 await settle()
 check('the picture is shown', document.querySelector('.cc-house-image')?.getAttribute('src')?.startsWith('blob:'))
 check('the AI button is there', Boolean(byText('button', 'Extend the bottom with AI')))
+// Since v1.2.13.24 the loaded house picture has a "Remove" button next to "Choose another picture", and takes
+// another picture dropped on it or pasted (Michael, 2026-12-21: "for the house should have a remove button and or be able to drag others onto it").
+const houseButtons = () => all('.cc-house-side button').map((button) => button.textContent.trim())
+check('with a house picture loaded there is a "Remove" button, right after "Choose another picture"',
+  houseButtons().slice(0, 2).join(' | ') === 'Choose another picture | Remove', houseButtons().join(' | '))
+check('under the picture a line says that another picture can be dropped on it',
+  all('.cc-house-picture p').map((node) => node.textContent.trim()).join(' | ') === 'Drop another picture on it to replace it.' && document.querySelector('.cc-house-picture img')?.className === 'cc-house-image')
 // The house sliders used to be in Step 1. They are now part of the Positioning group of Step 3.
 const houseSliderCount = (label) => all('label').filter((node) => node.textContent === label).length
 check('the two house sliders are there, once each on the page (in Step 3 now)', houseSliderCount('House zoom') === 1 && houseSliderCount('House height') === 1, `${houseSliderCount('House zoom')} and ${houseSliderCount('House height')}`)
@@ -555,6 +634,45 @@ await act(async () => setInput(shiftInput, 0))
 await settle()
 check('   back at 0 it reads "centered" and the picture is centred again', valueLabel('House left/right') === 'centered' && Math.abs(preview().houses.at(-1)[2] - lowered[2]) < 1e-6)
 
+console.log('2b. The house picture: another picture is dropped or pasted on it, and "Remove" takes it off the page')
+{
+  const image = () => document.querySelector('.cc-house-image')
+  const name = () => document.querySelector('.cc-house .cc-file-name')?.textContent // the file name shown beside the picture
+  const drawn = () => preview().houses.at(-1) // the house picture as last drawn on the preview
+  const picture = () => document.querySelector('.cc-house-picture')
+  const before = image().getAttribute('src')
+  // The base of the house belongs to one picture. It is placed here, so that it can be seen going with the picture.
+  await act(async () => setInput(document.getElementById('cc-house-base'), 40))
+  check('the base of the house is placed at 40%, and the page address says so', valueLabel('House base') === '40%' && where.includes('houseBase=40'), `${valueLabel('House base')} and ${where}`)
+
+  // A file dragged over the loaded picture and let go on it
+  await act(async () => picture().dispatchEvent(new window.Event('dragover', { bubbles: true, cancelable: true })))
+  check('while a file is dragged over the loaded picture, the picture is marked as one that takes it', picture().classList.contains('cc-dragging'))
+  await dropFile(picture(), file('house2.png'))
+  check('a file dropped on the loaded picture replaces it: another picture is shown, with the name of the new file, and the preview draws the new picture',
+    image()?.getAttribute('src')?.startsWith('blob:') && image().getAttribute('src') !== before && name() === 'house2.png' && drawn()[1].picture === made.files['house2.png'],
+    `${name()} and a picture ${drawn()[1].picture?.width} px wide drawn`)
+  check('   the base of the house went with the old picture: the new one starts at "first guess", and the page address no longer holds it', valueLabel('House base') === 'first guess' && !where.includes('houseBase='), `${valueLabel('House base')} and ${where}`)
+  check('   the mark for a dragged file is gone after the drop', !picture().classList.contains('cc-dragging'))
+  await pasteFile(picture(), file('house3.png'))
+  check('a picture pasted on the loaded picture (Ctrl+V) replaces it the same way', name() === 'house3.png' && drawn()[1].picture === made.files['house3.png'] && valueLabel('House base') === 'first guess', `${name()} and ${valueLabel('House base')}`)
+
+  // "Remove"
+  await pressButton('Remove')
+  await settle()
+  check('"Remove" takes the house picture off the page: the drop zone of Step 1 is back and no picture is shown', Boolean(byText('.cc-dropzone-title', 'Drop a house picture here')) && image() === null && picture() === null)
+  check('   the card preview has no house any more, and no sky above it', preview().houses.length === 0 && preview().skies.length === 0, `${preview().houses.length} house draw(s) and ${preview().skies.length} sky draw(s)`)
+  check('   the controls that belong to the picture are gone with it: no house slider, no base of the house, no AI button and no "Remove" button',
+    houseSliderCount('House zoom') === 0 && houseSliderCount('House base') === 0 && document.getElementById('cc-house-base') === null && byText('button', 'Extend the bottom with AI') === undefined && byText('button', 'Remove') === undefined)
+  check('   no message is shown', notice().length === 0, notice().join(' | '))
+
+  // The picture of the sections after this one is loaded again, through the drop zone of the empty Step 1
+  await chooseFile(document.querySelector('input[type=file]'), HOUSE)
+  await settle()
+  check('a picture loaded afterwards starts clean: it is the new file, drawn on the preview, with no base placed yet',
+    name() === 'house.png' && drawn()[1].picture === made.files['house.png'] && preview().houses.length === 1 && valueLabel('House base') === 'first guess', `${name()}, ${valueLabel('House base')}`)
+}
+
 console.log('3. A plan sheet is uploaded for Level 1 (cut out through the Web Worker path)')
 await chooseFile(document.querySelector('.cc-plan input[type=file]'), SHEET)
 await settle(400)
@@ -565,27 +683,64 @@ check('the plan comes in cut out by the automatic steps, with no box drawn',
   Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && document.querySelectorAll('.cc-box').length === 0,
   all('.cc-check').map((n) => n.textContent).join(' | '))
 check('the cut-out can be downloaded', Boolean(byText('button', 'Download transparent PNG')))
+
+console.log('   The sheet comes in with no tool for cutting by hand on (v1.2.13.24)')
+// Since v1.2.13.24 the background removal is the one process of Step 2 (Michael, 2026-12-21: "these all look
+// perfect"). The box tool and the Outline tool are in a closed section, "Cut by hand (optional)", and no tool
+// is on when a sheet comes in: nothing is drawn on the sheet picture until one of the two is chosen.
+const byHand = planSection('Cut by hand (optional)')
+check('Step 2 has two collapsed sections, in this order: "Adjust" and below it "Cut by hand (optional)"',
+  planSections().map((node) => node.querySelector('summary')?.textContent).join(' | ') === 'Adjust | Cut by hand (optional)', planSections().map((node) => node.querySelector('summary')?.textContent).join(' | '))
+check('the by-hand section is closed when the sheet comes in', byHand?.hasAttribute('open') === false)
+check('no tool for cutting by hand is on: neither "Boxes" nor "Outline" is lit', !toolOn('Boxes') && !toolOn('Outline'), `Boxes ${toolOn('Boxes')}, Outline ${toolOn('Outline')}`)
+check('the layer over the sheet picture lets every click and drag through while no tool is on', boxLayer()?.classList.contains('cc-box-layer-off') === true, boxLayer()?.className)
+const styleSheet = readFileSync(path.join(REPO, 'src/pages/ConceptCard.css'), 'utf8')
+check('   (its style says so: the layer marked as off takes no pointer)', /\.cc-box-layer\.cc-box-layer-off\s*\{[^}]*pointer-events:\s*none;/.test(styleSheet))
+check('the by-hand controls are inside the section: the switch between "Boxes" and "Outline", "Clear" and "Leave out blue dimension lines"',
+  Boolean(byHand?.querySelector('.cc-segmented')) && [...byHand.querySelectorAll('button')].some((button) => button.textContent === 'Clear') && byHand.textContent.includes('Leave out blue dimension lines') && byHand.querySelectorAll('input[type=range]').length === 0,
+  byHand?.textContent.slice(0, 80))
+check('nothing of the by-hand section is shown before it is opened: neither its first line nor the hint about dragging a box',
+  !shownText(document.querySelector('.cc-plan')).includes('Only if the automatic cut keeps something it should not') && !shownText(document.querySelector('.cc-plan')).includes('Drag a new box on the sheet'))
+{
+  const plan = document.querySelector('.cc-plan')
+  const order = ['.cc-sheet-wrap', '.cc-plan-previews', '.cc-result'].map((selector) => placeInPage(plan.querySelector(selector)))
+    .concat([placeInPage(planSection('Adjust')), placeInPage(byHand)])
+  check('the order of Step 2 is: the sheet picture, the two previews ("Floor plan found", "Background removed"), the inside check with "Download transparent PNG", "Adjust", then "Cut by hand (optional)"',
+    order.every((place, index) => place >= 0 && (index === 0 || place > order[index - 1])), order.join(' < '))
+}
+{
+  const pointer = sheetPointer(boxLayer())
+  const runsBefore = made.messages
+  await act(async () => { pointer('pointerdown', 40, 30); pointer('pointermove', 120, 90) })
+  check('a drag on the sheet picture draws nothing while no tool is on', document.querySelectorAll('.cc-box, .cc-box-draft').length === 0)
+  await act(async () => { pointer('pointerup', 200, 160) })
+  await settle(400)
+  check('   and the plan is not cut again: it is still the automatic cut', made.messages === runsBefore && Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && document.querySelectorAll('.cc-box').length === 0,
+    `${made.messages - runsBefore} run(s) and ${document.querySelector('.cc-check')?.textContent}`)
+}
+
 console.log('   The four sliders of Adjust, and the hatching switch (the background removal, v1.2.13.22)')
-const adjustSliders = all('.cc-adjust input[type=range]')
+const adjust = planSection('Adjust')
+const adjustSliders = [...adjust.querySelectorAll('input[type=range]')]
 check('Adjust shows four sliders: Gap to close, Space around plan, Edge softness, Wall thickness',
-  JSON.stringify(sliderLabels(document.querySelector('.cc-adjust'))) === JSON.stringify(['Gap to close', 'Space around plan', 'Edge softness', 'Wall thickness', 'Take away light hatching']),
-  JSON.stringify(sliderLabels(document.querySelector('.cc-adjust'))))
+  JSON.stringify(sliderLabels(adjust)) === JSON.stringify(['Gap to close', 'Space around plan', 'Edge softness', 'Wall thickness', 'Take away light hatching']),
+  JSON.stringify(sliderLabels(adjust)))
 const inTheMiddle = adjustSliders.map((input) => Number(input.getAttribute('value')) === (Number(input.getAttribute('min')) + Number(input.getAttribute('max'))) / 2)
 check('every usual value is in the middle of its slider: 1..7 at 4, 0..24 at 12, 0..4 at 2, 1..3 at 2',
   inTheMiddle.every(Boolean) && JSON.stringify(adjustSliders.map(rangeOf)) === JSON.stringify(['range 1 7 1 4', 'range 0 24 1 12', 'range 0 4 1 2', 'range 1 3 1 2']),
   `${JSON.stringify(inTheMiddle)} ${JSON.stringify(adjustSliders.map(rangeOf))}`)
 check('the values are shown as shares of the sheet width and as pixels: 0.4%, 1.2%, 2 px, 2 px',
-  JSON.stringify([...document.querySelectorAll('.cc-adjust .cc-slider-value')].map((node) => node.textContent)) === JSON.stringify(['0.4%', '1.2%', '2 px', '2 px']),
-  JSON.stringify([...document.querySelectorAll('.cc-adjust .cc-slider-value')].map((node) => node.textContent)))
-check('light hatching is taken away by default (the switch is on)', document.querySelector('.cc-adjust input[type=checkbox]')?.checked === true)
+  JSON.stringify([...adjust.querySelectorAll('.cc-slider-value')].map((node) => node.textContent)) === JSON.stringify(['0.4%', '1.2%', '2 px', '2 px']),
+  JSON.stringify([...adjust.querySelectorAll('.cc-slider-value')].map((node) => node.textContent)))
+check('light hatching is taken away by default (the switch is on)', adjust.querySelector('input[type=checkbox]')?.checked === true)
 const gapInput = sliderNamed('cc-1-gap')
 const runsBefore = made.messages
 await act(async () => setInput(gapInput, 6))
 await settle(500)
-check('moving "Gap to close" shows the new value (0.6%) and cuts the sheet out again', document.getElementById('cc-1-gap').value === '6' && document.querySelector('.cc-adjust .cc-slider-value').textContent === '0.6%' && made.messages === runsBefore + 1, `${document.querySelector('.cc-adjust .cc-slider-value').textContent}; ${document.getElementById('cc-1-gap').value}, ${made.messages} message(s) to the worker, ${runsBefore} before`)
+check('moving "Gap to close" shows the new value (0.6%) and cuts the sheet out again', document.getElementById('cc-1-gap').value === '6' && adjust.querySelector('.cc-slider-value').textContent === '0.6%' && made.messages === runsBefore + 1, `${adjust.querySelector('.cc-slider-value').textContent}; ${document.getElementById('cc-1-gap').value}, ${made.messages} message(s) to the worker, ${runsBefore} before`)
 await act(async () => byText('button', 'Reset').click())
 await settle(500)
-check('Reset puts every slider back to its usual value', all('.cc-adjust input[type=range]').map((input) => input.value).join() === '4,12,2,2', all('.cc-adjust input[type=range]').map((input) => input.value).join())
+check('Reset puts every slider back to its usual value', [...adjust.querySelectorAll('input[type=range]')].map((input) => input.value).join() === '4,12,2,2', [...adjust.querySelectorAll('input[type=range]')].map((input) => input.value).join())
 check('the preview shows one floor plan, blurred and sharp', preview().glows.length === 1 && preview().plans.length === 1, `${preview().glows.length} glow draw(s) and ${preview().plans.length} plan draw(s)`)
 const planDraw = preview().plans[0] // the sharp plan
 // 387.72 px is 53.85% of the 720 px preview: the plan of this sheet is tall, so it is made a little narrower
@@ -708,19 +863,30 @@ await settle()
 check('   back at 97 the colours are the usual ones', fadeStops() === usualStops, fadeStops())
 check('none of the four sliders moves the floor plan', Math.abs(preview().plans[0][2] - planDraw[2]) < 1e-6 && Math.abs(preview().plans[0][3] - planDraw[3]) < 1e-6 && Math.abs(preview().plans[0][4] - planDraw[4]) < 1e-6)
 
-console.log('3b. The box cut: a straight box dragged on the sheet picture')
+console.log('3b. Cut by hand: the box tool, once it is chosen under "Cut by hand (optional)"')
 {
-  const layer = document.querySelector('[data-testid="cc-box-layer"]')
-  check('the sheet picture has a layer over it on which boxes can be dragged', Boolean(layer))
+  const byHand = planSection('Cut by hand (optional)')
+  check('the sheet picture has a layer over it on which boxes can be dragged', Boolean(boxLayer()))
   const cutoutWidth = () => preview().plans.at(-1)?.[1].width // the canvas of the floor plan as last drawn on the preview
-  const before = cutoutWidth()
-  // The stand-in document has no layout: the layer is told where it lies (the sheet is 400 x 300 in this test)
-  layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 })
-  const pointer = (type, x, y) => {
-    const event = new window.Event(type, { bubbles: true })
-    Object.defineProperties(event, { clientX: { value: x }, clientY: { value: y }, pointerId: { value: 1 } })
-    layer.dispatchEvent(event)
-  }
+  const before = cutoutWidth() // the automatic cut
+  const pointer = sheetPointer(boxLayer())
+  // In a browser a click on the summary opens the section. The stand-in document has no such action of its own,
+  // so the test opens it as the browser would.
+  const openByHand = async () => { await act(async () => byHand.setAttribute('open', '')) }
+  await openByHand()
+  check('opened, the section shows its first line and its two tools. No tool is on yet: the layer still lets clicks through and "Clear" is switched off',
+    byHand.hasAttribute('open') && shownText(byHand).includes('Only if the automatic cut keeps something it should not') && !toolOn('Boxes') && !toolOn('Outline')
+    && boxLayer().classList.contains('cc-box-layer-off') && byText('button', 'Clear')?.disabled === true,
+    `Boxes ${toolOn('Boxes')}, Clear ${byText('button', 'Clear')?.disabled}`)
+  await act(async () => { pointer('pointerdown', 40, 30); pointer('pointermove', 120, 90); pointer('pointerup', 120, 90) })
+  check('so a drag on the sheet picture still draws nothing', document.querySelectorAll('.cc-box, .cc-box-draft').length === 0)
+  const runsBefore = made.messages
+  await act(async () => toolButton('Boxes').click())
+  await settle()
+  check('choosing "Boxes" turns the box tool on: the switch shows it, the layer over the sheet takes the pointer, and the plan is still the automatic cut (it is not cut again)',
+    toolOn('Boxes') && !toolOn('Outline') && !boxLayer().classList.contains('cc-box-layer-off') && Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && cutoutWidth() === before && made.messages === runsBefore,
+    `${document.querySelector('.cc-check')?.textContent}; ${made.messages - runsBefore} run(s)`)
+  check('the hint of the box tool is shown now', shownText(byHand).includes('Drag a new box on the sheet'))
   await act(async () => { pointer('pointerdown', 200, 150); pointer('pointerup', 205, 153) })
   await settle(400)
   check('a click on the sheet does not make a box', Boolean(before) && cutoutWidth() === before && !document.body.textContent.includes('Box cut:'))
@@ -731,8 +897,8 @@ console.log('3b. The box cut: a straight box dragged on the sheet picture')
   check('a dragged box becomes a box cut, and the page says so', document.body.textContent.includes('Box cut: everything outside the 1 box was cut off.'), document.querySelector('.cc-check')?.textContent)
   check('the cut-out is the box itself (160 x 130 px of the sheet): the lines of the box are not part of the cut-out', cutoutWidth() === 160 && preview().plans.at(-1)[1].height === 130, `${cutoutWidth()} x ${preview().plans.at(-1)?.[1].height}`)
   check('the box stays drawn on the sheet', document.querySelectorAll('.cc-box').length === 1 && document.querySelectorAll('.cc-box-draft').length === 0)
-  check('the sliders of the automatic cut are put away during a box cut', document.querySelector('.cc-adjust') === null)
-  check('"Leave out blue dimension lines" can be switched, and is on', document.body.textContent.includes('Leave out blue dimension lines') && document.querySelector('.cc-figure-tools input[type=checkbox]')?.checked === true)
+  check('the sliders of the automatic cut are put away during a box cut; the by-hand section stays', planSection('Adjust') === undefined && planSection('Cut by hand (optional)') === byHand)
+  check('"Leave out blue dimension lines" can be switched, and is on', shownText(byHand).includes('Leave out blue dimension lines') && byHand.querySelector('.cc-figure-tools input[type=checkbox]')?.checked === true)
   check('"Clear" can be pressed', byText('button', 'Clear')?.disabled === false)
   await act(async () => { pointer('pointerdown', 200, 160); pointer('pointermove', 230, 190); pointer('pointerup', 230, 190) })
   await settle(400)
@@ -747,12 +913,23 @@ console.log('3b. The box cut: a straight box dragged on the sheet picture')
   check('a second box joins the first: the cut-out covers both boxes (x 60..380 and y 40..280 of the sheet, with the band)', document.body.textContent.includes('Box cut: everything outside the 2 boxes was cut off.') && cutoutWidth() === 320, String(cutoutWidth()))
   await act(async () => byText('button', 'Clear').click())
   await settle(400)
-  check('"Clear" returns to the automatic cut: its sliders and its inside check are back', document.querySelector('.cc-adjust') !== null && document.body.textContent.includes('Inside check:') && document.querySelectorAll('.cc-box').length === 0 && cutoutWidth() === before, String(cutoutWidth()))
+  check('"Clear" returns to the automatic cut: no tool is on (the switch shows none and the layer lets clicks through), no box is drawn, the sliders of Adjust are back, and the result is no longer a box cut',
+    !toolOn('Boxes') && boxLayer().classList.contains('cc-box-layer-off') && document.querySelectorAll('.cc-box').length === 0 && planSection('Adjust') !== undefined && planSection('Adjust').querySelectorAll('input[type=range]').length === 4
+    && Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && !document.body.textContent.includes('Box cut:') && cutoutWidth() === before,
+    `${document.querySelector('.cc-check')?.textContent}; ${cutoutWidth()} px wide`)
+  // A tool that was chosen but not used: "Clear" only switches it off
+  const runsBeforeUnused = made.messages
+  await act(async () => toolButton('Boxes').click())
+  await act(async () => byText('button', 'Clear').click())
+  await settle(400)
+  check('a tool chosen and then cleared with nothing drawn is only switched off: the plan is not cut again and stays the automatic cut',
+    !toolOn('Boxes') && made.messages === runsBeforeUnused && Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && cutoutWidth() === before, `${made.messages - runsBeforeUnused} run(s)`)
 }
 
-console.log('3c. The outline cut: an outline of straight lines clicked on the sheet picture')
+console.log('3c. Cut by hand: the Outline tool, an outline of straight lines clicked on the sheet picture')
 {
-  const layer = document.querySelector('[data-testid="cc-box-layer"]')
+  const byHand = planSection('Cut by hand (optional)')
+  const layer = boxLayer()
   layer.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 300 })
   const pointer = (type, x, y) => {
     const event = new window.Event(type, { bubbles: true })
@@ -764,7 +941,7 @@ console.log('3c. The outline cut: an outline of straight lines clicked on the sh
   const automatic = cutoutWidth()
   await act(async () => byText('button', 'Outline').click())
   await settle()
-  check('the Outline tool can be chosen', byText('button', 'Outline')?.classList.contains('is-on') && document.body.textContent.includes('straight-line outline'))
+  check('the Outline tool can be chosen: the switch shows it in place of "Boxes", and its hint is shown', toolOn('Outline') && !toolOn('Boxes') && shownText(byHand).includes('straight-line outline'))
   await click(40, 40)
   await click(360, 40)
   check('two corners are not an outline yet: the cut-out is still the automatic one', document.querySelectorAll('.cc-point').length === 2 && cutoutWidth() === automatic)
@@ -782,9 +959,17 @@ console.log('3c. The outline cut: an outline of straight lines clicked on the sh
   await act(async () => byText('button', 'Undo point').click())
   await settle(400)
   check('"Undo point" removes the last corner: with five left the outline is still closed and cut', document.querySelectorAll('.cc-point').length === 5 && document.body.textContent.includes('Outline cut:'))
+  // Three more corners off: with two left the outline is open and cuts nothing
+  for (let i = 0; i < 3; i++) {
+    await act(async () => byText('button', 'Undo point').click())
+    await settle(400)
+  }
+  check('with fewer than three corners the outline cuts nothing: the plan is back at the automatic cut',
+    document.querySelectorAll('.cc-point').length === 2 && Boolean(byText('.cc-check', 'Inside check: 0 cut-out spots')) && !document.body.textContent.includes('Outline cut:') && cutoutWidth() === automatic,
+    `${document.querySelectorAll('.cc-point').length} corner(s) and ${document.querySelector('.cc-check')?.textContent}`)
   await act(async () => byText('button', 'Clear').click())
   await settle(400)
-  check('"Clear" removes the outline and returns to the automatic cut', document.querySelectorAll('.cc-point').length === 0 && cutoutWidth() === automatic, String(cutoutWidth()))
+  check('"Clear" removes the outline, switches the tool off and leaves the plan at the automatic cut', document.querySelectorAll('.cc-point').length === 0 && !toolOn('Outline') && boxLayer().classList.contains('cc-box-layer-off') && cutoutWidth() === automatic, String(cutoutWidth()))
 }
 
 console.log('4. Level 2 is added, so two plans go on the card')
@@ -1026,6 +1211,34 @@ check('the picture is not used', document.querySelector('.cc-house-image') === n
 await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fmissing.png&plan1=https%3A%2F%2Fexample.com%2Fmissing.png')
 check('a picture that cannot be loaded at all gets its own message', notice()[0]?.startsWith('That picture could not be loaded'), notice().join(' | '))
 check('a plan sheet that cannot be loaded gets the same message', notice()[1]?.startsWith('That picture could not be loaded'), notice().join(' | '))
+
+// Since v1.2.13.24 Step 1 has a "Remove" button (Michael, 2026-12-21). With a house picture that another tool
+// sent in the page address, the test also sees that the name of the picture leaves the address with it, and
+// that a picture the AI step made is not kept.
+console.log('10b. "Remove" with a house picture sent from another tool: the picture leaves the page and its name leaves the page address')
+{
+  const image = () => document.querySelector('.cc-house-image')
+  const name = () => document.querySelector('.cc-house .cc-file-name')?.textContent
+  const dropZone = () => byText('.cc-dropzone-title', 'Drop a house picture here')
+  await openPage('/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&houseBase=40')
+  await settle()
+  check('the picture sent in the address is loaded, with the base of the house sent with it',
+    image()?.getAttribute('src') === 'https://example.com/house.jpg' && valueLabel('House base') === '40%' && where.includes('hero=') && where.includes('houseBase=40'), `${valueLabel('House base')} and ${where}`)
+  // The AI step makes another picture of it, which becomes the house picture
+  await act(async () => byText('button', 'Extend the bottom with AI').click())
+  await settle()
+  check('after the AI step the house picture is the one the AI step made', name()?.endsWith('(Extended High-Res)') && Boolean(drawnHouse()?.picture?.compositeOf), name())
+  await pressButton('Remove')
+  await settle()
+  check('"Remove" takes it off the page: the drop zone of Step 1 is back and the preview has no house', Boolean(dropZone()) && image() === null && preview().houses.length === 0 && preview().skies.length === 0)
+  check('the name of the picture leaves the page address with it, and so does the base of the house; nothing is written in their place',
+    !where.includes('hero=') && !where.includes('houseBase='), where)
+  await chooseFile(document.querySelector('input[type=file]'), HOUSE)
+  await settle()
+  check('a picture loaded afterwards is the new file as it is: not the picture the AI step made, with no base placed yet, and the page address names no picture',
+    name() === 'house.png' && !drawnHouse()?.picture?.compositeOf && drawnHouse()?.picture === made.files['house.png'] && valueLabel('House base') === 'first guess' && !where.includes('hero='),
+    `${name()}, ${valueLabel('House base')}, ${where}`)
+}
 
 // The three sections below try the parts added on 2026-12-19. They are skipped on a copy of the page from
 // before that day, so that this test also passes on a checkout that has not pulled them yet.
