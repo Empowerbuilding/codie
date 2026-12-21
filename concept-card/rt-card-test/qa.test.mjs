@@ -431,6 +431,24 @@ check('a dark row right at the top of the picture is not taken as a roof: its ro
 check('so the card of such a picture has no roof to look at, and the roof part is skipped', checks({ house: { width: 200, height: 200, roofRow: skyRoof.row }, plans: WIDE_PLANS, logo: LOGO }, { ...INFO, houseRoof: { row: 0, left: skyRoof.left, right: skyRoof.right } }).every((entry) => entry.ok))
 check('a picture without a dark row has no roof at all', findRoof(new Uint8ClampedArray(200 * 200 * 4).fill(255), 200, 200) === null)
 
+console.log('   A broken roof line is not trusted (real pictures: gables, skylights and trees split the roof row into short pieces)')
+// The same picture with the dark bar cut into pieces of 10 px, 30 px apart: the row is still found, but no piece is long
+const brokenRoof = new Uint8ClampedArray(picture)
+for (let column = ROOF_LEFT; column <= ROOF_RIGHT; column++) {
+  if ((column - ROOF_LEFT) % 40 < 10) continue
+  for (let row = 100; row < 200; row++) { const offset = (row * PICTURE_WIDTH + column) * 4; brokenRoof[offset] = brokenRoof[offset + 1] = brokenRoof[offset + 2] = 255 }
+}
+const broken = findRoof(brokenRoof, PICTURE_WIDTH, PICTURE_HEIGHT)
+check('a roof row of short pieces gives its row but no ends, so nothing is zoomed to a piece of the roof', JSON.stringify(broken) === JSON.stringify({ row: 100, left: null, right: null }), JSON.stringify(broken))
+// Pieces of 4 dark and 4 light px: the gaps are small enough to count as one run, but only half of it is dark
+const sparseRoof = new Uint8ClampedArray(picture)
+for (let column = ROOF_LEFT; column <= ROOF_RIGHT; column++) {
+  if ((column - ROOF_LEFT) % 8 < 4) continue
+  for (let row = 100; row < 200; row++) { const offset = (row * PICTURE_WIDTH + column) * 4; sparseRoof[offset] = sparseRoof[offset + 1] = sparseRoof[offset + 2] = 255 }
+}
+const sparse = findRoof(sparseRoof, PICTURE_WIDTH, PICTURE_HEIGHT)
+check('a long run in which little is dark (4 dark px, 4 light px) gives no ends either', JSON.stringify(sparse) === JSON.stringify({ row: 100, left: null, right: null }), JSON.stringify(sparse))
+
 /* ---------- 6. Two floor plans sit level with an even gap ---------- */
 console.log('6. Two floor plans sit level with an even gap')
 // Since v1.2.13.27 the check says something only when the tops of the two plans are more than 4% of the card apart
@@ -440,9 +458,9 @@ console.log('6. Two floor plans sit level with an even gap')
 check('tops up to 4% of the card apart count as level (LEVEL_TOLERANCE is 4%; it was 1.5% until v1.2.13.26)', LEVEL_TOLERANCE === 0.04 ? 1 : 0, 1)
 const uneven = checks({ house: HOUSE, plans: [WIDE_PLANS[0], TALL_PLANS[0]], logo: LOGO }, INFO)
 check('two floor plans of very different heights (tops 23% apart): the check says so',
-  one(uneven, 'two-plans-level').ok === false && one(uneven, 'two-plans-level').note === 'The two floor plans start 23% apart because they have different heights. Make the taller one smaller if you want them level.',
+  one(uneven, 'two-plans-level').ok === false && one(uneven, 'two-plans-level').note === 'The two floor plans start 23% apart because they have different heights. That is normal.',
   one(uneven, 'two-plans-level').note)
-const levelText = (note) => note.startsWith('The two floor plans start ') && note.endsWith(' because they have different heights. Make the taller one smaller if you want them level.')
+const levelText = (note) => note.startsWith('The two floor plans start ') && note.endsWith(' because they have different heights. That is normal.')
 check('   the warning does not call it a mistake: it gives the reason (the plans have different heights) and what to do if level tops are wanted', levelText(one(uneven, 'two-plans-level').note) && !/not level|wrong|error/i.test(one(uneven, 'two-plans-level').note), one(uneven, 'two-plans-level').note)
 const nearlyLevel = checks({ house: HOUSE, plans: [WIDE_PLANS[0], { width: 1622, height: 900 }], logo: LOGO }, INFO)
 check('two plans whose tops are 0.4% apart start level', one(nearlyLevel, 'two-plans-level').ok === true && one(nearlyLevel, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.', one(nearlyLevel, 'two-plans-level').note)
@@ -471,19 +489,19 @@ const four = tallerBy(0.04)
 check('with the tops 4% apart, the most that is allowed, the check still passes', one(four, 'two-plans-level').ok === true, one(four, 'two-plans-level').note)
 const justOver = tallerBy(0.046)
 check('with the tops 4.6% apart the check says so, with the gap rounded as every number on the page is: "start 5% apart"',
-  one(justOver, 'two-plans-level').ok === false && one(justOver, 'two-plans-level').note === 'The two floor plans start 5% apart because they have different heights. Make the taller one smaller if you want them level.',
+  one(justOver, 'two-plans-level').ok === false && one(justOver, 'two-plans-level').note === 'The two floor plans start 5% apart because they have different heights. That is normal.',
   one(justOver, 'two-plans-level').note)
 const fourPointFour = tallerBy(0.044)
 check('   anything over 4% is said (4.4% here); its rounded gap then reads "4%", like a plan that ends at 92.4% reads 92%',
-  one(fourPointFour, 'two-plans-level').ok === false && one(fourPointFour, 'two-plans-level').note === 'The two floor plans start 4% apart because they have different heights. Make the taller one smaller if you want them level.',
+  one(fourPointFour, 'two-plans-level').ok === false && one(fourPointFour, 'two-plans-level').note === 'The two floor plans start 4% apart because they have different heights. That is normal.',
   one(fourPointFour, 'two-plans-level').note)
 const five = tallerBy(0.05)
-check('with the tops 5% apart the warning gives the gap: "The two floor plans start 5% apart because they have different heights. Make the taller one smaller if you want them level."',
-  one(five, 'two-plans-level').ok === false && one(five, 'two-plans-level').note === 'The two floor plans start 5% apart because they have different heights. Make the taller one smaller if you want them level.',
+check('with the tops 5% apart the warning gives the gap: "The two floor plans start 5% apart because they have different heights. That is normal."',
+  one(five, 'two-plans-level').ok === false && one(five, 'two-plans-level').note === 'The two floor plans start 5% apart because they have different heights. That is normal.',
   one(five, 'two-plans-level').note)
 const six = tallerBy(0.06)
-check('   the same wording with 6%: "The two floor plans start 6% apart because they have different heights. Make the taller one smaller if you want them level."',
-  one(six, 'two-plans-level').note === 'The two floor plans start 6% apart because they have different heights. Make the taller one smaller if you want them level.', one(six, 'two-plans-level').note)
+check('   the same wording with 6%: "The two floor plans start 6% apart because they have different heights. That is normal."',
+  one(six, 'two-plans-level').note === 'The two floor plans start 6% apart because they have different heights. That is normal.', one(six, 'two-plans-level').note)
 // The plan on the left can be the taller one as well: the warning is the same
 const tallerLeft = checks({ house: HOUSE, plans: [{ width: 1622, height: 1020 }, WIDE_PLANS[0]], logo: LOGO }, INFO)
 check('which plan is the taller one does not matter for the check', one(tallerLeft, 'two-plans-level').ok === true && one(tallerLeft, 'two-plans-level').note === one(offLevel, 'two-plans-level').note)

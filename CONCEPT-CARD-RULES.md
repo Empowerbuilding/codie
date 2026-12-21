@@ -34,7 +34,8 @@ Working mockup tool: `concept-card/card_mockup.py`.
   of the roof is the span from the left to the right end of the roof on the roof line (the rule of
   `findRoofRow`; since v1.2.13.27 the roof is the longest dark run of that row, so dark trees at the sides
   of the house do not count: section 14, check 4). Moving the slider fixes the zoom; the small button
-  "Fit the house" makes it follow the roof again. The picture is still never enlarged to move the roof line
+  "Fit the house" makes it follow the roof again. The ends of the roof are only used when the roof line is solid
+  (section 14, check 4); with a broken roof line the zoom stays at its usual 1.00. The picture is still never enlarged to move the roof line
   down: that is what the added sky is for.
 - In the published cards the house is about 45% to 75% of the card width, with landscaping around it.
   A wider house is fine when Michael asks for it (The Spur: about 96%, zoom 1.18).
@@ -305,11 +306,16 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    On real house pictures (Stonebridge front entry, Silverton) the check then said "The roof reaches both edges
    of the card", which was wrong, and the zoom that follows the roof was useless (the roof seemed as wide as the
    picture). The same ends are used by that zoom (section 2). When two runs are equally long, the one on the left is taken.
+   **The ends are only used when the roof line is solid (v1.2.13.27).** The run must be at least 30% of the width of
+   the picture, and at least 60% of its pixels must be dark. On the real Stonebridge and Silverton pictures the roof row
+   is split by gables, skylights and trees into pieces of under 13%, so there the ends are not trusted: this part of the
+   check is skipped, and the zoom stays at 1.00 (after "Add room around the house with AI" the house already fills
+   about 90% of the width).
 5. **Two floor plans sit level with an even gap.** With two plans, their tops are within **4%** of each other
    (since v1.2.13.27; 1.5% before) and there is at least 2% of the card between them (the layout keeps 3%).
    Two plans of different shapes end level at the bottom and start at different heights: Michael's Live Oak card
    starts its two plans 3% apart, and he accepted it. Above 4% the check says: "The two floor plans start 6% apart
-   because they have different heights. Make the taller one smaller if you want them level." It is worded as a
+   because they have different heights. That is normal." It is worded as a
    fact, so that nobody takes it for a mistake. (The page has one "Floor plan size" for both plans; making one
    of them smaller on its own is not possible with the sliders as they are.)
 
