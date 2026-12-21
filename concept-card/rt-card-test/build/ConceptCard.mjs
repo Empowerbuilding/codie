@@ -1,8 +1,9 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { runFloorplanCutout, defaultParams } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/floorplanCutout.js";
-import { computeLayout, computeSpacing, defaultPlanWidth, findRoofRow, DEFAULT_ROOF_AT, DEFAULT_PLAN_BOTTOM, SPACING_MINIMUMS, DEFAULT_GLOW_BLUR, DEFAULT_GLOW_STRENGTH, DEFAULT_FADE_START, DEFAULT_DARKNESS } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardLayout.js";
+import { knockoutPlan, knockoutDefaults } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/floorplanKnockout.js";
+import { computeLayout, computeSpacing, defaultPlanWidth, DEFAULT_ROOF_AT, DEFAULT_PLAN_BOTTOM, SPACING_MINIMUMS, DEFAULT_GLOW_BLUR, DEFAULT_GLOW_STRENGTH, DEFAULT_DARKNESS, DEFAULT_FADE_START, DEFAULT_TITLE_SHIFT_Y, TITLE_ALIGNS, fittedZoom } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardLayout.js";
+import { checkLayout, findRoof } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardQa.js";
 import { paintCard, wrapLines } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardPaint.js";
 import { renderJob, renderState, RENDER_CARD_SIZE, RENDER_WAIT } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardRender.js";
 import { findCleanCut, autoCutNote } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardCut.js";
@@ -15,25 +16,36 @@ const SLIDER_DELAY_MS = 300;
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const SLIDERS = [
   {
-    key: "thinRadius",
-    label: "Ignore lines thinner than",
-    min: 1,
-    max: 12,
-    hint: "Lines and text thinner than this are ignored. A higher number ignores more; a lower number keeps more detail."
-  },
-  {
-    key: "bridgeGap",
+    key: "gap",
     label: "Gap to close",
-    min: 4,
-    max: 60,
-    hint: "Parts of the plan closer than this are joined into one shape. A higher number joins parts that are further apart."
+    min: 1,
+    max: 7,
+    format: (value) => `${(value / 10).toFixed(1)}%`,
+    hint: "Openings in the lines around a room, patio or porch up to twice this wide (as a share of the sheet width) still count as closed, so the area is kept. A higher number keeps areas drawn with wider gaps; a lower number may drop them."
   },
   {
-    key: "outerMargin",
-    label: "White edge",
+    key: "edge",
+    label: "Space around plan",
     min: 0,
-    max: 40,
-    hint: "Width of the clean white border drawn around the plan. Use 0 for no white border."
+    max: 24,
+    format: (value) => `${(value / 10).toFixed(1)}%`,
+    hint: "Empty space kept around the plan, as a share of the sheet width. The plan itself ends where its lines end; this is only the room left around it."
+  },
+  {
+    key: "soft",
+    label: "Edge softness",
+    min: 0,
+    max: 4,
+    format: (value) => `${value} px`,
+    hint: "How softly the plan's edge fades out. 0 is a hard edge."
+  },
+  {
+    key: "walls",
+    label: "Wall thickness",
+    min: 1,
+    max: 3,
+    format: (value) => `${value} px`,
+    hint: "Lines at least this thick count as the building's walls, where the plan is found. A lower number also takes thin-walled rooms as part of the building; a higher number only thick walls."
   }
 ];
 const CARD_PREVIEW_SIZE = 720;
@@ -45,6 +57,7 @@ const HOUSE_BASE_MIN = 15;
 const HOUSE_BASE_MAX = 90;
 const LOGO_URL = new URL("file:///home/node/.openclaw/workspace/repos/render-tool/src/assets/concept-card-logo.png").href;
 const TITLE_FONT = "italic bold 122px Bitter";
+const TITLE_ALIGN_LABELS = { left: "Left", center: "Center", right: "Right" };
 const NOT_AN_IMAGE = "Please choose a PNG, JPG or WebP image.";
 const SHEET_NOT_OPENED = "That image could not be opened. Please try a PNG, JPG or WebP file.";
 const PICTURE_NOT_LOADED = "That picture could not be loaded. Its address may be wrong. You can also save it to your computer and upload it here.";
@@ -58,6 +71,8 @@ const NOT_A_SAVED_CARD = "That saved card could not be opened. It was not made o
 const OTHER_PROFILE_CARD = "That card belongs to another profile.";
 const CONCEPT_CARD = "concept-card";
 const PICTURE_NAMES = ["hero", "plan1", "plan2", "cut1", "cut2"];
+const PLAN_PICTURE_NAMES = ["plan1", "plan2", "cut1", "cut2"];
+const AI_STEPS = { "extend-bottom": "Extend the bottom with AI", "add-room": "Add room around the house with AI" };
 function ConceptCard(props) {
   const [searchParams] = useSearchParams();
   const renderId = searchParams.get("render");
@@ -97,20 +112,26 @@ function CardPage({ profileId }) {
   }));
   const [title, setTitle] = useState(() => searchParams.get("title") || "");
   const [house, setHouse] = useState(null);
-  const [zoom, setZoom] = useState(() => numberParam(searchParams, "zoom", 1, 1.6) ?? 1);
+  const [zoom, setZoom] = useState(() => numberParam(searchParams, "zoom", 1, 1.6));
   const [roofAt, setRoofAt] = useState(() => percentParam(searchParams, "roofAt", 12, 32) ?? DEFAULT_ROOF_AT);
   const [houseBase, setHouseBase] = useState(() => numberParam(searchParams, "houseBase", HOUSE_BASE_MIN, HOUSE_BASE_MAX));
+  const [heroDropped, setHeroDropped] = useState(false);
   const [houseLoading, setHouseLoading] = useState(false);
   const [extending, setExtending] = useState(false);
   const [houseError, setHouseError] = useState(null);
   const [draggingHouse, setDraggingHouse] = useState(false);
+  const [aiSteps, setAiSteps] = useState(() => aiStepsParam(searchParams));
+  const pendingAiStepRef = useRef(null);
+  const [askingNewCard, setAskingNewCard] = useState(false);
   const houseImageRef = useRef(null);
   const houseOwnUrlRef = useRef(null);
   const houseInputRef = useRef(null);
   const houseLoadRef = useRef(0);
   const houseBusy = houseLoading || extending;
-  async function loadHouse(source, { keepHouseBase = false } = {}) {
+  async function loadHouse(source, { keepHouseBase = false, replacing = false } = {}) {
     const loadId = ++houseLoadRef.current;
+    const aiStep = pendingAiStepRef.current;
+    pendingAiStepRef.current = null;
     setHouseLoading(true);
     setHouseError(null);
     setSaved(false);
@@ -124,6 +145,9 @@ function CardPage({ profileId }) {
       if (houseOwnUrlRef.current) URL.revokeObjectURL(houseOwnUrlRef.current);
       houseOwnUrlRef.current = ownUrl;
       houseImageRef.current = image;
+      const roof = findRoofOfPicture(image);
+      if (aiStep) setAiSteps((previous) => [...previous, { ...aiStep, order: previous.length + 1 }]);
+      else if (replacing) setAiSteps([]);
       setHouse({
         name: source.file ? source.file.name : source.name,
         file: source.file || null,
@@ -131,9 +155,12 @@ function CardPage({ profileId }) {
         url: ownUrl || source.url,
         width: image.naturalWidth,
         height: image.naturalHeight,
-        roofRow: findRoofRowOfPicture(image)
+        roofRow: roof ? roof.row : null,
+        roofLeft: roof ? roof.left : null,
+        roofRight: roof ? roof.right : null
       });
       if (!keepHouseBase) setHouseBase(null);
+      if (replacing) setHeroDropped(true);
     } catch (err) {
       if (ownUrl) URL.revokeObjectURL(ownUrl);
       if (loadId !== houseLoadRef.current) return;
@@ -141,6 +168,20 @@ function CardPage({ profileId }) {
     } finally {
       if (loadId === houseLoadRef.current) setHouseLoading(false);
     }
+  }
+  function removeHouse() {
+    houseLoadRef.current++;
+    if (houseOwnUrlRef.current) URL.revokeObjectURL(houseOwnUrlRef.current);
+    houseOwnUrlRef.current = null;
+    houseImageRef.current = null;
+    setHouse(null);
+    setHouseBase(null);
+    setHeroDropped(true);
+    setHouseError(null);
+    setHouseLoading(false);
+    pendingAiStepRef.current = null;
+    setAiSteps([]);
+    setSaved(false);
   }
   function openHousePicker() {
     houseInputRef.current.click();
@@ -160,7 +201,7 @@ function CardPage({ profileId }) {
     if (textData) {
       const url = textData.trim();
       if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:image/")) {
-        loadHouse({ url, name: fileNameFromUrl(url) || "Asset" });
+        loadHouse({ url, name: fileNameFromUrl(url) || "Asset" }, { replacing: true });
       } else {
         setHouseError(NOT_AN_IMAGE);
       }
@@ -183,7 +224,7 @@ function CardPage({ profileId }) {
     const pastedText = event.clipboardData?.getData("text")?.trim();
     if (pastedText && (pastedText.startsWith("http://") || pastedText.startsWith("https://") || pastedText.startsWith("data:image/"))) {
       event.preventDefault();
-      loadHouse({ url: pastedText, name: fileNameFromUrl(pastedText) || "Pasted URL" });
+      loadHouse({ url: pastedText, name: fileNameFromUrl(pastedText) || "Pasted URL" }, { replacing: true });
     }
   }
   function handleHouseFile(file) {
@@ -193,7 +234,7 @@ function CardPage({ profileId }) {
       setHouseError(NOT_AN_IMAGE);
       return;
     }
-    loadHouse({ file });
+    loadHouse({ file }, { replacing: true });
   }
   async function handleExtend() {
     if (!house || houseBusy) return;
@@ -204,6 +245,7 @@ function CardPage({ profileId }) {
       const imageUrl = house.file ? await uploadFile(house.file) : house.url;
       const resultUrl = await requestAiEdit(imageUrl, EXTEND_PROMPT, "1:1", "bottom");
       if (loadId !== houseLoadRef.current) return;
+      pendingAiStepRef.current = { step: "extend-bottom", from: imageUrl, result: resultUrl };
       const origImg = houseImageRef.current;
       if (origImg && origImg.naturalWidth && origImg.naturalHeight) {
         try {
@@ -261,6 +303,7 @@ function CardPage({ profileId }) {
       const imageUrl = await pictureAddress(house, houseImageRef.current);
       const resultUrl = await requestAiEdit(imageUrl, ZOOMOUT_PROMPT, "original", "none");
       if (loadId !== houseLoadRef.current) return;
+      pendingAiStepRef.current = { step: "add-room", from: imageUrl, result: resultUrl };
       await loadHouse({ url: resultUrl, name: `${house.name} (room added by AI)` });
     } catch (err) {
       if (loadId !== houseLoadRef.current) return;
@@ -270,7 +313,9 @@ function CardPage({ profileId }) {
       setExtending(false);
     }
   }
-  const [showLevel2, setShowLevel2] = useState(() => Boolean(query.plan2 || query.cut2));
+  const [planSlots, setPlanSlots] = useState(() => initialPlanSlots(query));
+  const planSlotKeyRef = useRef(2);
+  const [droppedPlans, setDroppedPlans] = useState([]);
   const [cutouts, setCutouts] = useState([null, null]);
   const [planSizeSetting, setPlanSizeSetting] = useState(() => percentParam(searchParams, "planWidth", 30, 85));
   const cutoutPictureRef = useRef([null, null]);
@@ -283,15 +328,58 @@ function CardPage({ profileId }) {
       return next;
     });
   }
-  function handleRemoveLevel2() {
-    setShowLevel2(false);
-    handleCutout(2, null);
+  function newPlanSlot() {
+    return { key: ++planSlotKeyRef.current, url: null, cutout: null, names: [] };
+  }
+  function addPlanSlot() {
+    const slot = newPlanSlot();
+    setPlanSlots((previous) => previous.length < 2 ? [...previous, slot] : previous);
+  }
+  function removePlan(key) {
+    const index = planSlots.findIndex((slot) => slot.key === key);
+    if (index < 0) return;
+    const empty = newPlanSlot();
+    setDroppedPlans((previous) => [...previous, ...planSlots[index].names]);
+    setPlanSlots((previous) => {
+      const rest = previous.filter((slot) => slot.key !== key);
+      return rest.length > 0 ? rest : [empty];
+    });
+    const moveUp = (list) => [...list.filter((_, at) => at !== index), null];
+    cutoutPictureRef.current = moveUp(cutoutPictureRef.current);
+    setCutouts(moveUp);
+    setSaved(false);
+  }
+  function startNewCard() {
+    removeHouse();
+    setDroppedPlans(PLAN_PICTURE_NAMES.slice());
+    setPlanSlots([newPlanSlot()]);
+    cutoutPictureRef.current = [null, null];
+    setCutouts([null, null]);
+    setTitle("");
+    setZoom(null);
+    setRoofAt(DEFAULT_ROOF_AT);
+    setHouseShift(0);
+    setPlanSizeSetting(null);
+    setPlanBottom(DEFAULT_PLAN_BOTTOM);
+    setPlanShift(0);
+    setPlanStack(false);
+    setTitleShiftX(0);
+    setTitleShiftY(DEFAULT_TITLE_SHIFT_Y * 100);
+    setTitleAlign("left");
+    setGlowSize(DEFAULT_GLOW_BLUR);
+    setGlowStrength(DEFAULT_GLOW_STRENGTH * 100);
+    setFadeStart(DEFAULT_FADE_START * 100);
+    setDarkness(DEFAULT_DARKNESS * 100);
+    setCardError(null);
+    setAskingNewCard(false);
   }
   const [planBottom, setPlanBottom] = useState(() => percentParam(searchParams, "planBottom", 84, 97) ?? DEFAULT_PLAN_BOTTOM);
   const [houseShift, setHouseShift] = useState(() => numberParam(searchParams, "houseShift", -20, 20) ?? 0);
   const [planShift, setPlanShift] = useState(() => numberParam(searchParams, "planShift", -10, 10) ?? 0);
+  const [planStack, setPlanStack] = useState(() => flagParam(searchParams, "stack"));
   const [titleShiftX, setTitleShiftX] = useState(() => numberParam(searchParams, "titleShiftX", -10, 20) ?? 0);
-  const [titleShiftY, setTitleShiftY] = useState(() => numberParam(searchParams, "titleShiftY", -2, 15) ?? 0);
+  const [titleShiftY, setTitleShiftY] = useState(() => numberParam(searchParams, "titleShiftY", -2, 15) ?? DEFAULT_TITLE_SHIFT_Y * 100);
+  const [titleAlign, setTitleAlign] = useState(() => titleAlignParam(searchParams));
   const [glowSize, setGlowSize] = useState(() => numberParam(searchParams, "glowSize", 0, 60) ?? DEFAULT_GLOW_BLUR);
   const [glowStrength, setGlowStrength] = useState(() => numberParam(searchParams, "glowStrength", 0, 200) ?? DEFAULT_GLOW_STRENGTH * 100);
   const [fadeStart, setFadeStart] = useState(() => numberParam(searchParams, "fadeStart", 20, 60) ?? DEFAULT_FADE_START * 100);
@@ -304,9 +392,12 @@ function CardPage({ profileId }) {
   const [titleFontReady, setTitleFontReady] = useState(false);
   const cardCanvasRef = useRef(null);
   const baseCanvasRef = useRef(null);
+  const stackBoxRef = useRef(null);
   const logoImageRef = useRef(null);
-  const planCount = cutouts.filter(Boolean).length;
-  const planSize = planSizeSetting ?? defaultPlanWidth(planCount);
+  const plansInfo = cutouts.filter(Boolean).map((c) => ({ width: c.width, height: c.height }));
+  const planSize = planSizeSetting ?? defaultPlanWidth(plansInfo.length > 0 ? plansInfo : cutouts.filter(Boolean).length, houseBase === null || houseBase === void 0 ? 0.52 : houseBase / 100, planBottom);
+  const houseRoof = house && house.roofLeft !== null && house.roofLeft !== void 0 && house.roofRight !== null && house.roofRight !== void 0 ? { left: house.roofLeft / house.width, right: house.roofRight / house.width } : null;
+  const houseZoomValue = zoom ?? fittedZoom(houseRoof);
   function cardOf(size) {
     const plans = [];
     cutouts.forEach((cutout, index) => {
@@ -316,7 +407,7 @@ function CardPage({ profileId }) {
     const layout = computeLayout({
       cardSize: size,
       house: house ? { width: house.width, height: house.height, roofRow: house.roofRow } : null,
-      zoom,
+      zoom: houseZoomValue,
       roofAt,
       houseShiftX: houseShift / 100,
       // the layout works with a share of the card width
@@ -324,9 +415,14 @@ function CardPage({ profileId }) {
       planWidth: planSize,
       planBottom,
       planShiftX: planShift / 100,
+      planStack,
+      // with two plans: Level 1 above Level 2 (the layout ignores it with one plan)
+      houseBase: houseBase === null || houseBase === void 0 ? void 0 : houseBase / 100,
+      // with two stacked plans the stack starts 2% below the base line: this placed one, or the assumed 52% until the line is placed
       // The layout works with a share of the card width and a share of the card height
       titleShiftX: titleShiftX / 100,
       titleShiftY: titleShiftY / 100,
+      titleAlign,
       // The glow size is in pixels on a 1280 px card: the layout scales it to the card it is asked about.
       // The other three are shares (the sliders show percent, the layout works with 0 to 1).
       glowBlur: glowSize,
@@ -353,6 +449,21 @@ function CardPage({ profileId }) {
     titleLines: countTitleLines(cardCanvasRef.current ? cardCanvasRef.current.getContext("2d") : null, previewLayout, title.trim()),
     houseBase: house && plansTop !== null ? houseBaseValue / 100 : null
   });
+  const layoutCheck = useMemo(() => {
+    const layout = cardOf(CARD_PREVIEW_SIZE).layout;
+    const text = title.trim();
+    return checkLayout(layout, {
+      hasTitle: Boolean(text),
+      titleLines: countTitleLines(cardCanvasRef.current ? cardCanvasRef.current.getContext("2d") : null, layout, text),
+      // The line the user placed. Until then it is null, and the check works from the same first guess the
+      // Spacing numbers show (halfway between the roof and the floor plans), so the two never disagree.
+      // Without a guess (no house picture) the check works from the base the page assumes for one floor plan.
+      houseBase: houseBase === null || houseBase === void 0 ? null : houseBase / 100,
+      houseBaseGuess: house && plansTop !== null && (houseBase === null || houseBase === void 0) ? houseBaseValue / 100 : null,
+      // The left and right ends of the roof, as shares of the picture. They are known only when the picture shows a roof line.
+      houseRoof: houseRoof ? { row: house.roofRow / house.height, ...houseRoof } : null
+    });
+  }, [cutouts, house, houseBase, zoom, roofAt, houseShift, planSizeSetting, planBottom, planShift, planStack, titleShiftX, titleShiftY, titleAlign, glowSize, glowStrength, fadeStart, darkness, title, logoReady, titleFontReady]);
   useEffect(() => {
     const canvas = cardCanvasRef.current;
     if (!canvas) return;
@@ -370,26 +481,31 @@ function CardPage({ profileId }) {
     setSearchParams(
       (previous) => {
         const next = new URLSearchParams(previous);
-        putParam(next, "zoom", zoom, 1, String(zoom));
+        if (heroDropped) putParam(next, "hero", null, null, "");
+        droppedPlans.forEach((name) => putParam(next, name, null, null, ""));
+        putParam(next, "zoom", zoom, null, String(zoom));
         putParam(next, "roofAt", roofAt, DEFAULT_ROOF_AT, String(Math.round(roofAt * 100)));
         putParam(next, "houseShift", houseShift, 0, String(houseShift));
         putParam(next, "houseBase", houseBase, null, String(houseBase));
         putParam(next, "planWidth", planSizeSetting, null, planSizeSetting === null ? "" : String(Math.round(planSizeSetting * 100)));
         putParam(next, "planBottom", planBottom, DEFAULT_PLAN_BOTTOM, String(Math.round(planBottom * 100)));
         putParam(next, "planShift", planShift, 0, String(planShift));
+        putParam(next, "stack", planStack, false, "1");
         putParam(next, "titleShiftX", titleShiftX, 0, String(titleShiftX));
-        putParam(next, "titleShiftY", titleShiftY, 0, String(titleShiftY));
+        putParam(next, "titleShiftY", titleShiftY, DEFAULT_TITLE_SHIFT_Y * 100, String(titleShiftY));
+        putParam(next, "titleAlign", titleAlign, "left", titleAlign);
         putParam(next, "glowSize", glowSize, DEFAULT_GLOW_BLUR, String(glowSize));
         putParam(next, "glowStrength", glowStrength, DEFAULT_GLOW_STRENGTH * 100, String(glowStrength));
         putParam(next, "fadeStart", fadeStart, DEFAULT_FADE_START * 100, String(fadeStart));
         putParam(next, "darkness", darkness, DEFAULT_DARKNESS * 100, String(darkness));
         putParam(next, "title", title.trim() || null, null, title.trim());
+        putParam(next, "aiSteps", aiSteps.length, 0, aiStepsText(aiSteps));
         return next.toString() === previous.toString() ? previous : next;
       },
       { replace: true, state: location.state }
       // what the page was sent here with is left as it is
     );
-  }, [zoom, roofAt, houseShift, houseBase, planSizeSetting, planBottom, planShift, titleShiftX, titleShiftY, glowSize, glowStrength, fadeStart, darkness, title, setSearchParams, location.state]);
+  }, [heroDropped, droppedPlans, aiSteps, zoom, roofAt, houseShift, houseBase, planSizeSetting, planBottom, planShift, planStack, titleShiftX, titleShiftY, titleAlign, glowSize, glowStrength, fadeStart, darkness, title, setSearchParams, location.state]);
   async function makeCardPng(size) {
     await loadTitleFont();
     const canvas = document.createElement("canvas");
@@ -424,7 +540,7 @@ function CardPage({ profileId }) {
     const layout = cardOf(RENDER_CARD_SIZE).layout;
     const measure = document.createElement("canvas").getContext("2d");
     measure.font = layout.title.font;
-    const lines = wrapLines(measure, title.trim(), layout.cardSize - layout.title.x - layout.title.x);
+    const lines = wrapLines(measure, title.trim(), layout.title.maxWidth);
     const options = renderJob(layout, lines, size, { hero: heroAddress, plans: planAddresses, title: title.trim() });
     const { saveRender, supabase } = await import("./supabase-real.mjs");
     const row = await saveRender({
@@ -497,6 +613,7 @@ function CardPage({ profileId }) {
       cutAddresses.forEach((address, index) => {
         if (address) options[`cut${index + 1}`] = address;
       });
+      if (aiSteps.length > 0) options.aiSteps = aiSteps.map((step) => ({ ...step }));
       const { saveRender } = await import("./supabase-real.mjs");
       const row = await saveRender({
         renderType: CONCEPT_CARD,
@@ -540,7 +657,16 @@ function CardPage({ profileId }) {
     if (houseOwnUrlRef.current) URL.revokeObjectURL(houseOwnUrlRef.current);
   }, []);
   return /* @__PURE__ */ jsxs("div", { className: "cc-page", children: [
-    /* @__PURE__ */ jsx("p", { className: "cc-intro", children: "Make a square concept card from a house picture and one or two floor plans. Drag images from the Library sidebar, paste (Ctrl+V), or upload files." }),
+    /* @__PURE__ */ jsxs("div", { className: "cc-top", children: [
+      /* @__PURE__ */ jsx("p", { className: "cc-intro", children: "Make a square concept card from a house picture and one or two floor plans. Drag images from the Library sidebar, paste (Ctrl+V), or upload files." }),
+      askingNewCard ? /* @__PURE__ */ jsxs("div", { className: "cc-confirm", role: "group", "aria-labelledby": "cc-new-card-question", children: [
+        /* @__PURE__ */ jsx("p", { id: "cc-new-card-question", children: "Start a new card? The house picture, the floor plans and the title on this page will be removed." }),
+        /* @__PURE__ */ jsxs("div", { className: "cc-confirm-buttons", children: [
+          /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn primary", onClick: startNewCard, children: "Yes, start a new card" }),
+          /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: () => setAskingNewCard(false), children: "Cancel" })
+        ] })
+      ] }) : /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: () => setAskingNewCard(true), disabled: exporting !== null || saving, children: "Start a new card" })
+    ] }),
     /* @__PURE__ */ jsxs("section", { className: "cc-step", children: [
       /* @__PURE__ */ jsxs("h2", { className: "cc-step-title", children: [
         /* @__PURE__ */ jsx("span", { className: "cc-step-number", children: "1" }),
@@ -575,15 +701,37 @@ function CardPage({ profileId }) {
         }
       ),
       house && /* @__PURE__ */ jsxs("div", { className: "cc-house", children: [
-        /* @__PURE__ */ jsx("div", { className: "cc-house-picture", children: /* @__PURE__ */ jsx("img", { className: "cc-house-image", src: house.url, alt: "House picture" }) }),
+        /* @__PURE__ */ jsxs(
+          "div",
+          {
+            className: `cc-house-picture${draggingHouse ? " cc-dragging" : ""}`,
+            tabIndex: 0,
+            onDragOver: (event) => {
+              event.preventDefault();
+              setDraggingHouse(true);
+            },
+            onDragLeave: () => setDraggingHouse(false),
+            onDrop: handleHouseDrop,
+            onPaste: handleHousePaste,
+            children: [
+              /* @__PURE__ */ jsx("img", { className: "cc-house-image", src: house.url, alt: "House picture", draggable: false }),
+              /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Drop another picture on it to replace it." })
+            ]
+          }
+        ),
         /* @__PURE__ */ jsxs("div", { className: "cc-house-side", children: [
           /* @__PURE__ */ jsx("span", { className: "cc-file-name", children: house.name }),
           /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: openHousePicker, children: "Choose another picture" }),
+          /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: removeHouse, title: "Take this picture off the card", children: "Remove" }),
           /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: handleExtend, disabled: houseBusy, children: "Extend the bottom with AI" }),
           /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Optional. Asks the AI to add more picture below the house, so the house can sit higher on the card. The AI result is used as it comes and replaces this picture." }),
           /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: handleZoomOut, disabled: houseBusy, children: "Add room around the house with AI" }),
           /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Optional. Asks the AI to pull back a little, so that there is ground on both sides of a house that touches the edge of its picture. The AI result is used as it comes and replaces this picture." })
         ] })
+      ] }),
+      aiSteps.length > 0 && /* @__PURE__ */ jsxs("p", { className: "cc-ai-steps", children: [
+        "AI steps used: ",
+        aiSteps.map((step) => `${step.order}. ${AI_STEPS[step.step]}`).join(", ")
       ] }),
       /* @__PURE__ */ jsx(
         "input",
@@ -607,17 +755,18 @@ function CardPage({ profileId }) {
         "Floor plans"
       ] }),
       /* @__PURE__ */ jsx("p", { className: "cc-placeholder", children: "Upload the plan sheet of each level. Level 1 is the first plan, Level 2 the second. A one-story house needs only Level 1." }),
-      /* @__PURE__ */ jsx(PlanSlot, { level: 1, initialUrl: query.plan1, initialCutout: query.cut1, onChange: (canvas, size) => handleCutout(1, canvas, size) }),
-      showLevel2 ? /* @__PURE__ */ jsx(
+      planSlots.map((slot, index) => /* @__PURE__ */ jsx(
         PlanSlot,
         {
-          level: 2,
-          initialUrl: query.plan2,
-          initialCutout: query.cut2,
-          onChange: (canvas, size) => handleCutout(2, canvas, size),
-          onRemove: handleRemoveLevel2
-        }
-      ) : /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: () => setShowLevel2(true), children: "Add a Level 2 plan" })
+          level: index + 1,
+          initialUrl: slot.url,
+          initialCutout: slot.cutout,
+          onChange: (canvas, size) => handleCutout(index + 1, canvas, size),
+          onRemove: () => removePlan(slot.key)
+        },
+        slot.key
+      )),
+      planSlots.length < 2 && /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: addPlanSlot, children: "Add a Level 2 plan" })
     ] }),
     /* @__PURE__ */ jsxs("section", { className: "cc-step", children: [
       /* @__PURE__ */ jsxs("h2", { className: "cc-step-title", children: [
@@ -625,11 +774,46 @@ function CardPage({ profileId }) {
         "Card"
       ] }),
       /* @__PURE__ */ jsxs("div", { className: "cc-card", children: [
-        /* @__PURE__ */ jsxs("div", { children: [
+        /* @__PURE__ */ jsxs("div", { className: "cc-card-column", children: [
           /* @__PURE__ */ jsxs("div", { className: "cc-card-stage", children: [
             /* @__PURE__ */ jsx("canvas", { ref: cardCanvasRef, className: "cc-card-preview", width: CARD_PREVIEW_SIZE, height: CARD_PREVIEW_SIZE }),
             /* @__PURE__ */ jsx("canvas", { ref: baseCanvasRef, className: "cc-card-base-line", width: CARD_PREVIEW_SIZE, height: CARD_PREVIEW_SIZE, "aria-hidden": "true" })
           ] }),
+          /* @__PURE__ */ jsxs("div", { className: "cc-spacing", children: [
+            /* @__PURE__ */ jsx("h4", { className: "cc-sub-title", children: "Spacing" }),
+            /* @__PURE__ */ jsxs("dl", { className: "cc-spacing-list", children: [
+              /* @__PURE__ */ jsx(SpacingRow, { label: "Title to roof", gap: spacing.titleToRoof, minimum: SPACING_MINIMUMS.titleToRoof }),
+              /* @__PURE__ */ jsx(
+                SpacingRow,
+                {
+                  label: "House to floor plans",
+                  gap: spacing.houseToPlans,
+                  minimum: SPACING_MINIMUMS.houseToPlans,
+                  estimated: house && plansTop !== null && houseBase === null
+                }
+              ),
+              /* @__PURE__ */ jsx(SpacingRow, { label: "Floor plans to bottom edge", gap: spacing.plansToBottom, minimum: SPACING_MINIMUMS.plansToBottom })
+            ] }),
+            house && /* @__PURE__ */ jsxs("div", { className: "cc-spacing-base", children: [
+              /* @__PURE__ */ jsx("label", { htmlFor: "cc-house-base", children: "House base" }),
+              /* @__PURE__ */ jsx("span", { className: "cc-slider-value", children: houseBase === null ? "first guess" : `${houseBase}%` }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  id: "cc-house-base",
+                  type: "range",
+                  min: HOUSE_BASE_MIN,
+                  max: HOUSE_BASE_MAX,
+                  step: 1,
+                  value: houseBaseValue,
+                  onChange: (event) => setHouseBase(Number(event.target.value))
+                }
+              ),
+              /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Where the walls of the house meet the ground. The dashed line on the preview shows it. Move the line to the bottom of the walls: the space from the house to the floor plans is measured from there." })
+            ] }),
+            /* @__PURE__ */ jsx(SpacingNote, { spacing, hasHouse: Boolean(house), hasPlans: plansTop !== null, houseBasePlaced: houseBase !== null })
+          ] }),
+          /* @__PURE__ */ jsx(LayoutCheck, { checks: layoutCheck }),
           /* @__PURE__ */ jsx("p", { className: "cc-placeholder", children: "The card fills in as the house picture and the floor plans are added." })
         ] }),
         /* @__PURE__ */ jsxs("div", { className: "cc-card-controls", children: [
@@ -654,13 +838,14 @@ function CardPage({ profileId }) {
                 CardSlider,
                 {
                   label: "House zoom",
-                  display: zoom.toFixed(2),
+                  display: houseZoomValue.toFixed(2),
                   min: 1,
                   max: 1.6,
                   step: 0.01,
-                  value: zoom,
+                  value: houseZoomValue,
                   onChange: setZoom,
-                  hint: "How wide the house picture is, compared with the card. A higher number makes the house bigger."
+                  action: zoom === null ? null : /* @__PURE__ */ jsx("button", { type: "button", className: "cc-slider-action", onClick: () => setZoom(null), children: "Fit the house" }),
+                  hint: "How wide the house picture is, compared with the card. It starts at the zoom that makes the roof about 90% of the card wide. A higher number makes the house bigger."
                 }
               ),
               /* @__PURE__ */ jsx(
@@ -700,7 +885,7 @@ function CardPage({ profileId }) {
                 step: 1,
                 value: Math.round(planSize * 100),
                 onChange: (value) => setPlanSizeSetting(value / 100),
-                hint: "Width of one floor plan, as a share of the card. It starts at 70% with one plan and 44% with two."
+                hint: previewLayout.planStack ? "Not used while the floor plans are stacked. Their size then follows the room under the house." : "Width of one floor plan, as a share of the card. It starts at 55% with one plan and 44% with two."
               }
             ),
             /* @__PURE__ */ jsx(
@@ -729,17 +914,48 @@ function CardPage({ profileId }) {
                 hint: "Moves both floor plans sideways on the card."
               }
             ),
+            plansInfo.length === 2 && /* @__PURE__ */ jsxs("div", { className: "cc-stack", children: [
+              /* @__PURE__ */ jsx("span", { id: "cc-plan-stack-name", className: "cc-stack-name", onClick: () => stackBoxRef.current?.click(), children: "Stack the floor plans" }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  ref: stackBoxRef,
+                  id: "cc-plan-stack",
+                  type: "checkbox",
+                  "aria-labelledby": "cc-plan-stack-name",
+                  "aria-describedby": "cc-plan-stack-hint",
+                  checked: planStack,
+                  onChange: (event) => setPlanStack(event.target.checked)
+                }
+              ),
+              /* @__PURE__ */ jsx("p", { id: "cc-plan-stack-hint", className: "cc-slider-hint", children: "Puts Level 1 above Level 2. Good for two wide floor plans." })
+            ] }),
+            /* @__PURE__ */ jsxs("div", { className: "cc-title-align", children: [
+              /* @__PURE__ */ jsx("span", { id: "cc-title-align-name", className: "cc-title-align-name", children: "Title position" }),
+              /* @__PURE__ */ jsx("div", { className: "cc-segmented", role: "group", "aria-labelledby": "cc-title-align-name", children: TITLE_ALIGNS.map((align) => /* @__PURE__ */ jsx(
+                "button",
+                {
+                  type: "button",
+                  className: titleAlign === align ? "is-on" : "",
+                  "aria-pressed": titleAlign === align,
+                  onClick: () => setTitleAlign(align),
+                  children: TITLE_ALIGN_LABELS[align]
+                },
+                align
+              )) }),
+              /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Where the title sits: at the left edge, in the middle or at the right edge of the card." })
+            ] }),
             /* @__PURE__ */ jsx(
               CardSlider,
               {
                 label: "Title left/right",
-                display: sideLabel(titleShiftX),
+                display: sideLabel(titleShiftX, "no shift"),
                 min: -10,
                 max: 20,
                 step: 1,
                 value: titleShiftX,
                 onChange: setTitleShiftX,
-                hint: "Moves the title sideways on the card."
+                hint: "Moves the title a little sideways from the place chosen above."
               }
             ),
             /* @__PURE__ */ jsx(
@@ -811,40 +1027,6 @@ function CardPage({ profileId }) {
               }
             )
           ] }),
-          /* @__PURE__ */ jsxs("div", { className: "cc-spacing", children: [
-            /* @__PURE__ */ jsx("h4", { className: "cc-sub-title", children: "Spacing" }),
-            /* @__PURE__ */ jsxs("dl", { className: "cc-spacing-list", children: [
-              /* @__PURE__ */ jsx(SpacingRow, { label: "Title to roof", gap: spacing.titleToRoof, minimum: SPACING_MINIMUMS.titleToRoof }),
-              /* @__PURE__ */ jsx(
-                SpacingRow,
-                {
-                  label: "House to floor plans",
-                  gap: spacing.houseToPlans,
-                  minimum: SPACING_MINIMUMS.houseToPlans,
-                  estimated: house && plansTop !== null && houseBase === null
-                }
-              ),
-              /* @__PURE__ */ jsx(SpacingRow, { label: "Floor plans to bottom edge", gap: spacing.plansToBottom, minimum: SPACING_MINIMUMS.plansToBottom })
-            ] }),
-            house && /* @__PURE__ */ jsxs("div", { className: "cc-spacing-base", children: [
-              /* @__PURE__ */ jsx("label", { htmlFor: "cc-house-base", children: "House base" }),
-              /* @__PURE__ */ jsx("span", { className: "cc-slider-value", children: houseBase === null ? "first guess" : `${houseBase}%` }),
-              /* @__PURE__ */ jsx(
-                "input",
-                {
-                  id: "cc-house-base",
-                  type: "range",
-                  min: HOUSE_BASE_MIN,
-                  max: HOUSE_BASE_MAX,
-                  step: 1,
-                  value: houseBaseValue,
-                  onChange: (event) => setHouseBase(Number(event.target.value))
-                }
-              ),
-              /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Where the walls of the house meet the ground. The dashed line on the preview shows it. Move the line to the bottom of the walls: the space from the house to the floor plans is measured from there." })
-            ] }),
-            /* @__PURE__ */ jsx(SpacingNote, { spacing, hasHouse: Boolean(house), hasPlans: plansTop !== null, houseBasePlaced: houseBase !== null })
-          ] }),
           /* @__PURE__ */ jsxs("div", { className: "cc-buttons", children: [
             /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn primary", onClick: () => handleDownload(1280), disabled: exporting !== null, children: exporting === 1280 ? "Rendering in Inkscape..." : "Download PNG 1280" }),
             /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn primary", onClick: () => handleDownload(2048), disabled: exporting !== null, children: exporting === 2048 ? "Rendering in Inkscape..." : "Download PNG 2048" }),
@@ -856,21 +1038,23 @@ function CardPage({ profileId }) {
     ] })
   ] });
 }
-function CardSlider({ label, display, min, max, step, value, hint, onChange }) {
+function CardSlider({ label, display, min, max, step, value, hint, onChange, action = null }) {
   const id = `cc-slider-${label.toLowerCase().replace(/\s+/g, "-")}`;
-  return /* @__PURE__ */ jsxs("div", { className: "cc-slider", children: [
+  return /* @__PURE__ */ jsxs("div", { className: action ? "cc-slider cc-slider-with-action" : "cc-slider", children: [
     /* @__PURE__ */ jsx("label", { htmlFor: id, children: label }),
     /* @__PURE__ */ jsx("span", { className: "cc-slider-value", children: display }),
+    action,
     /* @__PURE__ */ jsx("input", { id, type: "range", min, max, step, value, onChange: (event) => onChange(Number(event.target.value)) }),
     /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: hint })
   ] });
 }
-function sideLabel(percent) {
-  if (percent === 0) return "centered";
+function sideLabel(percent, zero = "centered") {
+  if (percent === 0) return zero;
   return `${Math.abs(percent)}% ${percent < 0 ? "left" : "right"}`;
 }
 function upDownLabel(percent) {
-  if (percent === 0) return "normal";
+  if (percent === DEFAULT_TITLE_SHIFT_Y * 100) return "normal";
+  if (percent === 0) return "no shift";
   return `${Math.abs(percent)}% ${percent < 0 ? "up" : "down"}`;
 }
 function SpacingRow({ label, gap, minimum, estimated = false }) {
@@ -902,6 +1086,27 @@ function SpacingNote({ spacing, hasHouse, hasPlans, houseBasePlaced }) {
   }
   return /* @__PURE__ */ jsx("p", { className: "cc-check cc-check-ok", children: "No gap is too tight." });
 }
+function LayoutCheck({ checks }) {
+  const warnings = checks.filter((check) => !check.ok).length;
+  let firstLine = "Layout check";
+  if (checks.length > 0) {
+    firstLine = warnings ? `Layout check: ${warnings} warning${warnings === 1 ? "" : "s"}` : `Layout check: ${checks.length} of ${checks.length} pass`;
+  }
+  return /* @__PURE__ */ jsxs("div", { className: "cc-layout-check", "aria-live": "polite", children: [
+    /* @__PURE__ */ jsx("h4", { className: `cc-sub-title${warnings ? " cc-check-warn" : ""}`, children: firstLine }),
+    checks.length === 0 && /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "The checks fill in as the house picture, the floor plans and the title are added." }),
+    /* @__PURE__ */ jsx("ul", { className: "cc-layout-check-list", children: checks.map((check) => {
+      const line = check.ok ? check.hint : check.note;
+      return /* @__PURE__ */ jsxs("li", { className: `cc-check ${check.ok ? "cc-check-ok" : "cc-check-warn"}`, title: check.ok ? check.note : void 0, children: [
+        /* @__PURE__ */ jsx("span", { className: "cc-layout-check-mark", "aria-hidden": "true", children: check.ok ? "\u2713" : "\u26A0" }),
+        /* @__PURE__ */ jsxs("span", { children: [
+          check.name,
+          line ? /* @__PURE__ */ jsx("span", { className: "cc-check-hint", children: line }) : null
+        ] })
+      ] }, check.id);
+    }) })
+  ] });
+}
 function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
   const [sheet, setSheet] = useState(null);
   const [params, setParams] = useState(null);
@@ -912,6 +1117,17 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
   const [dragging, setDragging] = useState(false);
   const [autoTrying, setAutoTrying] = useState(false);
   const [autoNote, setAutoNote] = useState(null);
+  const [tool, setTool] = useState(null);
+  const [boxes, setBoxes] = useState([]);
+  const [points, setPoints] = useState([]);
+  const [draft, setDraft] = useState(null);
+  const [hover, setHover] = useState(null);
+  const [dropBlue, setDropBlue] = useState(true);
+  const boxesRef = useRef([]);
+  const pointsRef = useRef([]);
+  const toolRef = useRef(null);
+  const cutByHandRef = useRef(false);
+  const dragRef = useRef(null);
   const sheetRef = useRef(null);
   const workerRef = useRef(void 0);
   const messageIdRef = useRef(0);
@@ -948,6 +1164,13 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
       canvas.height = image.naturalHeight;
       canvas.getContext("2d").drawImage(image, 0, 0);
       cutoutFullRef.current = canvas;
+      boxesRef.current = [];
+      pointsRef.current = [];
+      cutByHandRef.current = false;
+      toolRef.current = null;
+      setTool(null);
+      setBoxes([]);
+      setPoints([]);
       setSheet({ name: fileNameFromUrl(url) || "Floor plan", url });
       setResult({ width: canvas.width, height: canvas.height, holes: 0, savedWithCard: true });
     } catch (err) {
@@ -1024,8 +1247,18 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
       if (sheetRef.current && sheetRef.current.ownUrl) URL.revokeObjectURL(sheetRef.current.ownUrl);
       const ownUrl = fromWeb ? null : URL.createObjectURL(source);
       sheetRef.current = { ...decoded, url: ownUrl || source, ownUrl };
-      setSheet({ name: fromWeb ? fileNameFromUrl(source) : source.name, url: sheetRef.current.url });
-      const nextDefaults = defaultParams(decoded.width);
+      boxesRef.current = [];
+      pointsRef.current = [];
+      cutByHandRef.current = false;
+      toolRef.current = null;
+      dragRef.current = null;
+      setTool(null);
+      setBoxes([]);
+      setPoints([]);
+      setDraft(null);
+      setHover(null);
+      setSheet({ name: fromWeb ? fileNameFromUrl(source) : source.name, url: sheetRef.current.url, width: decoded.width, height: decoded.height });
+      const nextDefaults = knockoutDefaults();
       setDefaults(nextDefaults);
       const nextParams = pickParams(nextDefaults);
       applyParams(nextParams);
@@ -1048,7 +1281,7 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
     try {
       const outcome = await computeCutout(current.pixels, current.width, current.height, nextParams);
       if (id !== runIdRef.current) return null;
-      if (show) showCutout(outcome);
+      if (show) showCutout(outcome, nextParams);
       return outcome;
     } catch (err) {
       if (id !== runIdRef.current) return null;
@@ -1058,9 +1291,11 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
       if (id === runIdRef.current) setBusy(false);
     }
   }
-  function showCutout(outcome) {
+  function showCutout(outcome, nextParams) {
     outcomeRef.current = outcome;
-    setResult({ width: outcome.width, height: outcome.height, holes: outcome.stats.holes });
+    const cutByHand = Array.isArray(nextParams && nextParams.outlines) ? { kind: "outline", corners: nextParams.outlines[0].length } : Array.isArray(nextParams && nextParams.boxes) ? { kind: "boxes", count: nextParams.boxes.length } : null;
+    cutByHandRef.current = Boolean(cutByHand);
+    setResult({ width: outcome.width, height: outcome.height, holes: outcome.stats.holes, boxCut: Boolean(outcome.stats.boxCut), cutByHand });
   }
   async function cutAgain(usual, first) {
     const sheet2 = sheetRef.current;
@@ -1079,16 +1314,17 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
     } finally {
       if (!superseded()) setAutoTrying(false);
     }
-    if (superseded()) return;
+    if (superseded()) return null;
     setError(null);
     if (found) {
       applyParams(found.params);
       showCutout(found.outcome);
       setAutoNote(autoCutNote(found, first));
-    } else {
-      applyParams(usual);
-      showCutout(first);
+      return found.outcome;
     }
+    applyParams(usual);
+    showCutout(first);
+    return first;
   }
   async function computeCutout(pixels, width, height, nextParams) {
     const worker = getWorker();
@@ -1146,7 +1382,7 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
   }
   async function runOnMainThread(pixels, width, height, nextParams) {
     await new Promise((resolve) => setTimeout(resolve, 50));
-    return runFloorplanCutout(pixels, width, height, nextParams);
+    return knockoutPlan(pixels, width, height, nextParams);
   }
   function handleSlider(key, value) {
     setAutoNote(null);
@@ -1161,6 +1397,184 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
     clearTimeout(debounceRef.current);
     applyParams(next);
     runCutout(next);
+  }
+  function sheetPoint(event) {
+    const current = sheetRef.current;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!current || rect.width < 1 || rect.height < 1) return null;
+    const scale = Math.min(rect.width / current.width, rect.height / current.height);
+    const drawnWidth = current.width * scale;
+    const drawnHeight = current.height * scale;
+    const x = (event.clientX - rect.left - (rect.width - drawnWidth) / 2) / drawnWidth * current.width;
+    const y = (event.clientY - rect.top - (rect.height - drawnHeight) / 2) / drawnHeight * current.height;
+    if (x < 0 || y < 0 || x > current.width || y > current.height) return null;
+    return { x, y, reach: 12 / scale };
+  }
+  const square = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) });
+  const near = (point, target, reach) => Math.abs(point.x - target.x) <= reach && Math.abs(point.y - target.y) <= reach;
+  const insideBox = (point, box) => point.x >= box.x && point.x <= box.x + box.width && point.y >= box.y && point.y <= box.y + box.height;
+  function boxSide(point, box, reach) {
+    if (point.x >= box.x - reach && point.x <= box.x + box.width + reach && point.y >= box.y - reach && point.y <= box.y + box.height + reach) {
+      if (Math.abs(point.x - box.x) <= reach) return "left";
+      if (Math.abs(point.x - (box.x + box.width)) <= reach) return "right";
+      if (Math.abs(point.y - box.y) <= reach) return "top";
+      if (Math.abs(point.y - (box.y + box.height)) <= reach) return "bottom";
+    }
+    return null;
+  }
+  function handleFigureStart(event) {
+    if (savedWithCard || toolRef.current === null) return;
+    const point = sheetPoint(event);
+    if (!point) return;
+    event.preventDefault();
+    if (typeof event.currentTarget.setPointerCapture === "function") event.currentTarget.setPointerCapture(event.pointerId);
+    const start = { point };
+    if (toolRef.current === "outline") {
+      const list2 = pointsRef.current;
+      const index = list2.findIndex((corner) => near(point, corner, point.reach));
+      if (index >= 0) dragRef.current = { ...start, kind: "point", index };
+      else {
+        const next = [...list2, { x: point.x, y: point.y }];
+        pointsRef.current = next;
+        setPoints(next);
+        dragRef.current = { ...start, kind: "point", index: next.length - 1 };
+        setHover({ x: point.x, y: point.y });
+        runStraightCut();
+      }
+      return;
+    }
+    const list = boxesRef.current;
+    for (let index = list.length - 1; index >= 0; index--) {
+      const box = list[index];
+      const corners = [
+        { x: box.x, y: box.y },
+        { x: box.x + box.width, y: box.y },
+        { x: box.x + box.width, y: box.y + box.height },
+        { x: box.x, y: box.y + box.height }
+      ];
+      const corner = corners.findIndex((target) => near(point, target, point.reach));
+      if (corner >= 0) {
+        dragRef.current = { ...start, kind: "corner", index, corner, box };
+        return;
+      }
+      const side = boxSide(point, box, point.reach);
+      if (side) {
+        dragRef.current = { ...start, kind: "side", index, side, box };
+        return;
+      }
+      if (insideBox(point, box)) {
+        dragRef.current = { ...start, kind: "move", index, box };
+        return;
+      }
+    }
+    dragRef.current = { ...start, kind: "new" };
+    setDraft({ x: point.x, y: point.y, width: 0, height: 0 });
+  }
+  function handleFigureMove(event) {
+    const drag = dragRef.current;
+    const point = sheetPoint(event);
+    if (toolRef.current === "outline") setHover(point);
+    if (!drag || !point) return;
+    if (drag.kind === "new") setDraft(square(drag.point, point));
+    else if (drag.kind === "point") {
+      const next = pointsRef.current.slice();
+      next[drag.index] = { x: point.x, y: point.y };
+      pointsRef.current = next;
+      setPoints(next);
+    } else {
+      const next = boxesRef.current.slice();
+      const moved = { ...drag.box };
+      if (drag.kind === "move") {
+        moved.x = Math.max(0, Math.min(sheetRef.current.width - moved.width, drag.box.x + point.x - drag.point.x));
+        moved.y = Math.max(0, Math.min(sheetRef.current.height - moved.height, drag.box.y + point.y - drag.point.y));
+      } else if (drag.kind === "side") {
+        const reach = drag.box[drag.side === "left" || drag.side === "right" ? "width" : "height"];
+        const far = drag.box[drag.side === "left" || drag.side === "right" ? "x" : "y"] + reach;
+        const now = point[drag.side === "left" || drag.side === "right" ? "x" : "y"];
+        if (drag.side === "left" || drag.side === "top") {
+          moved[drag.side === "left" ? "x" : "y"] = Math.min(far - 4, now);
+          moved[drag.side === "left" ? "width" : "height"] = far - Math.min(far - 4, now);
+        } else {
+          moved[drag.side === "right" ? "width" : "height"] = Math.max(4, now - drag.box[drag.side === "right" ? "x" : "y"]);
+        }
+      } else {
+        const fixed = {
+          x: drag.corner === 0 || drag.corner === 3 ? drag.box.x + drag.box.width : drag.box.x,
+          y: drag.corner === 0 || drag.corner === 1 ? drag.box.y + drag.box.height : drag.box.y
+        };
+        Object.assign(moved, square(fixed, point));
+      }
+      next[drag.index] = moved;
+      boxesRef.current = next;
+      setBoxes(next);
+    }
+  }
+  function handleFigureEnd(event) {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setDraft(null);
+    if (!drag) return;
+    if (drag.kind === "new") {
+      const point = sheetPoint(event);
+      if (!point) return;
+      const box = square(drag.point, point);
+      if (box.width < 4 || box.height < 4) return;
+      const next = [...boxesRef.current, box];
+      boxesRef.current = next;
+      setBoxes(next);
+    }
+    runStraightCut();
+  }
+  function runStraightCut() {
+    const current = sheetRef.current;
+    if (!current) return;
+    clearTimeout(debounceRef.current);
+    setAutoNote(null);
+    const figuresOfTheTool = toolRef.current === "outline" ? pointsRef.current.length >= 3 ? { outlines: [pointsRef.current], dropBlue } : null : toolRef.current === "boxes" && boxesRef.current.length > 0 ? { boxes: boxesRef.current, dropBlue } : null;
+    if (figuresOfTheTool) runCutout(figuresOfTheTool);
+    else if (cutByHandRef.current) handleReset();
+  }
+  function handleTool(next) {
+    if (next === toolRef.current) return;
+    toolRef.current = next;
+    setTool(next);
+    dragRef.current = null;
+    setDraft(null);
+    runStraightCut();
+  }
+  function handleUndoPoint() {
+    const next = pointsRef.current.slice(0, -1);
+    pointsRef.current = next;
+    setPoints(next);
+    if (next.length > 0 && next.length < 3) setError(null);
+    runStraightCut();
+  }
+  function handleClearFigures() {
+    const cutByHand = cutByHandRef.current;
+    boxesRef.current = [];
+    pointsRef.current = [];
+    toolRef.current = null;
+    dragRef.current = null;
+    setBoxes([]);
+    setPoints([]);
+    setTool(null);
+    setDraft(null);
+    setHover(null);
+    clearTimeout(debounceRef.current);
+    setAutoNote(null);
+    if (cutByHand) handleReset();
+  }
+  const figures = tool === "outline" ? pointsRef.current.length : boxesRef.current.length;
+  const share = (value, of) => `${value / of * 100}%`;
+  function boxStyle(box) {
+    const current = sheetRef.current;
+    if (!current) return {};
+    return {
+      left: share(box.x, current.width),
+      top: share(box.y, current.height),
+      width: share(box.width, current.width),
+      height: share(box.height, current.height)
+    };
   }
   function handleDownload() {
     const full = cutoutFullRef.current;
@@ -1183,13 +1597,16 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
     const outcome = outcomeRef.current;
     const current = sheetRef.current;
     if (!result || !outcome || !current) return;
-    drawMaskPreview(footprintCanvasRef.current, outcome.footprint, current.width, current.height);
+    drawMaskPreview(footprintCanvasRef.current, outcome.footprint, outcome.footprintWidth || current.width, outcome.footprintHeight || current.height);
     cutoutFullRef.current = rgbaToCanvas(outcome.rgba, outcome.width, outcome.height);
     drawScaled(cutoutCanvasRef.current, cutoutFullRef.current, outcome.width, outcome.height);
     onChange(cutoutFullRef.current, { width: outcome.width, height: outcome.height });
     outcomeRef.current = null;
   }, [result]);
   useEffect(() => () => {
+    loadIdRef.current++;
+    runIdRef.current++;
+    sheetRef.current = null;
     clearTimeout(debounceRef.current);
     if (workerRef.current) workerRef.current.terminate();
     workerRef.current = void 0;
@@ -1203,10 +1620,7 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
         "Level ",
         level
       ] }),
-      onRemove && /* @__PURE__ */ jsxs("button", { type: "button", className: "action-btn secondary", onClick: onRemove, children: [
-        "Remove Level ",
-        level
-      ] })
+      onRemove && sheet && /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: onRemove, title: "Take this floor plan off the page and the card", children: "Remove" })
     ] }),
     !sheet && /* @__PURE__ */ jsxs(
       "div",
@@ -1238,7 +1652,39 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
     ),
     /* @__PURE__ */ jsx("p", { className: "cc-placeholder", children: "Best results come from a plan sheet saved from the PDF as a picture. Small screenshots can lose rooms." }),
     sheet && /* @__PURE__ */ jsxs("div", { children: [
-      /* @__PURE__ */ jsx("img", { className: "cc-sheet-image", src: sheet.url, alt: `Level ${level} plan sheet` }),
+      /* @__PURE__ */ jsxs(
+        "div",
+        {
+          className: "cc-sheet-wrap",
+          style: sheet.width && sheet.height ? { maxWidth: `calc(70vh * ${(sheet.width / sheet.height).toFixed(4)})` } : void 0,
+          children: [
+            /* @__PURE__ */ jsx("img", { className: "cc-sheet-image", src: sheet.url, alt: `Level ${level} plan sheet` }),
+            !savedWithCard && /* @__PURE__ */ jsxs(
+              "div",
+              {
+                className: `cc-box-layer${tool ? "" : " cc-box-layer-off"}`,
+                "data-testid": "cc-box-layer",
+                onPointerDown: handleFigureStart,
+                onPointerMove: handleFigureMove,
+                onPointerUp: handleFigureEnd,
+                onPointerCancel: () => {
+                  dragRef.current = null;
+                  setDraft(null);
+                },
+                children: [
+                  tool === "outline" && sheet.width && points.length > 0 && /* @__PURE__ */ jsxs("svg", { className: "cc-outline", viewBox: `0 0 ${sheet.width} ${sheet.height}`, preserveAspectRatio: "none", children: [
+                    /* @__PURE__ */ jsx("polygon", { className: "cc-outline-fill", points: points.map((corner) => `${corner.x},${corner.y}`).join(" ") }),
+                    hover && /* @__PURE__ */ jsx("line", { className: "cc-outline-line", x1: points[points.length - 1].x, y1: points[points.length - 1].y, x2: hover.x, y2: hover.y })
+                  ] }),
+                  tool === "boxes" && boxes.map((box, index) => /* @__PURE__ */ jsx("div", { className: "cc-box", style: boxStyle(box) }, index)),
+                  draft && /* @__PURE__ */ jsx("div", { className: "cc-box cc-box-draft", style: boxStyle(draft) }),
+                  tool === "outline" && sheet.width && points.map((corner, index) => /* @__PURE__ */ jsx("div", { className: "cc-point", style: { left: share(corner.x, sheet.width), top: share(corner.y, sheet.height) } }, index))
+                ]
+              }
+            )
+          ]
+        }
+      ),
       /* @__PURE__ */ jsxs("div", { className: "cc-sheet-actions", children: [
         /* @__PURE__ */ jsx("span", { className: "cc-file-name", children: sheet.name }),
         /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: openPicker, children: "Choose another image" })
@@ -1271,7 +1717,7 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
       autoTrying ? "Cutting the plan again with other settings..." : "Working..."
     ] }),
     result && /* @__PURE__ */ jsxs("div", { className: "cc-result", children: [
-      savedWithCard ? /* @__PURE__ */ jsx("p", { className: "cc-check cc-check-ok", children: "Saved with the card as a finished cut-out." }) : /* @__PURE__ */ jsxs("p", { className: `cc-check ${holes === 0 ? "cc-check-ok" : "cc-check-warn"}`, children: [
+      savedWithCard ? /* @__PURE__ */ jsx("p", { className: "cc-check cc-check-ok", children: "Saved with the card as a finished cut-out." }) : result.boxCut ? /* @__PURE__ */ jsx("p", { className: "cc-check cc-check-ok", children: result.cutByHand?.kind === "outline" ? "Outline cut: everything outside the outline was cut off." : `Box cut: everything outside the ${result.cutByHand?.count} box${result.cutByHand?.count === 1 ? "" : "es"} was cut off.` }) : /* @__PURE__ */ jsxs("p", { className: `cc-check ${holes === 0 ? "cc-check-ok" : "cc-check-warn"}`, children: [
         "Inside check: ",
         holes,
         " cut-out spot",
@@ -1281,15 +1727,12 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
       autoNote && /* @__PURE__ */ jsx("p", { className: "cc-check cc-check-ok", children: autoNote }),
       /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn primary", onClick: handleDownload, disabled: busy, children: "Download transparent PNG" })
     ] }),
-    sheet && params && defaults && /* @__PURE__ */ jsxs("details", { className: "cc-adjust", children: [
+    sheet && params && defaults && !result?.boxCut && /* @__PURE__ */ jsxs("details", { className: "cc-adjust", children: [
       /* @__PURE__ */ jsx("summary", { children: "Adjust" }),
       /* @__PURE__ */ jsxs("div", { className: "cc-adjust-body", children: [
-        SLIDERS.map(({ key, label, min, max, hint }) => /* @__PURE__ */ jsxs("div", { className: "cc-slider", children: [
+        SLIDERS.map(({ key, label, min, max, hint, format }) => /* @__PURE__ */ jsxs("div", { className: "cc-slider", children: [
           /* @__PURE__ */ jsx("label", { htmlFor: `cc-${level}-${key}`, children: label }),
-          /* @__PURE__ */ jsxs("span", { className: "cc-slider-value", children: [
-            params[key],
-            " px"
-          ] }),
+          /* @__PURE__ */ jsx("span", { className: "cc-slider-value", children: format(params[key]) }),
           /* @__PURE__ */ jsx(
             "input",
             {
@@ -1304,16 +1747,76 @@ function PlanSlot({ level, initialUrl, initialCutout, onChange, onRemove }) {
           ),
           /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: hint })
         ] }, key)),
+        /* @__PURE__ */ jsxs("div", { className: "cc-slider", children: [
+          /* @__PURE__ */ jsx("label", { htmlFor: `cc-${level}-stripes`, children: "Take away light hatching" }),
+          /* @__PURE__ */ jsx(
+            "input",
+            {
+              id: `cc-${level}-stripes`,
+              type: "checkbox",
+              checked: Boolean(params.stripes),
+              onChange: (event) => handleSlider("stripes", event.target.checked ? 1 : 0)
+            }
+          ),
+          /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Light blue or lavender stripes outside the plan count as paper (sheets like the Apex). Switch it off when the plan itself is drawn in such stripes." })
+        ] }),
         /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: handleReset, children: "Reset" })
+      ] })
+    ] }),
+    sheet && !savedWithCard && /* @__PURE__ */ jsxs("details", { className: "cc-adjust", "data-testid": "cc-cut-by-hand", children: [
+      /* @__PURE__ */ jsx("summary", { children: "Cut by hand (optional)" }),
+      /* @__PURE__ */ jsxs("div", { className: "cc-adjust-body", children: [
+        /* @__PURE__ */ jsx("p", { className: "cc-slider-hint", children: "Only if the automatic cut keeps something it should not. Choose Boxes or Outline, then drag boxes around the plan, or click the corners of an outline. Everything outside is cut off." }),
+        /* @__PURE__ */ jsxs("div", { className: "cc-figure-tools", children: [
+          /* @__PURE__ */ jsxs("div", { className: "cc-segmented", role: "group", "aria-label": "Cut by hand tool", children: [
+            /* @__PURE__ */ jsx("button", { type: "button", className: tool === "boxes" ? "is-on" : "", onClick: () => handleTool("boxes"), children: "Boxes" }),
+            /* @__PURE__ */ jsx("button", { type: "button", className: tool === "outline" ? "is-on" : "", onClick: () => handleTool("outline"), children: "Outline" })
+          ] }),
+          tool === "outline" && /* @__PURE__ */ jsx("button", { type: "button", className: "action-btn secondary", onClick: handleUndoPoint, disabled: points.length === 0, children: "Undo point" }),
+          /* @__PURE__ */ jsx(
+            "button",
+            {
+              type: "button",
+              className: "action-btn secondary",
+              onClick: handleClearFigures,
+              disabled: tool === null && boxes.length === 0 && points.length === 0,
+              children: "Clear"
+            }
+          ),
+          /* @__PURE__ */ jsxs("label", { className: "cc-check-label", children: [
+            /* @__PURE__ */ jsx(
+              "input",
+              {
+                type: "checkbox",
+                checked: dropBlue,
+                onChange: (event) => {
+                  setDropBlue(event.target.checked);
+                  clearTimeout(debounceRef.current);
+                  const next = { dropBlue: event.target.checked };
+                  if (toolRef.current === "outline" && pointsRef.current.length >= 3) runCutout({ outlines: [pointsRef.current], ...next });
+                  else if (toolRef.current === "boxes" && boxesRef.current.length > 0) runCutout({ boxes: boxesRef.current, ...next });
+                }
+              }
+            ),
+            "Leave out blue dimension lines"
+          ] })
+        ] }),
+        tool && /* @__PURE__ */ jsxs("p", { className: "cc-slider-hint", children: [
+          tool === "boxes" ? "Drag a new box on the sheet around the plan. Drag a side of a box to move that line, a corner to resize the box, or its middle to move it." : "For a straight-line outline, click the corners around the plan one after another; straight lines join them and the last corner is joined to the first. Drag a corner to move it.",
+          " ",
+          "The plan is kept as it is drawn inside, in its own colours. Everything outside is cut off."
+        ] })
       ] })
     ] })
   ] });
 }
 function pickParams(source) {
   return {
-    thinRadius: source.thinRadius,
-    bridgeGap: source.bridgeGap,
-    outerMargin: source.outerMargin
+    gap: source.gap,
+    edge: source.edge,
+    soft: source.soft,
+    walls: source.walls,
+    stripes: source.stripes
   };
 }
 async function uploadFile(file) {
@@ -1380,7 +1883,8 @@ async function openSavedCard(id, profileId) {
   if (data.profile_id && profileId && data.profile_id !== profileId) throw new Error(OTHER_PROFILE_CARD);
   const address = new URLSearchParams();
   Object.entries(options).forEach(([name, value]) => {
-    if (name !== "kind" && value !== null && value !== void 0 && value !== "") address.set(name, String(value));
+    if (name === "kind" || value === null || value === void 0 || value === "") return;
+    address.set(name, name === "aiSteps" ? aiStepsText(aiStepsOf(value)) : String(value));
   });
   return address;
 }
@@ -1394,6 +1898,33 @@ function percentParam(searchParams, name, min, max) {
   const value = numberParam(searchParams, name, min, max);
   return value === null ? null : value / 100;
 }
+function titleAlignParam(searchParams) {
+  const value = searchParams.get("titleAlign");
+  return TITLE_ALIGNS.includes(value) ? value : "left";
+}
+function flagParam(searchParams, name) {
+  return searchParams.get(name) === "1";
+}
+function initialPlanSlots(query) {
+  const place = (level) => ({
+    key: level,
+    url: query[`plan${level}`] || null,
+    cutout: query[`cut${level}`] || null,
+    names: [`plan${level}`, `cut${level}`].filter((name) => query[name])
+  });
+  const sent = [place(1), place(2)].filter((slot) => slot.url || slot.cutout);
+  return sent.length > 0 ? sent : [place(1)];
+}
+function aiStepsText(steps) {
+  return steps.map((step) => step.step).join(",");
+}
+function aiStepsOf(value) {
+  const list = Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : [];
+  return list.map((step) => typeof step === "string" ? { step } : step && typeof step === "object" ? { ...step } : null).filter((step) => step && Object.prototype.hasOwnProperty.call(AI_STEPS, step.step)).map((step, index) => ({ step: step.step, order: index + 1, ...step.from ? { from: step.from } : {}, ...step.result ? { result: step.result } : {} }));
+}
+function aiStepsParam(searchParams) {
+  return aiStepsOf(searchParams.get("aiSteps"));
+}
 function putParam(params, name, value, usualValue, text) {
   if (value === usualValue) params.delete(name);
   else params.set(name, text);
@@ -1402,7 +1933,7 @@ function countTitleLines(context, layout, text) {
   if (!text || !context) return 1;
   try {
     context.font = layout.title.font;
-    return wrapLines(context, text, layout.cardSize - layout.title.x - layout.title.x).length;
+    return wrapLines(context, text, layout.title.maxWidth).length;
   } catch (err) {
     return 1;
   }
@@ -1452,7 +1983,7 @@ async function loadPictureFromWeb(url) {
     throw new Error(SERVER_BLOCKS_EXPORT);
   }
 }
-function findRoofRowOfPicture(image) {
+function findRoofOfPicture(image) {
   const ratio = Math.min(1, ROOF_SCAN_WIDTH / image.naturalWidth);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
@@ -1461,8 +1992,13 @@ function findRoofRowOfPicture(image) {
     const context = canvas.getContext("2d", { willReadFrequently: true });
     context.imageSmoothingQuality = "high";
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const row = findRoofRow(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
-    return row === null ? null : row / ratio;
+    const roof = findRoof(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (!roof) return null;
+    return {
+      row: roof.row / ratio,
+      left: roof.left === null ? null : roof.left / ratio,
+      right: roof.right === null ? null : roof.right / ratio
+    };
   } catch (err) {
     return null;
   }

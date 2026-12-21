@@ -26,6 +26,12 @@ function Library({ profileId }) {
     if (isConceptCard(render)) handleOpenConceptCard(render);
     else handleLoadRender(render);
   };
+  const handleLoadConceptCard = (render) => {
+    const page = profileId === "maca" ? "/concept-card" : `/${profileId}/concept-card`;
+    const picture = render?.enhanced_image_url || render?.original_image_url || "";
+    navigate(`${page}?hero=${encodeURIComponent(picture)}`);
+  };
+  const canBeConceptCard = (render) => !isConceptCard(render) && !isVideoRender(render) && Boolean(render?.enhanced_image_url || render?.original_image_url);
   const handleEditRender = (render) => {
     navigate(profileId === "maca" ? "/" : `/${profileId}`, { state: { loadRender: render, intent: "edit" } });
   };
@@ -174,6 +180,18 @@ function Library({ profileId }) {
               children: isConceptCard(selectedRender) ? "\u{1F3B4} Open Concept Card \u21BB" : "Load to Generator \u21BB"
             }
           ),
+          canBeConceptCard(selectedRender) && /* @__PURE__ */ jsx(
+            "button",
+            {
+              className: "modal-load-btn",
+              onClick: (e) => {
+                e.stopPropagation();
+                closeModal();
+                handleLoadConceptCard(selectedRender);
+              },
+              children: "\u{1F3B4} Concept Card \u21BB"
+            }
+          ),
           !isVideoRender(selectedRender) && !isConceptCard(selectedRender) && /* @__PURE__ */ jsx(
             "button",
             {
@@ -229,8 +247,8 @@ function Library({ profileId }) {
         selectedRender.options && Object.keys(selectedRender.options).length > 0 && /* @__PURE__ */ jsxs("details", { className: "info-section options-details", style: { background: "#2a2a2a", padding: "12px", borderRadius: "6px", border: "1px solid #333", marginTop: "5px" }, children: [
           /* @__PURE__ */ jsx("summary", { style: { cursor: "pointer", fontWeight: "bold", outline: "none", color: "#ddd" }, children: "Styles & Options Checked \u25BE" }),
           /* @__PURE__ */ jsxs("div", { className: "options-tags", style: { marginTop: "12px" }, children: [
-            Object.keys(selectedRender.options).filter((k) => selectedRender.options[k]).map((key) => /* @__PURE__ */ jsx("span", { className: "badge option-badge", children: key }, key)),
-            Object.keys(selectedRender.options).filter((k) => selectedRender.options[k]).length === 0 && /* @__PURE__ */ jsx("span", { style: { opacity: 0.5, fontSize: "0.9rem" }, children: "None" })
+            Object.keys(selectedRender.options).filter((k) => selectedRender.options[k] && !["kind", "hero", "cut1", "cut2", "aiSteps"].includes(k)).map((key) => /* @__PURE__ */ jsx("span", { className: "badge option-badge", children: key }, key)),
+            Object.keys(selectedRender.options).filter((k) => selectedRender.options[k] && !["kind", "hero", "cut1", "cut2", "aiSteps"].includes(k)).length === 0 && /* @__PURE__ */ jsx("span", { style: { opacity: 0.5, fontSize: "0.9rem" }, children: "None" })
           ] })
         ] })
       ] })
