@@ -198,6 +198,75 @@ check('the Inkscape drawing places the two plan pictures in the boxes of the job
   stackedSvgError || JSON.stringify(stackedSvg))
 check('   so Inkscape draws the stacked card with the same plan boxes as the preview', Array.isArray(stackedSvg) && stackedSvg.length === 2 && stackedSvg[0].y + stackedSvg[0].height <= stackedSvg[1].y, JSON.stringify(stackedSvg))
 
+/* ---------- 4. A smaller Level 2 (v1.2.13.30): the job carries the two different boxes of the plans as they are ---------- */
+console.log('4. The job for Inkscape carries a smaller Level 2 as it is: two plan boxes of different sizes (v1.2.13.30)')
+// Michael, 2026-12-22: "is there a way to make level 1 and level 2 floorplan proportional cuz typically level 2 is smaller than level 1".
+// With "Level 2 size" below 100 the layout draws Level 2 at a share of the size of Level 1 (plan2Scale; layout.test.mjs, section 15),
+// side by side and stacked. The 2048 px download has to follow that layout. renderJob sends the plan boxes of the layout as they are,
+// rounded, one box per plan picture, and card_recipe.py draws each plan picture in its own box: so nothing in the job and nothing in
+// card_recipe.py had to change. This section makes sure of it with the two boxes of different sizes, through the job and on into the SVG
+// of the Inkscape drawing. On a copy of the page from before v1.2.13.30 the two plans come out as wide as each other, and every check
+// here fails instead of the file stopping.
+const SCALE = 0.4 // "Level 2 size" at 40
+const scaled = jobOf({ plan2Scale: SCALE }) // two plans of 400 x 300 px, "Floor plan size" not moved
+const scaledJob = scaled.job
+const [jobBig, jobSmall] = scaledJob.card.plans
+const sameCard = jobOf().job // the same card with Level 2 as large as Level 1
+check('the layout draws Level 2 at 40% of the size of Level 1: Level 2 is 321.83 px wide and Level 1 804.57 px (the usual pair, 88% of the card without the gap, divided by 1.4)',
+  scaled.layout.plan2Scale === SCALE && near(r(jobSmall.width), r(0.88 * 1280 / 1.4 * SCALE)) && near(r(jobBig.width), r(0.88 * 1280 / 1.4)), `${jobBig.width} and ${jobSmall.width}`)
+check('   so the job holds two plan boxes of different sizes', jobBig.width !== jobSmall.width && jobBig.width > jobSmall.width, `${jobBig.width} and ${jobSmall.width}`)
+check('the job holds the two plan boxes of the layout as they are, rounded to 4 decimals, Level 1 first',
+  JSON.stringify(scaledJob.card.plans) === JSON.stringify(scaled.layout.plans.map(roundedBox)) && scaledJob.plans.length === 2, JSON.stringify(scaledJob.card.plans))
+check('both plans end at the same line, 88% of the card (1126.4 px), and keep their own shape (both 4:3): Level 1 is 603.43 px tall and Level 2 241.37 px tall',
+  near(jobBig.y + jobBig.height, 1126.4) && near(jobSmall.y + jobSmall.height, 1126.4) && near(r(jobBig.height), r(0.88 * 1280 / 1.4 * 0.75)) && near(r(jobSmall.height), r(0.88 * 1280 / 1.4 * SCALE * 0.75)),
+  `${jobBig.height} and ${jobSmall.height}`)
+check('with the usual 3% of the card between them (38.4 px), and the pair centred: Level 1 starts at 57.6 px and Level 2 ends at 1222.4 px',
+  near(jobSmall.x - (jobBig.x + jobBig.width), 38.4) && near(jobBig.x, 57.6) && near(jobSmall.x + jobSmall.width, 1222.4), `${jobBig.x} and ${jobSmall.x + jobSmall.width}`)
+check('the job says nothing about the size of Level 2 itself: its card holds the boxes, as before, and everything else in it is the job of the same card with Level 2 as large as Level 1',
+  !('plan2Scale' in scaledJob) && !('plan2Scale' in scaledJob.card) && withoutPlans(scaledJob.card) === withoutPlans(sameCard.card), JSON.stringify(Object.keys(scaledJob.card)))
+check('   while the plan boxes are not: with Level 2 as large as Level 1 the same plans lie side by side, 563.2 px wide each',
+  sameCard.card.plans.every((box) => box.width === 563.2) && sameCard.card.plans[0].x === 57.6, JSON.stringify(sameCard.card.plans))
+
+// What the Inkscape drawing makes of the job: each plan picture lies in the box of the job (recipe_title.py reports the boxes too)
+let scaledSvg = null
+let scaledSvgError = null
+try {
+  scaledSvg = inkscapeWrites([scaledJob])[0].plans
+} catch (error) {
+  scaledSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 804.57 px wide on the left, Level 2 321.83 px wide on the right, both ending at 1126.4 px',
+  Array.isArray(scaledSvg) && scaledSvg.length === 2 && JSON.stringify(scaledSvg) === JSON.stringify(scaledJob.card.plans.map(twoDecimals)),
+  scaledSvgError || JSON.stringify(scaledSvg))
+check('   so the 2048 px download is drawn with the same plan boxes as the preview: the smaller Level 2 is smaller in the Inkscape card too',
+  // The numbers of the SVG are rounded to 2 decimals, so the boxes are compared with room for that
+  Array.isArray(scaledSvg) && scaledSvg.length === 2 && scaledSvg[0].width > scaledSvg[1].width && Math.abs(scaledSvg[0].width / scaledSvg[1].width - 1 / SCALE) < 1e-4
+  && Math.abs((scaledSvg[1].y + scaledSvg[1].height) - (scaledSvg[0].y + scaledSvg[0].height)) < 1e-6,
+  JSON.stringify(scaledSvg))
+
+console.log('   The same with the plans stacked')
+const stackedScaled = jobOf({ planStack: true, plan2Scale: SCALE })
+const [stackJobBig, stackJobSmall] = stackedScaled.job.card.plans
+// Level 1 is W wide and Level 2 40% of W. Both plans are 4:3 (3 px tall for every 4 px wide), so the stack is
+// W x 3 / 4 tall and Level 2 W x 0.4 x 3 / 4: together W x 1.4 x 3 / 4. That fills the room from 54% to 88% without
+// the gap (32% of the card): W = 32% x 1280 / (1.4 x 3 / 4) = 390.1 px.
+const STACK_W = (0.32 * 1280) / ((1 + SCALE) / (4 / 3))
+check('the job holds the stacked boxes as they are: Level 1 390.1 px wide and Level 2 40% of that (156.04 px), one above the other, both centred',
+  JSON.stringify(stackedScaled.job.card.plans) === JSON.stringify(stackedScaled.layout.plans.map(roundedBox)) && near(r(stackJobBig.width), r(STACK_W)) && near(r(stackJobSmall.width), r(STACK_W * SCALE))
+  && Math.abs(stackJobBig.x + stackJobBig.width / 2 - 640) < 1e-3 && Math.abs(stackJobSmall.x + stackJobSmall.width / 2 - 640) < 1e-3, // the numbers of the job are rounded to 4 decimals
+  JSON.stringify(stackedScaled.job.card.plans))
+let stackedScaledSvg = null
+let stackedScaledSvgError = null
+try {
+  stackedScaledSvg = inkscapeWrites([stackedScaled.job])[0].plans
+} catch (error) {
+  stackedScaledSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('and the Inkscape drawing places them in those boxes',
+  Array.isArray(stackedScaledSvg) && stackedScaledSvg.length === 2 && JSON.stringify(stackedScaledSvg) === JSON.stringify(stackedScaled.job.card.plans.map(twoDecimals)),
+  stackedScaledSvgError || JSON.stringify(stackedScaledSvg))
+check('   Level 1 above Level 2, of different widths', Array.isArray(stackedScaledSvg) && stackedScaledSvg.length === 2 && stackedScaledSvg[0].width > stackedScaledSvg[1].width && stackedScaledSvg[0].y < stackedScaledSvg[1].y, JSON.stringify(stackedScaledSvg))
+
 console.log('')
 console.log(failures === 0 ? `Every check of the defaults passed (${passes} checks).` : `${failures} check(s) of the defaults failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)
