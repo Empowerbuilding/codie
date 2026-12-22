@@ -863,6 +863,228 @@ const bigStackScaled = computeLayout({ cardSize: 2048, house, zoom: 1.18, roofAt
 check('on a 2048 px card every number is 1.6 times as big, side by side and stacked',
   bigScaled.every((box, index) => sides.every((side) => Math.abs(box[side] - 1.6 * pair40[index][side]) <= 1e-9))
   && bigStackScaled.every((box, index) => sides.every((side) => Math.abs(box[side] - 1.6 * stack40[index][side]) <= 1e-9)) ? 1 : 0, 1)
+
+/* ---------- 16. "Floor plan spacing" and "Floor plans up/down" (v1.2.13.32) ---------- */
+// Michael, 2026-12-22: "can u also make a floorplan spacing slider sometimes nice to push away or get closer and an offset slider for up / down
+// of both of them (one would go up other goes down) both default to 50% where it is now". Step 3 has two sliders for two floor plans, from
+// 0 to 100, both at 50 until they are moved and shown only while two plans are loaded. The page changes the value into a share of the card
+// and hands it to the layout:
+//   "Floor plan spacing" sets the room between the two plans, as planGap: the usual room at 50, in proportion (PLAN_GAP x the value / 50).
+//   Side by side the room is that share of the card (3% at 50, 6% at 100, 0 at 0). Stacked, the layout keeps the usual proportion:
+//   STACK_PLAN_GAP x the value / 50 (2% at 50, 4% at 100). The pair (Level 1, the room, Level 2) stays centred, so both plans move by
+//   half of a change. Stacked, the stack still fills its room from 2% below the house base line down to where the plans end, so the
+//   plans get narrower as the room grows.
+//   "Floor plans up/down" sets how far Level 2 is moved up and Level 1 down, as planOffset: 0.06 x (the value - 50) / 50 of the card,
+//   the other way round below 50. The move comes after the usual places are worked out (tops level with a smaller Level 2, bottoms
+//   level at the same width). It does nothing with one plan and while the plans are stacked, and "Floor plan spacing" does nothing
+//   with one plan.
+// With both settings left out, or given as their usual values (planGap 0.03, planOffset 0), every box is exactly what v1.2.13.31 gives:
+// the first part of this section compares with numbers written out here, which that version printed, side by side and stacked, with
+// and without "Level 2 size" and "Level 2 on the left". The layout check is tested by qa.test.mjs (section 10), the page by
+// flow.test.mjs (section 27) and the job for Inkscape by defaults.test.mjs (section 5). The numbers of the module are read from the
+// module itself, so that this section also runs on a copy of the page from before v1.2.13.32 (there its checks fail, instead of the test stopping).
+console.log('16. "Floor plan spacing" and "Floor plans up/down": the room between the two plans and their heights (v1.2.13.32)')
+const USUAL_GAP = layoutMaths.PLAN_GAP // the usual room between two plans side by side, as a share of the card
+const SLIDER_RANGE = layoutMaths.PLAN_SLIDER_RANGE // how far each of the two sliders goes
+const SLIDER_USUAL = layoutMaths.PLAN_SLIDER_USUAL // the value at which each of the two sliders leaves the plans where they were
+const OFFSET_MAX = layoutMaths.PLAN_OFFSET_MAX // how far each plan moves at the end of "Floor plans up/down", as a share of the card
+const FLAT30 = { width: 30000, height: 1000 } // a plan 30:1
+const SQUARE4 = { width: 4000, height: 1000 } // a plan 4:1
+const gapOf = (value) => USUAL_GAP * (value / SLIDER_USUAL) // what the page hands the layout for "Floor plan spacing" at `value`
+const offsetOf = (value) => OFFSET_MAX * ((value - SLIDER_USUAL) / SLIDER_USUAL) // the same for "Floor plans up/down"
+const chosenLayout = (more = {}) => computeLayout({ plans: CHOSEN, plan2Scale: 0.65, ...more }) // the card Michael chose (section 15)
+const to4 = (value) => Number(value.toFixed(4)) // a number as the page rounds the boxes it draws and sends
+
+console.log('   Without the settings nothing changes: the boxes are exactly those of v1.2.13.31')
+// The plan boxes v1.2.13.31 (commit 666e992) gives for these cards, every digit as that version printed them: [x, y, width, height] per plan.
+const AS_BEFORE = [
+  ['two wide plans of 1622 x 886 px, side by side', { house, zoom: 1.18, roofAt: 0.18, plans, logo },
+    [[57.59999999999991, 818.7580764488287, 563.2, 307.6419235511714], [659.1999999999999, 818.7580764488287, 563.2, 307.6419235511714]]],
+  ['a wide plan and a tall plan, side by side, moved 5% to the right', { house, zoom: 1.18, roofAt: 0.18, plans: [plans[0], TALL], logo, planShiftX: 0.05 },
+    [[121.59999999999991, 818.7580764488287, 563.2, 307.6419235511714], [723.1999999999999, 529.0666666666667, 563.2, 597.3333333333334]]],
+  ['two plans at 40% of the size of Level 1, "Floor plan size" at 60%, moved 5% to the right', { house, zoom: 1.18, roofAt: 0.18, plans, logo, plan2Scale: 0.4, planWidth: 0.6, planShiftX: 0.05 },
+    [[147.19999999999993, 706.8882860665846, 768, 419.51171393341554], [953.5999999999999, 706.8882860665846, 307.20000000000005, 167.8046855733662]]],
+  ['a 3:1 plan and a tall plan at 40%, Level 2 on the left', { house, zoom: 1.18, roofAt: 0.18, plans: [PLAN3, TALL], logo, plan2Scale: 0.4, plan2Left: true },
+    [[417.82857142857137, 785.0666666666667, 804.5714285714287, 268.1904761904762], [57.59999999999991, 785.0666666666667, 321.8285714285715, 341.33333333333337]]],
+  ['the card Michael chose: plans of 1393 x 1011 px and 843 x 578 px, Level 2 at 65', { plans: CHOSEN, plan2Scale: 0.65 },
+    [[126.06399999999985, 691.1692175161522, 599.6800000000001, 435.23078248384786], [764.1439999999999, 691.1692175161522, 389.79200000000003, 267.2595207591934]]],
+  ['the same card with Level 2 on the left', { plans: CHOSEN, plan2Scale: 0.65, plan2Left: true },
+    [[554.2559999999999, 691.1692175161522, 599.6800000000001, 435.23078248384786], [126.06399999999985, 691.1692175161522, 389.79200000000003, 267.2595207591934]]],
+  ['plans of 3:1 and 2.7:1, 55% of the card wide each, ending at 90%, moved 8% to the left, on a 2048 px card',
+    { cardSize: 2048, house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planWidth: 0.55, planBottom: 0.9, planShiftX: -0.08 },
+    [[-296.96000000000015, 1467.7333333333333, 1126.4, 375.46666666666664], [890.88, 1426.0148148148148, 1126.4, 417.18518518518516]]],
+  ['plans of 3:1 and 2.7:1, stacked, the base line not placed', { house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: true },
+    [[348.9684210526316, 691.2, 582.0631578947368, 194.02105263157895], [348.9684210526316, 910.821052631579, 582.0631578947368, 215.57894736842104]]],
+  ['the same plans stacked with Level 2 at 40%, moved 5% to the right', { house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: true, plan2Scale: 0.4, planShiftX: 0.05 },
+    [[278.6461538461538, 691.2, 850.7076923076924, 283.5692307692308], [533.8584615384615, 1000.3692307692309, 340.283076923077, 126.03076923076924]]],
+  ['the same plans stacked with little room (the line at 80%), "Level 2 on the left" ticked (it does nothing there)', { house, zoom: 1.18, roofAt: 0.18, plans: WIDE_TWO, logo, planStack: true, houseBase: 0.8, plan2Left: true },
+    [[563.2, 992.7111111111111, 153.60000000000002, 51.20000000000001], [563.2, 1069.5111111111112, 153.60000000000002, 56.88888888888889]]],
+  ['a 3:1 plan and a 30:1 plan, stacked with much room (the line at 15%, plans ending at 97%): both at the cap of 80%',
+    { plans: [PLAN3, FLAT30], logo, planStack: true, houseBase: 0.15, planBottom: 0.97 },
+    [[128, 840.5333333333332, 1024, 341.3333333333333], [128, 1207.4666666666665, 1024, 34.13333333333333]]],
+  ['a square plan and a 4:1 plan, stacked with the line at 50% and plans ending at 95%, on the 720 px preview',
+    { cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [SQUARE, SQUARE4], logo, planStack: true, houseBase: 0.5, planBottom: 0.95 },
+    [[241.92000000000002, 374.40000000000003, 236.16, 236.16], [241.92000000000002, 624.96, 236.16, 59.04]]],
+  ['one wide plan of 1622 x 886 px, moved 3% to the left, on the 720 px preview', { cardSize: 720, house, zoom: 1.18, roofAt: 0.18, plans: [plans[0]], logo, planShiftX: -0.03 },
+    [[140.39999999999998, 417.2892725030826, 396.00000000000006, 216.31072749691742]]],
+]
+let asBefore = 0
+AS_BEFORE.forEach(([name, input, expected]) => {
+  // Both settings left out; given as their usual values; left out on purpose as null, as a page without the settings sends them; and given
+  // as what the page hands over while both sliders are at 50.
+  const usual = [{}, { planGap: 0.03, planOffset: 0 }, { planGap: null, planOffset: null }, { planGap: gapOf(50), planOffset: offsetOf(50) }]
+  const same = usual.every((more) => boxesText(computeLayout({ ...input, ...more }).plans) === boxesText(asBoxes(expected)))
+  if (same) asBefore++
+  else console.log(`          ${name}: ${boxesText(computeLayout({ ...input, planGap: 0.03, planOffset: 0 }).plans)}`)
+})
+check(`all ${AS_BEFORE.length} cards give exactly the boxes of v1.2.13.31 with both settings left out, at their usual values, null, or as the page hands them over at 50`,
+  asBefore, AS_BEFORE.length)
+check('a value that is no number is the usual one (the usual room; no move)',
+  [['40', null], [NaN, null], [undefined, '25']].every(([gap, offset]) => boxesText(computeLayout({ plans: CHOSEN, plan2Scale: 0.65, planGap: gap, planOffset: offset }).plans) === boxesText(chosenLayout().plans)) ? 1 : 0, 1)
+
+console.log('   The numbers of the two sliders')
+check('the usual room between two plans side by side is 3% of the card (PLAN_GAP), and the sliders go from 0 to 100 with 50 as their usual value',
+  USUAL_GAP === 0.03 && JSON.stringify(SLIDER_RANGE) === JSON.stringify([0, 100]) && SLIDER_USUAL === 50 ? 1 : 0, 1)
+check('at the end of "Floor plans up/down" each plan has moved 6% of the card (PLAN_OFFSET_MAX)', OFFSET_MAX, 0.06)
+const usualChosen = chosenLayout()
+check('the layout says which room and which move it used: the usual room (0.03) and no move (0) when nothing is given',
+  usualChosen.planGap === 0.03 && usualChosen.planOffset === 0 ? 1 : 0, 1)
+
+console.log('   "Floor plan spacing" side by side: the room grows and shrinks in proportion, the pair stays centred')
+// The card Michael chose: Level 1 is 599.68 px wide and Level 2 389.792 px. At 50 the room is 38.4 px, and the pair (1027.872 px) starts at
+// (1280 - 1027.872) / 2 = 126.064 px. At 100 the room is 76.8 px: the pair is 1066.272 px wide and starts at 106.864 px, so each plan moved
+// 19.2 px, half of the 38.4 px the room grew. At 0 the plans touch: the pair is 989.472 px wide and starts at 145.264 px.
+const [wide100, small100] = chosenLayout({ planGap: gapOf(100) }).plans
+const [touch1, touch2] = chosenLayout({ planGap: gapOf(0) }).plans
+printBox('Level 1, "Floor plan spacing" at 100', wide100)
+printBox('Level 2, "Floor plan spacing" at 100', small100)
+check('at 100 the room between the plans is 6% of the card (76.8 px)', small100.x - (wide100.x + wide100.width), 76.8)
+check('   and Level 1 starts at x 106.864 px', wide100.x, 106.864)
+check('   so each plan moved 19.2 px towards its side: half of the 38.4 px the room grew', wide100.x - usualChosen.plans[0].x, -19.2)
+check('   Level 2 ends at x 1173.136 px', small100.x + small100.width, 1173.136)
+check('at 50 the room is 3% of the card (38.4 px) and Level 1 starts at x 126.064 px, as before the slider existed',
+  usualChosen.plans[1].x - (usualChosen.plans[0].x + usualChosen.plans[0].width), 38.4)
+check('   ', to4(usualChosen.plans[0].x), 126.064)
+check('at 0 the plans touch: no room between them, and Level 1 starts at x 145.264 px', touch2.x - (touch1.x + touch1.width), 0)
+check('   ', to4(touch1.x), 145.264)
+check('   so each plan moved 19.2 px towards the middle: half of the 38.4 px the room shrank', touch1.x - usualChosen.plans[0].x, 19.2)
+check('sizes and heights do not change with the room',
+  [wide100, small100, touch1, touch2].every((box, index) => box.width === usualChosen.plans[index % 2].width && box.height === usualChosen.plans[index % 2].height) ? 1 : 0, 1)
+check('   and neither do the tops: both plans still start at 691.1692 px', to4(wide100.y), 691.1692)
+check('   ', to4(small100.y), 691.1692)
+check('the layout says which room it used: 0.06 at 100, 0 at 0 and 0.03 at 50',
+  chosenLayout({ planGap: gapOf(100) }).planGap === 0.06 && chosenLayout({ planGap: gapOf(0) }).planGap === 0 && chosenLayout({ planGap: gapOf(50) }).planGap === 0.03 ? 1 : 0, 1)
+const roomAt = (value) => { const [first, second] = chosenLayout({ planGap: gapOf(value) }).plans; return second.x - (first.x + first.width) }
+check('the room follows any value in proportion: at 25 it is 1.5% of the card (19.2 px)', roomAt(25), 19.2)
+check('   and at 75 it is 4.5% (57.6 px)', roomAt(75), 57.6)
+console.log('   It works together with "Level 2 on the left" and "Floor plans left/right"')
+const [leftTouch, rightTouch] = chosenLayout({ planGap: gapOf(0), plan2Left: true }).plans // Level 1 first, Level 2 second, as always
+printBox('Level 1, with Level 2 on the left and no room', leftTouch)
+printBox('Level 2, on the left, with no room', rightTouch)
+check('with Level 2 on the left and no room, Level 2 starts at x 145.264 px and Level 1 follows it at x 535.056 px: the pair is still centred',
+  to4(leftTouch.x) === 535.056 && to4(rightTouch.x) === 145.264 && leftTouch.x - (rightTouch.x + rightTouch.width) === 0 ? 1 : 0, 1)
+check('   with the usual room Level 2 is at x 126.064 px, as in v1.2.13.31 (section 15)', to4(chosenLayout({ plan2Left: true }).plans[1].x), 126.064)
+const [shift1, shift2] = chosenLayout({ planGap: gapOf(0), planShiftX: 0.05 }).plans
+check('"Floor plans left/right" still moves the pair: 5% to the right is 64 px for each plan', shift1.x - touch1.x, 64)
+check('   ', shift2.x - touch2.x, 64)
+const [flatRoom, tallRoom] = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [plans[0], TALL], logo, planGap: gapOf(100) }).plans
+check('with plans of the same width the room is 6% of the card at 100 as well', tallRoom.x - (flatRoom.x + flatRoom.width), 76.8)
+check('   and both plans keep their own size and top (the wide one at y 818.7581 px, the tall one at y 529.0667 px)',
+  flatRoom.width === 563.2 && tallRoom.width === 563.2 && flatRoom.y === 818.7580764488287 && tallRoom.y === 529.0666666666667 ? 1 : 0, 1)
+
+console.log('   "Floor plans up/down": Level 2 moves one way and Level 1 the other')
+// The same card. Above 50 Level 2 goes up and Level 1 down, each by 0.06 x (the value - 50) / 50 of the card. At 75 that is 3% (38.4 px):
+// Level 1 from 691.1692 px to 729.5692 px and Level 2 to 652.7692 px. At 25 it is the other way round.
+const at75 = chosenLayout({ planOffset: offsetOf(75) }).plans
+printBox('Level 1, "Floor plans up/down" at 75', at75[0])
+printBox('Level 2, "Floor plans up/down" at 75', at75[1])
+check('at 50 Level 1 is at y 691.1692 px', to4(usualChosen.plans[0].y), 691.1692)
+check('   and Level 2 at y 691.1692 px', to4(usualChosen.plans[1].y), 691.1692)
+check('at 75 the amount is 3% of the card (38.4 px)', offsetOf(75), 0.03)
+check('   Level 1 is at y 729.5692 px (38.4 px lower)', to4(at75[0].y), 729.5692)
+check('   and Level 2 at y 652.7692 px (38.4 px higher)', to4(at75[1].y), 652.7692)
+const at25 = chosenLayout({ planOffset: offsetOf(25) }).plans
+check('at 25 Level 1 is at y 652.7692 px', to4(at25[0].y), 652.7692)
+check('   and Level 2 at y 729.5692 px', to4(at25[1].y), 729.5692)
+check('   exactly the other way round: Level 1 is as far above its usual place at 25 as it is below it at 75', (at75[0].y - usualChosen.plans[0].y) + (at25[0].y - usualChosen.plans[0].y), 0)
+check('   and the same for Level 2', (at75[1].y - usualChosen.plans[1].y) + (at25[1].y - usualChosen.plans[1].y), 0)
+const at100 = chosenLayout({ planOffset: offsetOf(100) }).plans
+const at0 = chosenLayout({ planOffset: offsetOf(0) }).plans
+check('at 100 each plan has moved 6% of the card (76.8 px): Level 1 to y 767.9692 px', to4(at100[0].y), 767.9692)
+check('   and Level 2 to y 614.3692 px', to4(at100[1].y), 614.3692)
+check('   at 0 the same, the other way round', to4(at0[0].y) === 614.3692 && to4(at0[1].y) === 767.9692 ? 1 : 0, 1)
+check('sizes and places from left to right do not change with the move',
+  [at75, at25, at100, at0].every((boxes) => boxes.every((box, index) => box.width === usualChosen.plans[index].width && box.height === usualChosen.plans[index].height && box.x === usualChosen.plans[index].x)) ? 1 : 0, 1)
+check('the layout says how far it moved the plans: 0.03 at 75, -0.03 at 25, 0.06 at 100 and -0.06 at 0',
+  chosenLayout({ planOffset: offsetOf(75) }).planOffset === 0.03 && chosenLayout({ planOffset: offsetOf(25) }).planOffset === -0.03
+  && chosenLayout({ planOffset: offsetOf(100) }).planOffset === 0.06 && chosenLayout({ planOffset: offsetOf(0) }).planOffset === -0.06 ? 1 : 0, 1)
+const [left75, right75] = chosenLayout({ planOffset: offsetOf(75), plan2Left: true }).plans
+check('the move comes after the usual places: with Level 2 on the left, Level 2 (now on the left) still goes up and Level 1 down',
+  to4(left75.x) === 554.256 && to4(right75.x) === 126.064 && to4(left75.y) === 729.5692 && to4(right75.y) === 652.7692 ? 1 : 0, 1)
+const bothMoved = chosenLayout({ planGap: gapOf(100), planOffset: offsetOf(75) }).plans
+check('both sliders together: at 100 for the room and 75 for the move the boxes are the ones each slider gives on its own',
+  bothMoved.every((box, index) => box.x === [wide100, small100][index].x && box.y === at75[index].y && box.width === [wide100, small100][index].width && box.height === [wide100, small100][index].height) ? 1 : 0, 1)
+// Two plans of the same width that are not as tall as each other: without the slider both end at 88% and start at different heights (the tall
+// Level 2 starts 23% higher). The move comes after that, so Level 1 goes down by 38.4 px and Level 2 up by 38.4 px, and their tops lie
+// 29% of the card apart.
+const [flatMoved, tallMoved] = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [plans[0], TALL], logo, planOffset: offsetOf(75) }).plans
+check('with plans of the same width and different heights the move comes after the usual places too: Level 1 from y 818.7581 px to 857.1581 px', to4(flatMoved.y), 857.1581)
+check('   and the tall Level 2 from y 529.0667 px to 490.6667 px', to4(tallMoved.y), 490.6667)
+check('   both keep their width', tallMoved.width - flatMoved.width, 0)
+check('   so their tops lie 29% of the card apart, where they lay 23% apart without the slider', Math.round(((flatMoved.y - tallMoved.y) / 1280) * 100), 29)
+
+console.log('   Stacked: "Floor plan spacing" sets the room, "Floor plans up/down" does nothing')
+// Plans of 3:1 and 2.7:1. At 50 the room is 2% of the card (25.6 px) and both plans are 582.06 px wide. At 100 the room is 4% (51.2 px): the
+// room without it is 384 px, divided by 1/3 + 1/2.7, so both plans are 545.68 px wide. At 0 they touch and are 618.44 px wide.
+const stack100 = stackLayout({ planGap: gapOf(100) })
+const stack0 = stackLayout({ planGap: gapOf(0) })
+printBox('Level 1 (3:1), stacked with "Floor plan spacing" at 100', stack100.plans[0])
+printBox('Level 2 (2.7:1), stacked with "Floor plan spacing" at 100', stack100.plans[1])
+check('at 50 the room between the stacked plans is 2% of the card (25.6 px)', stacked.plans[1].y - (stacked.plans[0].y + stacked.plans[0].height), 25.6)
+check('at 100 it is 4% of the card (51.2 px)', stack100.plans[1].y - (stack100.plans[0].y + stack100.plans[0].height), 51.2)
+check('   and both plans are then 545.68 px wide, so the stack still fills its room', stack100.plans[0].width, 384 / PER_WIDTH)
+check('   Level 1 is 181.89 px tall', to4(stack100.plans[0].height), 181.8947)
+check('   from 54% of the card (691.2 px) down to 88% (1126.4 px)', stack100.plans[0].y - 691.2, 0)
+check('   ', stack100.plans[1].y + stack100.plans[1].height, 1126.4)
+check('   both centred, at x 367.16 px', to4(stack100.plans[0].x), 367.1579)
+check('   ', stack100.plans[1].x - stack100.plans[0].x, 0)
+const stack25 = stackLayout({ planGap: gapOf(25) }).plans
+check('at 25 the room is 1% of the card (12.8 px) and both plans are 600.25 px wide',
+  Math.abs(stack25[1].y - (stack25[0].y + stack25[0].height) - 12.8) < 1e-9 && Math.abs(stack25[0].width - 600.2526) < 1e-4 ? 1 : 0, 1)
+check('at 0 the plans touch (no room) and are 618.44 px wide', stack0.plans[1].y - (stack0.plans[0].y + stack0.plans[0].height), 0)
+check('   ', to4(stack0.plans[0].width), 618.4421)
+check('   Level 2 still ends at 88% of the card (1126.4 px)', stack0.plans[1].y + stack0.plans[1].height, 1126.4)
+check('the layout says which room it used for the stack: 0.04 at 100, 0.02 at 50 and 0 at 0',
+  stack100.planGap === 0.04 && stacked.planGap === 0.02 && stack0.planGap === 0 ? 1 : 0, 1)
+const stackRoom40 = stackLayout({ planGap: gapOf(100), plan2Scale: 0.4 }).plans
+check('with Level 2 at 40% the room is taken out the same way: at 100 Level 1 is 797.54 px wide and Level 2 319.02 px (the room without it, 384 px, divided by 1/3 + 0.4/2.7)',
+  Math.abs(stackRoom40[0].width - 384 / PER_WIDTH40) < 1e-9 && Math.abs(stackRoom40[1].width - 0.4 * 384 / PER_WIDTH40) < 1e-9 ? 1 : 0, 1)
+check('   with 4% of the card (51.2 px) between them', stackRoom40[1].y - (stackRoom40[0].y + stackRoom40[0].height), 51.2)
+const tightRoom = stackLayout({ planGap: gapOf(100), houseBase: 0.8 }).plans
+check('the caps stay: with little room (the line at 80%) the plans keep their least height (153.6 px wide, Level 1 51.2 px tall), so the stack starts higher than its room',
+  tightRoom[0].width === 153.60000000000002 && tightRoom[0].height === 51.20000000000001 ? 1 : 0, 1)
+check('   at 78% of the card (967.11 px): 25.6 px higher than with the usual room, because the room between the plans is 25.6 px larger', to4(tightRoom[0].y), 967.1111)
+check('   and Level 2 still ends at 88% (1126.4 px)', tightRoom[1].y + tightRoom[1].height, 1126.4)
+const cappedRoom = computeLayout({ plans: [PLAN3, FLAT30], logo, planStack: true, houseBase: 0.15, planBottom: 0.97, planGap: gapOf(100) }).plans
+check('with much room (the line at 15%, plans ending at 97%) both stop at the cap of 80% (1024 px) and the stack starts lower than the top of its room',
+  cappedRoom.every((box) => box.width === 1024) && to4(cappedRoom[0].y) === 814.9333 && cappedRoom[1].y + cappedRoom[1].height === 1241.6 ? 1 : 0, 1)
+const stackMoved = stackLayout({ planOffset: offsetOf(100) })
+check('"Floor plans up/down" does nothing while the plans are stacked: at 100 the stacked boxes are exactly the usual ones, and the layout says 0',
+  sameBoxes(stackMoved.plans, stacked.plans) && stackMoved.planOffset === 0 ? 1 : 0, 1)
+
+console.log('   With one plan, and on other card sizes')
+const oneChosen = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [CHOSEN[0]], logo })
+const oneMoved = computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans: [CHOSEN[0]], logo, planGap: gapOf(0), planOffset: offsetOf(100) })
+check('with one plan neither slider does anything: the plan is placed as without the settings, and the layout says the usual room and no move',
+  sameBoxes(oneMoved.plans, oneChosen.plans) && oneMoved.planGap === 0.03 && oneMoved.planOffset === 0 ? 1 : 0, 1)
+const bigMoved = computeLayout({ cardSize: 2048, plans: CHOSEN, plan2Scale: 0.65, planGap: gapOf(100), planOffset: offsetOf(75) })
+const smallMoved = chosenLayout({ planGap: gapOf(100), planOffset: offsetOf(75) })
+check('on a 2048 px card every number of the moved boxes is 1.6 times as big as on the 1280 px card',
+  bigMoved.plans.every((box, index) => sides.every((side) => Math.abs(box[side] - 1.6 * smallMoved.plans[index][side]) <= 1e-9)) ? 1 : 0, 1)
+check('   the room is 6% of that card (122.88 px)', bigMoved.plans[1].x - (bigMoved.plans[0].x + bigMoved.plans[0].width), 122.88)
+check('   and each plan has moved 3% of it (61.44 px): Level 1 from y 1105.8707 px to 1167.3107 px', to4(bigMoved.plans[0].y), 1167.3107)
+check('the numbers the page draws and sends are rounded to 4 decimals, as before: at 75 for the move and 0 for the room Level 1 is x 145.264, y 729.5692, 599.68 x 435.2308 and Level 2 is x 744.944, y 652.7692, 389.792 x 267.2595',
+  JSON.stringify(chosenLayout({ planGap: gapOf(0), planOffset: offsetOf(75) }).plans.map((box) => sides.map((side) => to4(box[side])))) === JSON.stringify([[145.264, 729.5692, 599.68, 435.2308], [744.944, 652.7692, 389.792, 267.2595]]) ? 1 : 0, 1)
 console.log('')
 console.log(failures === 0 ? 'All numbers match.' : `${failures} number(s) differ from the expected value (see DIFFERENT above).`)
 process.exit(failures === 0 ? 0 : 1)

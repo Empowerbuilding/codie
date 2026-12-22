@@ -846,6 +846,201 @@ const smaller720 = checkLayout(computeLayout({ cardSize: 720, ...finished({ plan
 check('the checks give the same answers as on the 1280 px card',
   JSON.stringify(smaller720.map((entry) => [entry.ok, entry.note])) === JSON.stringify(inProportion.map((entry) => [entry.ok, entry.note])), JSON.stringify(smaller720.map((entry) => entry.note)))
 
+/* ---------- 10. "Floor plan spacing" and "Floor plans up/down" (v1.2.13.32): the fifth check with a moved offset or a smaller room ---------- */
+// Michael, 2026-12-22: "can u also make a floorplan spacing slider sometimes nice to push away or get closer and an offset slider for up / down
+// of both of them (one would go up other goes down) both default to 50% where it is now". Step 3 has two sliders for two floor plans, both at
+// 50 until they are moved (layout.test.mjs, section 16; flow.test.mjs, section 27). The layout is given planOffset, how far Level 2 was moved
+// up and Level 1 down, and says it back together with planGap, the room it left between the plans.
+//   With "Floor plans up/down" moved (planOffset not 0) the tops of the plans are apart on purpose, and the fifth check is "Two floor plans
+//   sit at the heights of 'Floor plans up/down'": the tops lie apart by what the layout makes of it (twice the offset, within 1% of the
+//   card), and there is room between the plans.
+//   "Floor plan spacing" may set less than the usual 3% of the card between the plans (2% stacked). A room under 2% is then no warning:
+//   the check accepts the room the slider sets, and the plans must not overlap. The note says the room.
+// With both sliders at 50 (planOffset 0 and planGap 0.03, or neither given) every check is exactly the one of v1.2.13.31: sections 1 to 9
+// still give their notes to the letter, and the first part of this section compares a card with the usual values given as numbers with
+// the same card without them. The first and the second check keep their rules; while "Floor plans up/down" has moved the plan a
+// warning is about, the warning names that slider too. The numbers of the module are read from the module itself, so that this section also
+// runs on a copy of the page from before v1.2.13.32 (there its checks fail, instead of the test stopping).
+console.log('10. "Floor plan spacing" and "Floor plans up/down" (v1.2.13.32): the fifth check with a moved offset or a smaller room')
+const MOVED_NAME = "Two floor plans sit at the heights of 'Floor plans up/down'"
+const UP = "Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller."
+const UP_END = "Move 'Floor plans up/down' towards 50 or 'Floor plan height' up."
+const DOWN_END = "Move 'Floor plans up/down' towards 50 or 'Floor plan height' down."
+const TOLERANCE = qaModule.PLAN_STARTS_TOLERANCE
+const asText = (results) => JSON.stringify(results.map((entry) => [entry.id, entry.name, entry.ok, entry.note, entry.hint === undefined]))
+
+console.log('   With both sliders at 50 every check is exactly the one of v1.2.13.31')
+const sameAsBefore = [
+  ['two wide plans', finished()],
+  ['two plans of very different heights', { house: HOUSE, plans: [WIDE_PLANS[0], TALL_PLANS[0]], logo: LOGO }],
+  ['a smaller Level 2', finished({ plan2Scale: 0.4, planWidth: 0.45 })],
+  ['Level 2 on the left', finished({ plan2Scale: 0.4, plan2Left: true })],
+  ['plans moved 10% to the right', finished({ planShiftX: 0.1 })],
+]
+check('with planGap 0.03 and planOffset 0 given as numbers, five cards give exactly the checks of the same cards without the settings (names, passed or not, notes and extra lines)',
+  sameAsBefore.every(([, settings]) => asText(checks({ ...settings, planGap: 0.03, planOffset: 0 }, INFO)) === asText(checks(settings, INFO))) ? 1 : 0, 1)
+check('   and with both given as null, as a page without the settings sends them',
+  sameAsBefore.every(([, settings]) => asText(checks({ ...settings, planGap: null, planOffset: null }, INFO)) === asText(checks(settings, INFO))) ? 1 : 0, 1)
+const stackedUsual = { house: HOUSE, plans: STACK_PLANS, logo: LOGO, planStack: true }
+check('   and a stacked card as well (with planGap 0.03, the layout leaves 2% between stacked plans)',
+  asText(checkLayout(computeLayout({ ...stackedUsual, planGap: 0.03, planOffset: 0 }), NOT_PLACED)) === asText(checkLayout(computeLayout(stackedUsual), NOT_PLACED)) ? 1 : 0, 1)
+const noNewSettings = computeLayout(finished({ planOffset: 0.03 }))
+delete noNewSettings.planOffset // a layout from a page before v1.2.13.32, which has neither planOffset nor planGap
+delete noNewSettings.planGap
+check('a layout without planOffset and planGap (from a page before v1.2.13.32) gets the usual checks, whatever its boxes: here the usual fifth check says that the plans start 6% apart',
+  one(checkLayout(noNewSettings, INFO), 'two-plans-level').name === LEVEL_NAME && one(checkLayout(noNewSettings, INFO), 'two-plans-level').ok === false
+  && one(checkLayout(noNewSettings, INFO), 'two-plans-level').note === 'The two floor plans start 6% apart because they have different heights. That is normal.', one(checkLayout(noNewSettings, INFO), 'two-plans-level').note)
+
+console.log('   "Floor plans up/down" moved: the fifth check is the one for the heights of the slider')
+const OFFSET = 0.03 // the slider at 75: Level 2 up by 3% of the card, Level 1 down by 3%
+const movedCard = (settings = {}, info = INFO) => checks(finished({ planOffset: OFFSET, ...settings }), info)
+const moved = movedCard()
+check('the card has the five checks, in the order of the list', JSON.stringify(ids(moved)) === JSON.stringify(IDS), JSON.stringify(ids(moved)))
+check('the fifth check has its own name while the slider is moved: "Two floor plans sit at the heights of \'Floor plans up/down\'"', one(moved, 'two-plans-level').name === MOVED_NAME, String(one(moved, 'two-plans-level').name))
+check('   and not the names of v1.2.13.31', one(moved, 'two-plans-level').name !== LEVEL_NAME && one(moved, 'two-plans-level').name !== SMALLER_NAME)
+check('it passes, although the tops of the plans lie 6% apart, and says what the slider did: "\'Floor plans up/down\' moves Level 2 up by 3% of the card and Level 1 down by as much. Their top edges lie 6% apart, with 3% of the card between them."',
+  one(moved, 'two-plans-level').ok === true && one(moved, 'two-plans-level').note === "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Their top edges lie 6% apart, with 3% of the card between them.",
+  one(moved, 'two-plans-level').note)
+check('all five checks pass on this card (Level 2 starts 9% below the house base line, Level 1 ends at 91%, within 84% to 92%)', moved.every((entry) => entry.ok === true), warningsOf(moved))
+check('   the first check reads the top of the plan that lies highest, Level 2 here, and the second check the end of the plan that lies lowest, Level 1',
+  one(moved, 'plans-below-house').note === 'The floor plans start at 61% of the card, 9% below the house base line at 52%.' && one(moved, 'plans-end-and-logo').note === 'The floor plans end at 91% of the card and stay clear of the logo.',
+  `${one(moved, 'plans-below-house').note} | ${one(moved, 'plans-end-and-logo').note}`)
+const movedBelow = checks(finished({ planOffset: -OFFSET }), INFO) // the slider at 25: the other way round
+check('below 50 the plans move the other way round, and the note says so: "\'Floor plans up/down\' moves Level 2 down by 3% of the card and Level 1 up by as much. Their top edges lie 6% apart, with 3% of the card between them."',
+  one(movedBelow, 'two-plans-level').name === MOVED_NAME && one(movedBelow, 'two-plans-level').ok === true && one(movedBelow, 'two-plans-level').note === "'Floor plans up/down' moves Level 2 down by 3% of the card and Level 1 up by as much. Their top edges lie 6% apart, with 3% of the card between them.",
+  one(movedBelow, 'two-plans-level').note)
+const movedSmall = checks(finished({ plan2Scale: 0.65, planOffset: OFFSET }), INFO) // the card Michael chose (layout.test.mjs, section 15)
+check('with a smaller Level 2 the check keeps the name for the moved slider, passes, and also says how large Level 2 is drawn',
+  one(movedSmall, 'two-plans-level').name === MOVED_NAME && one(movedSmall, 'two-plans-level').ok === true
+  && one(movedSmall, 'two-plans-level').note === "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Level 2 is drawn at 65% of the size of Level 1. Their top edges lie 6% apart, with 3% of the card between them.",
+  one(movedSmall, 'two-plans-level').note)
+const movedUneven = checks({ house: HOUSE, plans: [WIDE_PLANS[0], TALL_PLANS[0]], logo: LOGO, planOffset: OFFSET }, INFO)
+check('two plans of the same width and different heights start apart even without the slider; the note says so, as the usual check does: "Their top edges lie 29% apart (the plans have different heights), with 3% of the card between them."',
+  one(movedUneven, 'two-plans-level').ok === true && one(movedUneven, 'two-plans-level').note === "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Their top edges lie 29% apart (the plans have different heights), with 3% of the card between them.",
+  one(movedUneven, 'two-plans-level').note)
+const movedLeft = checks(finished({ planOffset: OFFSET, plan2Left: true }), INFO)
+check('with "Level 2 on the left" the check passes in the same words: Level 2 is moved up wherever it lies',
+  one(movedLeft, 'two-plans-level').ok === true && one(movedLeft, 'two-plans-level').note === one(moved, 'two-plans-level').note, one(movedLeft, 'two-plans-level').note)
+const moved720 = checkLayout(computeLayout({ cardSize: 720, ...finished({ planOffset: OFFSET }) }), INFO)
+check('on the 720 px preview the checks give the same answers as on the 1280 px card', asText(moved720) === asText(moved), JSON.stringify(moved720.map((entry) => entry.note)))
+
+console.log('   What the fifth check warns about with a moved slider (layouts made by hand: the page always moves both plans by the same amount)')
+const byHand = (change) => {
+  const layout = computeLayout(finished({ planOffset: OFFSET }))
+  change(layout)
+  return checkLayout(layout, INFO)
+}
+const closer = byHand((layout) => { layout.plans[1].y += 0.03 * layout.cardSize }) // Level 2 moved down by hand: the tops lie 3% apart
+check('tops 3% apart where the slider sets 6%: the check fails, and only that check',
+  one(closer, 'two-plans-level').ok === false && one(closer, 'two-plans-level').note === "The two floor plans do not sit at the heights of 'Floor plans up/down': their top edges lie 3% apart instead of 6%." && failing(closer).join() === 'two-plans-level',
+  warningsOf(closer))
+check('tops 0.5% of the card from the set distance still pass (the room allowed is 1%, PLAN_STARTS_TOLERANCE)', one(byHand((layout) => { layout.plans[1].y += 0.005 * layout.cardSize }), 'two-plans-level').ok === true && TOLERANCE === 0.01 ? 1 : 0, 1)
+check('   1.5% from it is a warning', one(byHand((layout) => { layout.plans[1].y -= 0.015 * layout.cardSize }), 'two-plans-level').ok === false && one(byHand((layout) => { layout.plans[1].y -= 0.015 * layout.cardSize }), 'two-plans-level').note === "The two floor plans do not sit at the heights of 'Floor plans up/down': their top edges lie 8% apart instead of 6%.")
+const swappedHeights = byHand((layout) => { layout.plans[0].y -= 0.06 * layout.cardSize }) // Level 1 moved up by hand, over Level 2's place
+check('the plans moved the other way round than the slider says are warned about too: their tops lie 0% apart instead of 6%',
+  one(swappedHeights, 'two-plans-level').ok === false && one(swappedHeights, 'two-plans-level').note === "The two floor plans do not sit at the heights of 'Floor plans up/down': their top edges lie 0% apart instead of 6%.", one(swappedHeights, 'two-plans-level').note)
+const touchingMoved = byHand((layout) => { layout.plans[1].x = layout.plans[0].x + layout.plans[0].width })
+check('two plans that touch while "Floor plan spacing" is at 50 are warned about, as before',
+  one(touchingMoved, 'two-plans-level').ok === false && one(touchingMoved, 'two-plans-level').note === 'The two floor plans touch or overlap. Make them smaller.', one(touchingMoved, 'two-plans-level').note)
+const bothWrong = byHand((layout) => {
+  layout.plans[1].x = layout.plans[0].x + layout.plans[0].width
+  layout.plans[1].y += 0.03 * layout.cardSize
+})
+check('both at once: both warnings in one line',
+  one(bothWrong, 'two-plans-level').note === "The two floor plans do not sit at the heights of 'Floor plans up/down': their top edges lie 3% apart instead of 6%. The two floor plans touch or overlap. Make them smaller.", one(bothWrong, 'two-plans-level').note)
+
+console.log('   "Floor plan spacing": a smaller room between the plans is no warning, and the note says the room')
+const tight = checks(finished({ planGap: 0.015 }), INFO) // the slider at 25: 1.5% of the card
+check('with 1.5% of the card between the plans the fifth check keeps its usual name and passes: the usual note says the room ("with 2% of the card between them", 1.5% rounded)',
+  one(tight, 'two-plans-level').name === LEVEL_NAME && one(tight, 'two-plans-level').ok === true && one(tight, 'two-plans-level').note === 'The two floor plans start level, with 2% of the card between them.', one(tight, 'two-plans-level').note)
+const touchingRoom = checks(finished({ planGap: 0 }), INFO) // the slider at 0: the plans touch
+check('at 0 the plans touch, and that is no warning either: "The two floor plans start level, with 0% of the card between them."',
+  one(touchingRoom, 'two-plans-level').ok === true && one(touchingRoom, 'two-plans-level').note === 'The two floor plans start level, with 0% of the card between them.', one(touchingRoom, 'two-plans-level').note)
+check('   and all five checks pass', touchingRoom.every((entry) => entry.ok === true), warningsOf(touchingRoom))
+const wideRoom = checks(finished({ planGap: 0.06 }), INFO)
+check('a larger room (6%, the slider at 100) is said the same way: "with 6% of the card between them"', one(wideRoom, 'two-plans-level').note === 'The two floor plans start level, with 6% of the card between them.', one(wideRoom, 'two-plans-level').note)
+const tightSmall = checks(finished({ planGap: 0, plan2Scale: 0.4, plan2Left: true }), INFO)
+check('with a smaller Level 2 on the left and no room, the check for a smaller Level 2 passes and says the room',
+  one(tightSmall, 'two-plans-level').name === SMALLER_NAME && one(tightSmall, 'two-plans-level').ok === true && one(tightSmall, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans end 20% apart. That is normal. They start level, with 0% of the card between them.',
+  one(tightSmall, 'two-plans-level').note)
+check('while "Floor plan spacing" is at 50 a room under 2% is still a warning, as before (a layout made by hand with 1.5%)',
+  (() => {
+    const layout = computeLayout(finished())
+    layout.plans[1].x = layout.plans[0].x + layout.plans[0].width + 0.015 * layout.cardSize
+    return one(checkLayout(layout, INFO), 'two-plans-level').ok === false && one(checkLayout(layout, INFO), 'two-plans-level').note === 'The two floor plans touch or overlap. Make them smaller.'
+  })() ? 1 : 0, 1)
+check('and the check accepts the room the slider sets, not less: with the slider at 25 (1.5%) a layout made by hand with 1% between the plans is warned about',
+  (() => {
+    const layout = computeLayout(finished({ planGap: 0.015 }))
+    layout.plans[1].x = layout.plans[0].x + layout.plans[0].width + 0.01 * layout.cardSize
+    return one(checkLayout(layout, INFO), 'two-plans-level').ok === false && one(checkLayout(layout, INFO), 'two-plans-level').note === 'The two floor plans touch or overlap. Make them smaller.'
+  })() ? 1 : 0, 1)
+check('   and one with the 1.5% the slider sets is not',
+  (() => {
+    const layout = computeLayout(finished({ planGap: 0.015 }))
+    layout.plans[1].x = layout.plans[0].x + layout.plans[0].width + 0.015 * layout.cardSize
+    return one(checkLayout(layout, INFO), 'two-plans-level').ok === true
+  })() ? 1 : 0, 1)
+
+console.log('   Stacked: the fifth stacked check accepts the room "Floor plan spacing" sets')
+const stackedTouching = stackedCard({ planGap: 0 }, NOT_PLACED)
+check('stacked with no room between the plans (the slider at 0): the fifth check keeps its name and passes, and says the room',
+  one(stackedTouching, 'two-plans-level').name === STACKED_NAME && one(stackedTouching, 'two-plans-level').ok === true && one(stackedTouching, 'two-plans-level').note === 'The two stacked floor plans sit one above the other in the middle of the card, with 0% of the card between them.',
+  one(stackedTouching, 'two-plans-level').note)
+check('   and all five checks pass', stackedTouching.every((entry) => entry.ok === true), warningsOf(stackedTouching))
+check('with more room (the slider at 100: 4% of the card between stacked plans) the note says 4%',
+  one(stackedCard({ planGap: 0.06 }, NOT_PLACED), 'two-plans-level').note === 'The two stacked floor plans sit one above the other in the middle of the card, with 4% of the card between them.', one(stackedCard({ planGap: 0.06 }, NOT_PLACED), 'two-plans-level').note)
+check('two stacked plans that overlap are warned about, with the usual words',
+  (() => {
+    const layout = computeLayout({ ...stackedUsual, planGap: 0 })
+    layout.plans[1].y = layout.plans[0].y + layout.plans[0].height - 5
+    return one(checkLayout(layout, NOT_PLACED), 'two-plans-level').ok === false && one(checkLayout(layout, NOT_PLACED), 'two-plans-level').note === 'The two stacked floor plans touch or overlap.'
+  })() ? 1 : 0, 1)
+check('with the slider at 25 (1% between stacked plans) a layout made by hand with 0.5% is warned about, and the 1% the slider sets is not',
+  (() => {
+    const made = (room) => {
+      const layout = computeLayout({ ...stackedUsual, planGap: 0.015 })
+      layout.plans[1].y = layout.plans[0].y + layout.plans[0].height + room * layout.cardSize
+      return one(checkLayout(layout, NOT_PLACED), 'two-plans-level').ok
+    }
+    return made(0.005) === false && made(0.01) === true
+  })() ? 1 : 0, 1)
+check('while "Floor plan spacing" is at 50, 1% between stacked plans is still a warning, as before (section 8)',
+  stackTouchResult.ok === false && stackTouchResult.note === 'The two stacked floor plans touch or overlap.')
+check('"Floor plans up/down" does nothing while the plans are stacked: given as moved, the stacked card gets exactly the checks of the usual stacked card',
+  asText(stackedCard({ planOffset: OFFSET }, NOT_PLACED)) === asText(stackedCard({}, NOT_PLACED)) && one(stackedCard({ planOffset: OFFSET }, NOT_PLACED), 'two-plans-level').name === STACKED_NAME ? 1 : 0, 1)
+
+console.log('   The first and the second check keep their rules and name "Floor plans up/down" when it moved the plan the warning is about')
+const startedTooHigh = checks(finished({ plan2Scale: 0.4, planOffset: 0.06 }), INFO) // Level 2, the smaller plan, moved up 6%: it starts above the base line
+check('Level 2 moved up above the house base line: the first check fails and names the slider to move back',
+  one(startedTooHigh, 'plans-below-house').ok === false && one(startedTooHigh, 'plans-below-house').note === "The floor plans start at 48% of the card, above the house base line at 52%. Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller.",
+  one(startedTooHigh, 'plans-below-house').note)
+const tooClose = checks(finished({ planOffset: 0.06, planBottom: 0.84 }), INFO) // Level 2 starts 1.6% below the line
+check('with too little room the warning names the slider in the same way: "The floor plans start at 54% of the card, not quite 2% below the house base line at 52%. Move \'Floor plans up/down\' towards 50, \'Floor plan height\' down or make the plans smaller."',
+  one(tooClose, 'plans-below-house').ok === false && one(tooClose, 'plans-below-house').note === "The floor plans start at 54% of the card, not quite 2% below the house base line at 52%. Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller.",
+  one(tooClose, 'plans-below-house').note)
+const tooLowMoved = checks(finished({ planOffset: 0.06, planBottom: 0.97 }), INFO) // Level 1, moved down 6%, ends at 103% of the card
+check('Level 1 moved down below 92%: the second check fails, names the slider, and says that a plan comes too close to the logo',
+  one(tooLowMoved, 'plans-end-and-logo').ok === false && one(tooLowMoved, 'plans-end-and-logo').note === "The floor plans end at 103%. The rule is 88%. Move 'Floor plans up/down' towards 50 or 'Floor plan height' up. A floor plan comes too close to the logo.",
+  one(tooLowMoved, 'plans-end-and-logo').note)
+const logoMoved = checks(finished({ planOffset: 0.06 }), INFO) // Level 1 ends at 94%: past 92%, and too close to the logo
+check('   with the plans ending at 94% the same two warnings', one(logoMoved, 'plans-end-and-logo').note === "The floor plans end at 94%. The rule is 88%. Move 'Floor plans up/down' towards 50 or 'Floor plan height' up. A floor plan comes too close to the logo.", one(logoMoved, 'plans-end-and-logo').note)
+const tooHighEnd = checks(finished({ plan2Scale: 0.4, planOffset: -0.06, planBottom: 0.84 }), INFO) // Level 1, moved up 6%, ends at 78%
+check('a plan moved up so that the plans end above 84%: the second check fails and names the slider with the other direction: "The floor plans end at 78%. The rule is 88%. Move \'Floor plans up/down\' towards 50 or \'Floor plan height\' down."',
+  one(tooHighEnd, 'plans-end-and-logo').ok === false && one(tooHighEnd, 'plans-end-and-logo').note === "The floor plans end at 78%. The rule is 88%. Move 'Floor plans up/down' towards 50 or 'Floor plan height' down.",
+  one(tooHighEnd, 'plans-end-and-logo').note)
+const notTheCause = checks({ house: HOUSE, plans: [TALL_PLANS[0], WIDE_PLANS[0]], logo: LOGO, planOffset: OFFSET }, INFO) // the tall Level 1 lies above the line, and was moved down
+check('when the slider did not cause the warning it is not named: a tall Level 1 that lies above the house base line although the slider moved it down gets the usual advice',
+  one(notTheCause, 'plans-below-house').ok === false && one(notTheCause, 'plans-below-house').note === "The floor plans start at 44% of the card, above the house base line at 52%. Move 'Floor plan height' down or make the plans smaller.",
+  one(notTheCause, 'plans-below-house').note)
+check('   the same for the second check: a plan that ends too low although the slider moved it up gets the usual advice alone. (A tall Level 2 at 40% is the taller plan and ends lowest; with the slider at 60 it is moved up 1.2%, and still ends at 96%.)',
+  (() => {
+    const results = checks({ house: HOUSE, plans: [STACK_PLANS[0], TALL_PLANS[0]], logo: LOGO, plan2Scale: 0.4, planOffset: 0.012, planBottom: 0.97 }, INFO)
+    return one(results, 'plans-end-and-logo').ok === false && one(results, 'plans-end-and-logo').note === "The floor plans end at 96%. The rule is 88%. Move 'Floor plan height' up."
+  })() ? 1 : 0, 1)
+const allPass = moved.every((entry) => entry.ok)
+check('when nothing is wrong the first and the second check say what they found, without naming any slider (the card with the slider at 75 passes all five)',
+  allPass && !moved.slice(0, 2).some((entry) => /Floor plans up\/down/.test(entry.note)) ? 1 : 0, 1)
 console.log('')
 console.log(failures === 0 ? `Every layout check passed (${passes} checks).` : `${failures} layout check(s) failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

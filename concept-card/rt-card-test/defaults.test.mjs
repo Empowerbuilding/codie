@@ -297,6 +297,87 @@ check('and the Inkscape drawing places them in those boxes',
   stackedScaledSvgError || JSON.stringify(stackedScaledSvg))
 check('   Level 1 above Level 2, of different widths', Array.isArray(stackedScaledSvg) && stackedScaledSvg.length === 2 && stackedScaledSvg[0].width > stackedScaledSvg[1].width && stackedScaledSvg[0].y < stackedScaledSvg[1].y, JSON.stringify(stackedScaledSvg))
 
+/* ---------- 5. "Floor plan spacing" and "Floor plans up/down" (v1.2.13.32): the job carries the moved boxes as they are ---------- */
+console.log('5. The job for Inkscape carries floor plans moved by "Floor plan spacing" and "Floor plans up/down" as they are (v1.2.13.32)')
+// Michael, 2026-12-22: "can u also make a floorplan spacing slider sometimes nice to push away or get closer and an offset slider for up / down
+// of both of them (one would go up other goes down) both default to 50% where it is now". The layout is given planGap (the room between the
+// two plans, as a share of the card) and planOffset (how far Level 2 is moved up and Level 1 down; layout.test.mjs, section 16). As for a
+// smaller Level 2, renderJob sends the plan boxes of the layout as they are, rounded, and card_recipe.py draws each plan picture in its own
+// box: nothing in the job and nothing in card_recipe.py changes. This section makes sure of it with moved boxes, through the job and on into
+// the SVG of the Inkscape drawing, side by side and stacked. On a copy of the page from before v1.2.13.32 the plans come out unmoved, and
+// every check here fails instead of the file stopping.
+const SPACING = jobOf({ planGap: 0.06, planOffset: 0.03 }) // two plans of 400 x 300 px, "Floor plan spacing" at 100 and "Floor plans up/down" at 75
+// Both plans are 563.2 px wide and 422.4 px tall, as in the job of a fresh card (Level 1 at x 57.6, Level 2 at x 659.2, both at y 704).
+// With 6% of the card (76.8 px) between them the pair starts at x 38.4: Level 1 there, Level 2 at 38.4 + 563.2 + 76.8 = 678.4.
+// The move is 3% of the card (38.4 px) for each plan: Level 1 down to y 742.4 and Level 2 up to y 665.6.
+const SPACED_BOXES = [{ x: 38.4, y: 742.4, width: 563.2, height: 422.4 }, { x: 678.4, y: 665.6, width: 563.2, height: 422.4 }]
+check('the layout moved the plans: with the room at 6% of the card and each plan moved 3%, the boxes are x 38.4 / 678.4 and y 742.4 / 665.6',
+  JSON.stringify(SPACING.layout.plans.map(roundedBox)) === JSON.stringify(SPACED_BOXES) ? 1 : 0, 1, JSON.stringify(SPACING.layout.plans.map(roundedBox)))
+const sameJob = jobOf().job // the same card with both sliders at 50
+check('the job holds the two plan boxes of the layout as they are, rounded to 4 decimals, Level 1 first',
+  JSON.stringify(SPACING.job.card.plans) === JSON.stringify(SPACED_BOXES) && SPACING.job.card.plans.length === 2, JSON.stringify(SPACING.job.card.plans))
+check('   so they are not the boxes of a card with both sliders at 50: there the plans lie at x 57.6 / 659.2, both at y 704',
+  JSON.stringify(sameJob.card.plans) === JSON.stringify([{ x: 57.6, y: 704, width: 563.2, height: 422.4 }, { x: 659.2, y: 704, width: 563.2, height: 422.4 }])
+  && JSON.stringify(SPACING.job.card.plans) !== JSON.stringify(sameJob.card.plans), JSON.stringify(sameJob.card.plans))
+check('the job says nothing about the two sliders themselves: its card holds the boxes, as before, and everything else in it is the job of the card with both sliders at 50',
+  !('planGap' in SPACING.job) && !('planOffset' in SPACING.job) && !('planGap' in SPACING.job.card) && !('planOffset' in SPACING.job.card) && withoutPlans(SPACING.job.card) === withoutPlans(sameJob.card), JSON.stringify(Object.keys(SPACING.job.card)))
+const usualGiven = jobOf({ planGap: 0.03, planOffset: 0 }).job // both sliders at 50, given as numbers
+check('with both sliders at 50 the job is exactly the job of a card without the settings (planGap 0.03 and planOffset 0 given, or neither given)',
+  JSON.stringify(usualGiven) === JSON.stringify(sameJob), JSON.stringify(usualGiven.card.plans))
+// What the Inkscape drawing makes of the job: each plan picture lies in the box of the job (recipe_title.py reports the boxes too)
+let spacedSvg = null
+let spacedSvgError = null
+try {
+  spacedSvg = inkscapeWrites([SPACING.job])[0].plans
+} catch (error) {
+  spacedSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 at x 38.4 and y 742.4, Level 2 at x 678.4 and y 665.6',
+  JSON.stringify(spacedSvg) === JSON.stringify(SPACING.job.card.plans.map(twoDecimals)), spacedSvgError || JSON.stringify(spacedSvg))
+check('   so the 2048 px download is drawn with the same plan boxes as the preview: the plans lie further apart, and Level 2 higher than Level 1',
+  Array.isArray(spacedSvg) && spacedSvg.length === 2 && spacedSvg[0].x < 57.6 && spacedSvg[1].x > 659.2 && spacedSvg[1].y < spacedSvg[0].y, JSON.stringify(spacedSvg))
+
+console.log('   The other way round, with a smaller Level 2 on the left and no room between the plans')
+const TOUCHING = jobOf({ plan2Scale: SCALE, planGap: 0, planOffset: -0.06, plan2Left: true }) // "Floor plan spacing" at 0, "Floor plans up/down" at 0
+// With Level 2 at 40% and Level 1 starting 2% below the house base line, Level 1 is 580.22 px wide and Level 2 232.09 px (section 4).
+// With no room the pair (812.31 px) starts at x 233.84: Level 2 there, on the left, and Level 1 right after it, at x 465.93. Both usually start at
+// y 691.23; with each plan moved 6% (76.8 px) the other way round, Level 1 is at y 614.43 and Level 2 at y 768.03.
+check('the layout puts Level 2 on the left, touching Level 1, and moves Level 1 up and Level 2 down by 6% of the card',
+  JSON.stringify(TOUCHING.layout.plans.map(roundedBox)) === JSON.stringify([{ x: 465.9328, y: 614.432, width: 580.224, height: 435.168 }, { x: 233.8432, y: 768.032, width: 232.0896, height: 174.0672 }]),
+  JSON.stringify(TOUCHING.layout.plans.map(roundedBox)))
+check('   and the job holds those boxes as they are, Level 1 first', JSON.stringify(TOUCHING.job.card.plans) === JSON.stringify(TOUCHING.layout.plans.map(roundedBox)), JSON.stringify(TOUCHING.job.card.plans))
+let touchingSvg = null
+let touchingSvgError = null
+try {
+  touchingSvg = inkscapeWrites([TOUCHING.job])[0].plans
+} catch (error) {
+  touchingSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('and the Inkscape drawing places them there: Level 2 on the left, below, and Level 1 on the right, above',
+  JSON.stringify(touchingSvg) === JSON.stringify(TOUCHING.job.card.plans.map(twoDecimals)) && touchingSvg[1].x < touchingSvg[0].x && touchingSvg[0].y < touchingSvg[1].y,
+  touchingSvgError || JSON.stringify(touchingSvg))
+
+console.log('   The same with the plans stacked: the room follows "Floor plan spacing", and "Floor plans up/down" does nothing')
+const STACK_SPACED = jobOf({ planStack: true, planGap: 0.06, planOffset: 0.03 })
+const [stackSpacedTop, stackSpacedBottom] = STACK_SPACED.job.card.plans
+// Stacked, the room is 2% of the card at 50 and 4% at "Floor plan spacing" 100. With the line not placed the stack fills the room from 54% to
+// 88% (34% of the card): without the 4% (51.2 px) that is 384 px for two plans of 4:3, so both are 256 px wide and 192 px tall.
+check('the job holds the stacked boxes as they are: both plans 256 px wide and 192 px tall, centred at x 512, with 4% of the card (51.2 px) between them',
+  JSON.stringify(STACK_SPACED.job.card.plans) === JSON.stringify([{ x: 512, y: 691.2, width: 256, height: 192 }, { x: 512, y: 934.4, width: 256, height: 192 }]),
+  JSON.stringify(STACK_SPACED.job.card.plans))
+check('   the stack still runs from 54% of the card (691.2 px) down to 88% (1126.4 px)', near(stackSpacedTop.y, 691.2) && near(stackSpacedBottom.y + stackSpacedBottom.height, 1126.4), `${stackSpacedTop.y} and ${stackSpacedBottom.y + stackSpacedBottom.height}`)
+check('   and "Floor plans up/down" changes nothing there: given as 75, the stacked boxes are those of a stack with only the room moved',
+  JSON.stringify(STACK_SPACED.job.card.plans) === JSON.stringify(jobOf({ planStack: true, planGap: 0.06 }).job.card.plans))
+let stackSpacedSvg = null
+let stackSpacedSvgError = null
+try {
+  stackSpacedSvg = inkscapeWrites([STACK_SPACED.job])[0].plans
+} catch (error) {
+  stackSpacedSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('and the Inkscape drawing places them in those boxes', JSON.stringify(stackSpacedSvg) === JSON.stringify(STACK_SPACED.job.card.plans.map(twoDecimals)),
+  stackSpacedSvgError || JSON.stringify(stackSpacedSvg))
+
 console.log('')
 console.log(failures === 0 ? `Every check of the defaults passed (${passes} checks).` : `${failures} check(s) of the defaults failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

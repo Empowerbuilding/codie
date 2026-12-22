@@ -120,6 +120,23 @@ Working mockup tool: `concept-card/card_mockup.py`.
   Example, the card Michael chose on 2026-12-22, on a 1280 card: plans of 1393 × 1011 px and 843 × 578 px, Level 2 at 65. Level 1 is
   599.7 px wide and 435.2 px tall; Level 2 is 389.8 px wide and 267.3 px tall. Both start at 691.2 px (54.0% of the card). Without the
   check mark Level 1 is at x 126.1 and Level 2 at x 764.1. With it on, Level 2 is at x 126.1 and Level 1 at x 554.3.
+- **The room between the two plans and their heights can be set with two sliders (v1.2.13.32, Michael, 2026-12-22: "can u also make a
+  floorplan spacing slider sometimes nice to push away or get closer and an offset slider for up / down of both of them (one would go up
+  other goes down) both default to 50% where it is now").** Step 3 has two sliders under "Floor plans left/right". Both go from 0 to 100,
+  both start at 50, and both are shown only while two plans are loaded.
+  "Floor plan spacing" sets the room between the two plans. At 50 it is the usual room: 3% of the card side by side, 2% stacked. At 100 it
+  is twice as wide. At 0 the plans touch. Side by side the pair (Level 1, the room, Level 2) stays centred, so both plans move by half of a
+  change. Sizes and heights do not change. Stacked, the stack still fills its room from 2% below the house base line down to where the plans
+  end, so the plans get a little narrower as the room grows.
+  "Floor plans up/down" moves the two plans in opposite directions. Above 50, Level 2 goes up and Level 1 goes down. Below 50, it is the
+  other way round. Each plan moves by 6% × (the value − 50) ÷ 50 of the card, so by up to 6%. The move comes after the usual places are
+  worked out (tops level with a smaller Level 2, bottoms level at the same width). It does nothing while the plans are stacked, and its line
+  says so. With one plan neither slider is shown and neither does anything.
+  The page address keeps the values as `planGap=70` and `planOffset=25` and leaves them out at 50. A card saved to the library stores them
+  with its other settings, and "Start a new card" puts both back to 50. Example, the card Michael chose (plans of 1393 × 1011 px and
+  843 × 578 px, Level 2 at 65), on a 1280 card: at "Floor plan spacing" 50 the room is 38.4 px and Level 1 starts at x 126.1. At 100 the room
+  is 76.8 px and Level 1 starts at x 106.9. At 0 the plans touch and Level 1 starts at x 145.3. At "Floor plans up/down" 75 each plan has
+  moved 3% of the card (38.4 px): Level 1 from y 691.2 to y 729.6, and Level 2 to y 652.8. At 25 it is the other way round.
 - Two wide plans cannot fill the bottom from 60% down the way one tall plan can. Starting at about
   65% is normal for two wide plans.
 - Glow: the template's "Dark and Glow" blur of 19 px on a 1280 card (a standard deviation, the same unit as SVG
@@ -343,12 +360,18 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    never disagree, and the check says which guess it used (since v1.2.13.26; before, it assumed 52% of the card and
    could warn while the Spacing numbers did not). Without a house picture, 52% is assumed (the same value the page
    uses to size one floor plan).
+   **Since v1.2.13.32 the warning names "Floor plans up/down" too when that slider moved up the plan that starts highest** (section 4):
+   "Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller." In every other case the warning is as before.
 2. **The floor plans end at about 88% and stay clear of the logo.** The bottom of the lowest plan lies between
    84% and 92% (the rule is 88%, section 4), and no plan comes within 1% of the logo.
    **With stacked plans (v1.2.13.28) the check accepts a lower end: anywhere from 84% to 96%.** The plans are then
    centred, so the logo at the bottom left is not in their way, and Michael had them end at 95% on the stacked card he
    approved (2026-12-21). The plans still have to keep clear of the logo, 88% stays the usual value of "Floor plan height",
    and for plans side by side nothing changes (95% is still warned about).
+   **Since v1.2.13.32 the warnings name "Floor plans up/down" too when that slider moved the plan that ends lowest** (section 4).
+   When the slider moved that plan down and the plans end too low or come too close to the logo: "Move 'Floor plans up/down' towards 50 or
+   'Floor plan height' up." When it moved that plan up and the plans end too high: "Move 'Floor plans up/down' towards 50 or 'Floor plan
+   height' down." In every other case the warnings are as before.
 3. **The title stays clear of the roof and the chimney.** At least 2% from the bottom of the title (the baseline of
    its last line plus 0.22 x its size) to the roof line. The 2% stands for a chimney.
 4. **Nothing runs off the card: house, plans and title.** Every plan lies inside the card; the title keeps to its
@@ -395,6 +418,17 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    the card between them." At 100 the check is exactly the one for two plans of the same width, and stacked plans keep their own check
    whatever the size of Level 2. The other checks keep their meaning: the first check reads the top of the highest plan, which is now the
    line both plans start at, and the second check reads where the lowest plan ends, which is still where "Floor plan height" says.
+   **With "Floor plans up/down" not at 50 (v1.2.13.32) the fifth check is another one: "Two floor plans sit at the heights of 'Floor plans
+   up/down'".** The slider moves Level 2 up and Level 1 down, or the other way round, so the tops are apart on purpose (section 4). The check
+   passes when the tops lie apart by what the layout makes of the slider: twice the move of one plan (6% of the card at 75, 12% at 100), added
+   to the distance the tops have without the slider (none with a smaller Level 2; at the same width the difference of the heights, because both
+   plans end at the same line), within 1% of the card. The plans must have room between them, as below. The note says how far each plan moved
+   and how far the tops lie apart: "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Their top edges lie 6%
+   apart, with 3% of the card between them." At 50 the check is exactly the one for the size of Level 2.
+   **"Floor plan spacing" (v1.2.13.32) may set less room between the plans than the usual 3% (2% stacked).** A room under 2% is then no
+   warning: the fifth check accepts the room the slider sets, down to 0 (side by side and stacked). The plans must not overlap. The note says
+   the room: "The two floor plans start level, with 0% of the card between them." With "Floor plan spacing" at 50 a room under 2% is still a
+   warning, as before. With both sliders at 50 every check is exactly as in v1.2.13.31.
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
 The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
@@ -428,3 +462,10 @@ side by side, the two plans now start at the same line, and the taller plan ends
 v1.2.13.30 both plans ended at the same line. Step 3 has a check mark, "Level 2 on the left", that swaps the two places (section 4).
 The fifth check of the layout check compares the starts of the plans (section 14, check 5). Cards with Level 2 at 100 and the check
 mark off are as before.
+Changed on 2026-12-22 (v1.2.13.32), Michael ("can u also make a floorplan spacing slider sometimes nice to push away or get closer and an
+offset slider for up / down of both of them (one would go up other goes down) both default to 50% where it is now"): Step 3 has two sliders
+for two floor plans, both from 0 to 100 and both at 50 until they are moved (section 4). "Floor plan spacing" sets the room between the
+plans. "Floor plans up/down" moves Level 2 up and Level 1 down, the other way round below 50; it does nothing while the plans are stacked.
+While "Floor plans up/down" is moved, the fifth check of the layout check is "Two floor plans sit at the heights of 'Floor plans up/down'",
+and "Floor plan spacing" may set less room between the plans without a warning (section 14). The warnings of the first and the second check
+name "Floor plans up/down" when the slider moved the plan they are about (section 14). Cards with both sliders at 50 are as before.
