@@ -699,67 +699,79 @@ const stacked720 = checkLayout(computeLayout({ cardSize: 720, house: HOUSE, plan
 check('on the 720 px preview the checks give the same answers as on the 1280 px card',
   JSON.stringify(stacked720.map((entry) => [entry.ok, entry.note])) === JSON.stringify(stacked.map((entry) => [entry.ok, entry.note])), JSON.stringify(stacked720.map((entry) => entry.note)))
 
-/* ---------- 9. A smaller Level 2 (v1.2.13.30): the fifth check compares the ends of the plans ---------- */
+/* ---------- 9. A smaller Level 2 (v1.2.13.30): the fifth check compares the starts of the plans ---------- */
 // Michael, 2026-12-22: "is there a way to make level 1 and level 2 floorplan proportional cuz typically level 2 is smaller than
 // level 1". With "Level 2 size" below 100 the layout draws Level 2 at a share of the size of Level 1 (plan2Scale, see layout.test.mjs,
-// section 15). Both plans still end at the same line, so the smaller Level 2 starts lower: the tops are apart on purpose. The fifth
-// check is then "Two floor plans end level with an even gap": the bottom edges of the two plans lie within PLAN_ENDS_TOLERANCE (1%) of
-// the card of each other, and there is at least 2% of the card between the plans, as before. When the tops are apart, the note says so
-// as a fact, with the size of Level 2. With "Level 2 size" at 100, and on a layout from a page before v1.2.13.30 (which has no
-// plan2Scale), the check is exactly the one for two plans of the same width. Stacked plans keep their own check, whatever the size
-// of Level 2. The numbers of the module are read from the module itself, so that this section also runs on a copy of the page from
-// before v1.2.13.30 (there its checks fail, instead of the test stopping).
-console.log('9. A smaller Level 2 (v1.2.13.30): the fifth check compares the ends of the plans')
-const SMALLER_NAME = 'Two floor plans end level with an even gap'
+// section 15). The two plans are then not the same height, so they end at different heights on purpose. Since v1.2.13.31 (Michael,
+// 2026-12-22: "can u make same palisades basically but flip bottom and top and then make second bit smaller") both plans start at the
+// same line; until v1.2.13.30 they ended at the same line and the check compared their ends. The fifth check is now "Two floor plans
+// start level with an even gap": the top edges of the two plans lie within PLAN_STARTS_TOLERANCE (1%) of the card of each other, and
+// there is at least 2% of the card between the plans, as before. The room is measured between whichever plan lies on the left and the
+// other one, so it is right with the check mark "Level 2 on the left" (v1.2.13.31). When the ends are apart, the note says so as a
+// fact, with the size of Level 2. With "Level 2 size" at 100, and on a layout from a page before v1.2.13.30 (which has no plan2Scale),
+// the check is exactly the one for two plans of the same width. Stacked plans keep their own check, whatever the size of Level 2. The
+// numbers of the module are read from the module itself, so that this section also runs on a copy of the page from before v1.2.13.30
+// (there its checks fail, instead of the test stopping).
+console.log('9. A smaller Level 2 (v1.2.13.30): the fifth check compares the starts of the plans')
+const SMALLER_NAME = 'Two floor plans start level with an even gap'
 const LEVEL_NAME = NAMES[4]
-const ENDS_TOLERANCE = qaModule.PLAN_ENDS_TOLERANCE
+const STARTS_TOLERANCE = qaModule.PLAN_STARTS_TOLERANCE
 const smaller = (settings = {}, info = INFO) => checks(finished({ plan2Scale: 0.4, ...settings }), info)
 
 console.log('   Side by side, Level 2 at 40% of the size of Level 1')
 // Two wide plans, "Floor plan size" at 45%: Level 1 is 576 px wide and Level 2 230.4 px, with the usual 38.4 px between them. Level 1 is
-// 314.62 px tall and starts at 63.4% of the card; Level 2 is 125.85 px tall and starts at 78.2%: the tops lie 14.7% apart.
+// 314.63 px tall and Level 2 125.85 px tall. Both start at 63.4% of the card (811.77 px); Level 1 ends at 88% and Level 2 at 73.3%:
+// the ends lie 14.7% apart.
 const inProportion = smaller({ planWidth: 0.45 })
 const sameWidth = checks(finished({ planWidth: 0.45 }), INFO) // the same card with Level 2 as large as Level 1
 check('the card has the five checks, in the order of the list', JSON.stringify(ids(inProportion)) === JSON.stringify(IDS), JSON.stringify(ids(inProportion)))
-check('the fifth check has its own name for a smaller Level 2: "Two floor plans end level with an even gap"', one(inProportion, 'two-plans-level').name === SMALLER_NAME, String(one(inProportion, 'two-plans-level').name))
+check('the fifth check has its own name for a smaller Level 2: "Two floor plans start level with an even gap"', one(inProportion, 'two-plans-level').name === SMALLER_NAME, String(one(inProportion, 'two-plans-level').name))
 check('   and not the name for two plans of the same width', one(inProportion, 'two-plans-level').name !== LEVEL_NAME)
-check('it passes, although the tops of the plans are 15% apart, and says why: "Level 2 is drawn at 40% of the size of Level 1, so the two plans start 15% apart. That is normal. They end level, with 3% of the card between them."',
-  one(inProportion, 'two-plans-level').ok === true && one(inProportion, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans start 15% apart. That is normal. They end level, with 3% of the card between them.',
+check('it passes, although the ends of the plans are 15% apart, and says why: "Level 2 is drawn at 40% of the size of Level 1, so the two plans end 15% apart. That is normal. They start level, with 3% of the card between them."',
+  one(inProportion, 'two-plans-level').ok === true && one(inProportion, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans end 15% apart. That is normal. They start level, with 3% of the card between them.',
   one(inProportion, 'two-plans-level').note)
 check('the words say it is normal, as the warning about tops of different heights does, and do not call it a mistake',
   /That is normal\./.test(one(inProportion, 'two-plans-level').note) && !/not level|wrong|error|touch|overlap/i.test(one(inProportion, 'two-plans-level').note), one(inProportion, 'two-plans-level').note)
-check('all five checks pass on this card (Level 1 starts at 63%, 11% below the house base line at 52%)', inProportion.every((entry) => entry.ok === true), warningsOf(inProportion))
+check('all five checks pass on this card (the plans start at 63%, 11% below the house base line at 52%)', inProportion.every((entry) => entry.ok === true), warningsOf(inProportion))
 check('the other four checks say the same as for two plans of the same width at that size ("Floor plan size" at 45% for both)',
   IDS.slice(0, 4).every((id) => one(inProportion, id).ok === one(sameWidth, id).ok && one(inProportion, id).note === one(sameWidth, id).note),
   IDS.slice(0, 4).map((id) => one(inProportion, id).note).join(' | '))
-check('the bottoms of the two plans lie at 88% of the card, as before (the layout lines them up)',
-  Math.abs(computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.45 })).plans[1].y + computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.45 })).plans[1].height - 0.88 * 1280) < 1e-9 ? 1 : 0, 1)
+const levelStarts = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.45 })).plans
+check('the tops of the two plans lie at 63.4% of the card (811.77 px), as the layout lines them up, and Level 1 ends at 88% of the card',
+  Math.abs(levelStarts[0].y - 811.7662145499385) < 1e-9 && Math.abs(levelStarts[1].y - 811.7662145499385) < 1e-9 && Math.abs(levelStarts[0].y + levelStarts[0].height - 0.88 * 1280) < 1e-9 ? 1 : 0, 1)
 const biggerLevel1 = smaller()
-check('with the usual size of the plans ("Floor plan size" not moved) the tops are 20% apart: the fifth check still passes and states that',
-  one(biggerLevel1, 'two-plans-level').ok === true && one(biggerLevel1, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans start 20% apart. That is normal. They end level, with 3% of the card between them.',
+check('with the usual size of the plans ("Floor plan size" not moved) the ends are 20% apart: the fifth check still passes and states that',
+  one(biggerLevel1, 'two-plans-level').ok === true && one(biggerLevel1, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans end 20% apart. That is normal. They start level, with 3% of the card between them.',
   one(biggerLevel1, 'two-plans-level').note)
-check('   and the first check has nothing to say: by default Level 1 is only as wide as lets it start 2% below the house base line (at 54%), so all five checks pass without moving a slider',
+check('   and the first check has nothing to say: by default Level 1 is only as wide as lets it start 2% below the house base line (at 54%), and Level 2 starts there with it, so all five checks pass without moving a slider',
   biggerLevel1.every((entry) => entry.ok === true), warningsOf(biggerLevel1))
 // A wide Level 1 (4:1) and a Level 2 of 1.6:1 at 40%: Level 2 is then 40% / 1.6 = 25% as tall as Level 1 is for its width, the same
-// as a 4:1 plan: both plans are as tall as each other, so they start level as well as end level.
+// as a 4:1 plan: both plans are as tall as each other, so they start level and end level.
 const topsLevel = checks({ house: HOUSE, plans: [{ width: 4000, height: 1000 }, { width: 1600, height: 1000 }], logo: LOGO, plan2Scale: 0.4 }, INFO)
 check('when the smaller Level 2 is as tall as Level 1 (a 4:1 plan and a 1.6:1 plan at 40%), both plans start and end level: "Level 2 is drawn at 40% of the size of Level 1. The two floor plans start level and end level, with 3% of the card between them."',
   one(topsLevel, 'two-plans-level').ok === true && one(topsLevel, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1. The two floor plans start level and end level, with 3% of the card between them.',
   one(topsLevel, 'two-plans-level').note)
+// A 3:1 Level 1 and a tall Level 2 (165 x 175 px) at 40%: Level 2 is then the taller plan (341 px against 268 px). It ends at 88%, as
+// the taller plan always does, and Level 1 ends at 82.3% of the card, so the ends lie 6% apart; both start at 61.3% of the card.
+const tallerLevel2 = checks({ house: HOUSE, plans: [STACK_PLANS[0], TALL_PLANS[0]], logo: LOGO, plan2Scale: 0.4 }, INFO)
+check('when Level 2 is the taller plan (a 3:1 Level 1 and a tall Level 2 at 40%) the check passes in the same words: the ends are 6% apart and both plans start level',
+  one(tallerLevel2, 'two-plans-level').ok === true && one(tallerLevel2, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans end 6% apart. That is normal. They start level, with 3% of the card between them.',
+  one(tallerLevel2, 'two-plans-level').note)
+check('   and all five checks pass there too: the plans start at 61%, 9% below the house base line', tallerLevel2.every((entry) => entry.ok === true), warningsOf(tallerLevel2))
 const otherSize = smaller({ plan2Scale: 0.25, planWidth: 0.5 })
 check('at another size of Level 2 (25%) the note gives that size',
-  one(otherSize, 'two-plans-level').note.startsWith('Level 2 is drawn at 25% of the size of Level 1, so the two plans start ') && one(otherSize, 'two-plans-level').note.endsWith(' apart. That is normal. They end level, with 3% of the card between them.'), one(otherSize, 'two-plans-level').note)
+  one(otherSize, 'two-plans-level').note.startsWith('Level 2 is drawn at 25% of the size of Level 1, so the two plans end ') && one(otherSize, 'two-plans-level').note.endsWith(' apart. That is normal. They start level, with 3% of the card between them.'), one(otherSize, 'two-plans-level').note)
 
-console.log('   What the fifth check warns about with a smaller Level 2 (layouts made by hand: the page always lines up the ends of the plans)')
+console.log('   What the fifth check warns about with a smaller Level 2 (layouts made by hand: the page always lines up the tops of the plans)')
 const movedDown = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.5 }))
-movedDown.plans[1].y += 0.03 * movedDown.cardSize // Level 2 moved down by hand: its bottom edge lies 3% lower than that of Level 1
+movedDown.plans[1].y += 0.03 * movedDown.cardSize // Level 2 moved down by hand: its top edge lies 3% lower than that of Level 1
 const movedResult = one(checkLayout(movedDown, INFO), 'two-plans-level')
-check('two plans whose bottom edges lie 3% of the card apart are warned about, and only that check',
-  movedResult.ok === false && movedResult.note === 'The two floor plans do not end level: their bottom edges lie 3% apart.' && failing(checkLayout(movedDown, INFO)).join() === 'two-plans-level', warningsOf(checkLayout(movedDown, INFO)))
+check('two plans whose top edges lie 3% of the card apart are warned about, and only that check',
+  movedResult.ok === false && movedResult.note === 'The two floor plans do not start level: their top edges lie 3% apart.' && failing(checkLayout(movedDown, INFO)).join() === 'two-plans-level', warningsOf(checkLayout(movedDown, INFO)))
 const nearlyMoved = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.5 }))
 nearlyMoved.plans[1].y += 0.005 * nearlyMoved.cardSize // 0.5% apart: within the 1%
-check('bottom edges 0.5% of the card apart still count as ending level (the tolerance is 1%, PLAN_ENDS_TOLERANCE)',
-  one(checkLayout(nearlyMoved, INFO), 'two-plans-level').ok === true && ENDS_TOLERANCE === 0.01 ? 1 : 0, 1)
+check('top edges 0.5% of the card apart still count as starting level (the tolerance is 1%, PLAN_STARTS_TOLERANCE)',
+  one(checkLayout(nearlyMoved, INFO), 'two-plans-level').ok === true && STARTS_TOLERANCE === 0.01 ? 1 : 0, 1)
 const touchingSmall = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.5 }))
 touchingSmall.plans[1].x = touchingSmall.plans[0].x + touchingSmall.plans[0].width // the right plan starts where the left one ends
 const touchingResult = one(checkLayout(touchingSmall, INFO), 'two-plans-level')
@@ -769,7 +781,23 @@ const both = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.5 }))
 both.plans[1].x = both.plans[0].x + both.plans[0].width
 both.plans[1].y += 0.02 * both.cardSize
 check('both at once: both warnings in one line',
-  one(checkLayout(both, INFO), 'two-plans-level').note === 'The two floor plans do not end level: their bottom edges lie 2% apart. The two floor plans touch or overlap. Make them smaller.', one(checkLayout(both, INFO), 'two-plans-level').note)
+  one(checkLayout(both, INFO), 'two-plans-level').note === 'The two floor plans do not start level: their top edges lie 2% apart. The two floor plans touch or overlap. Make them smaller.', one(checkLayout(both, INFO), 'two-plans-level').note)
+
+console.log('   With "Level 2 on the left" (v1.2.13.31) the room between the plans is measured between whichever plan lies on the left')
+const swappedSmall = checks(finished({ plan2Scale: 0.4, planWidth: 0.5, plan2Left: true }), INFO)
+check('with Level 2 on the left the fifth check keeps the name for a smaller Level 2 and passes: the 3% between the plans is found to the left of Level 1 as well',
+  one(swappedSmall, 'two-plans-level').name === SMALLER_NAME && one(swappedSmall, 'two-plans-level').ok === true
+  && one(swappedSmall, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans end 16% apart. That is normal. They start level, with 3% of the card between them.',
+  one(swappedSmall, 'two-plans-level').note)
+check('   and all five checks pass', swappedSmall.every((entry) => entry.ok === true), warningsOf(swappedSmall))
+const swappedTouching = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.5, plan2Left: true }))
+swappedTouching.plans[1].x = swappedTouching.plans[0].x - swappedTouching.plans[1].width // Level 2, on the left, moved right by hand until it touches Level 1
+check('two plans that touch are warned about there too (a layout made by hand)',
+  one(checkLayout(swappedTouching, INFO), 'two-plans-level').ok === false && one(checkLayout(swappedTouching, INFO), 'two-plans-level').note === 'The two floor plans touch or overlap. Make them smaller.', one(checkLayout(swappedTouching, INFO), 'two-plans-level').note)
+const swappedFull = checks(finished({ plan2Left: true }), INFO)
+check('at 100 the usual fifth check measures the room the same way: with Level 2 on the left it passes in the usual words',
+  one(swappedFull, 'two-plans-level').name === LEVEL_NAME && one(swappedFull, 'two-plans-level').ok === true && one(swappedFull, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.',
+  `${one(swappedFull, 'two-plans-level').name}: ${one(swappedFull, 'two-plans-level').note}`)
 
 console.log('   With Level 2 as large as Level 1 the check is exactly the one for two plans of the same width')
 const fullSize = [checks(finished({ plan2Scale: 1 }), INFO), checks(finished({ plan2Scale: 100 }), INFO)]
@@ -780,7 +808,14 @@ check('the usual warning about tops that lie far apart is given as before (two p
   one(unevenScaled, 'two-plans-level').ok === false && one(unevenScaled, 'two-plans-level').note === one(uneven, 'two-plans-level').note, one(unevenScaled, 'two-plans-level').note)
 const olderLayout = computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.5 }))
 delete olderLayout.plan2Scale // a layout from a page before v1.2.13.30, which has no plan2Scale
-check('a layout without plan2Scale (from a page before v1.2.13.30) gets the usual check: its tops are compared',
+// Its plans start level, so the usual check passes them as they are. With the tops apart (here Level 2 is moved down by hand, to where
+// it lay while both plans ended at the same line) the usual check says so, as it did on those pages.
+const olderLevel = checkLayout(olderLayout, INFO)
+check('a layout without plan2Scale (from a page before v1.2.13.30) gets the usual check, which compares the tops: its plans start level, so it passes',
+  one(olderLevel, 'two-plans-level').name === LEVEL_NAME && one(olderLevel, 'two-plans-level').ok === true && one(olderLevel, 'two-plans-level').note === 'The two floor plans start level, with 3% of the card between them.',
+  `${one(olderLevel, 'two-plans-level').name}: ${one(olderLevel, 'two-plans-level').note}`)
+olderLayout.plans[1].y = 0.88 * 1280 - olderLayout.plans[1].height
+check('   and with the tops 16% apart it says so',
   one(checkLayout(olderLayout, INFO), 'two-plans-level').name === LEVEL_NAME && one(checkLayout(olderLayout, INFO), 'two-plans-level').ok === false && /start 16% apart because they have different heights\. That is normal\./.test(one(checkLayout(olderLayout, INFO), 'two-plans-level').note),
   one(checkLayout(olderLayout, INFO), 'two-plans-level').note)
 check('with one plan there is no fifth check, whatever the size of Level 2',

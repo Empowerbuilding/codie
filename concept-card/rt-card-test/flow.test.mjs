@@ -2570,14 +2570,21 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
 // Michael, 2026-12-22: "is there a way to make level 1 and level 2 floorplan proportional cuz typically level 2 is smaller than level 1".
 // Until v1.2.13.29 both plans always got the same width. Step 3 now has a slider, "Level 2 size", from 20 to 100 (the usual value is
 // 100: both plans are the same width, as before), shown only while two plans are loaded, next to the check mark of section 25. Below
-// 100, Level 2 is drawn at that percent of the size of Level 1, side by side and stacked; both plans still end at the same line, and
-// the pair is centred; by default Level 1 is never wider than what lets it start 2% below the house base line. "Floor plan size" then
-// sets the width of Level 1 and keeps its range of 30 to 85. The page address
-// keeps the setting as plan2Scale=40 and leaves it out at 100; a card saved to the library stores it with its other settings; "Start a
-// new card" puts it back to 100. With the plans side by side and Level 2 smaller, the fifth check of the layout check is "Two floor plans
-// end level with an even gap". The maths is tested by layout.test.mjs (section 15) and qa.test.mjs (section 9), the job for Inkscape by
+// 100, Level 2 is drawn at that percent of the size of Level 1, side by side and stacked; side by side both plans start at the same
+// line (v1.2.13.31; Michael: "can u make same palisades basically but flip bottom and top and then make second bit smaller"), the taller
+// plan ends where "Floor plan height" says, and the pair is centred; by default Level 1 is never wider than what lets it start 2% below
+// the house base line. "Floor plan size" then sets the width of Level 1 and keeps its range of 30 to 85. The page address keeps the
+// setting as plan2Scale=40 and leaves it out at 100; a card saved to the library stores it with its other settings; "Start a new card"
+// puts it back to 100. With the plans side by side and Level 2 smaller, the fifth check of the layout check is "Two floor plans start
+// level with an even gap". The maths is tested by layout.test.mjs (section 15) and qa.test.mjs (section 9), the job for Inkscape by
 // defaults.test.mjs (section 4).
-// On a copy of the page from before v1.2.13.30 there is no such slider: these checks fail, and the test goes on.
+// Under the check mark of section 25 is a second check mark, "Level 2 on the left" (v1.2.13.31; Michael, 2026-12-22: "floorplans flip
+// locations basically left to right"), shown only while two plans are loaded. With it on, the two plans swap places side by side: Level 2 on the left and
+// Level 1 on the right, with the same sizes and the same top line. With one plan and while the plans are stacked it does nothing. The
+// page address keeps the choice as plan2Left=1 and leaves it out while it is off; a card saved to the library stores it with its other
+// settings; "Start a new card" puts it off.
+// On a copy of the page from before v1.2.13.30 there is no such slider, and before v1.2.13.31 no such check mark: these checks fail, and
+// the test goes on.
 console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in proportion (v1.2.13.30)')
 {
   const LABEL = 'Level 2 size'
@@ -2599,6 +2606,19 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
     return true
   }
   const hintOf = (name) => all('.cc-slider > label').find((node) => node.textContent === name)?.parentElement.querySelector('.cc-slider-hint')?.textContent ?? null
+  const leftBox = () => document.getElementById('cc-plan2-left') // the check mark "Level 2 on the left" (v1.2.13.31), or null while it is not shown
+  const leftBoxName = () => document.querySelector('#cc-plan2-left-name')?.textContent ?? null // the words next to it
+  // Ticks or unticks the check mark "Level 2 on the left" the way a click does in a browser (as setStack does above)
+  const setLeft = async (on) => {
+    const input = leftBox()
+    if (!input) return false
+    await act(async () => {
+      input.checked = on
+      input.dispatchEvent(new window.Event('click', { bubbles: true }))
+    })
+    await settle()
+    return true
+  }
   const SIZE = 720 // the preview is 720 px wide
   const twoPlans = () => preview().plans.length === 2 && preview().houses.length === 1
   const CARD2 = '/concept-card?hero=https%3A%2F%2Fexample.com%2Fhouse.jpg&plan1=https%3A%2F%2Fexample.com%2Flevel1.png&plan2=https%3A%2F%2Fexample.com%2Flevel1.png&title=The+Spur'
@@ -2610,23 +2630,28 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   const sameBoxes = (drawn, expected) => drawn.length === expected.length && drawn.every((box, index) => box.every((value, side) => Math.abs(value - expected[index][side]) < 1e-4))
   const boxesText = (boxes) => boxes.map((box) => box.map((n) => Math.round(n * 100) / 100).join(', ')).join(' | ')
   // The boxes of two plans side by side on the 720 px preview, by the rules: Level 1 is `width` of the card wide and Level 2 `scale`
-  // times that, each keeping its own shape; the usual 3% of the card between them; the pair centred and then moved sideways by `shift`;
-  // both ending at `end`. Until "Floor plan size" is moved, `width` is what keeps the pair as wide as it always was, 88% / (1 + scale),
-  // and below 100 no more than what lets Level 1 start 2% below the house base line at 52%: (end - 54%) / (the height / the width of
-  // Level 1), rounded to 4 decimals as the page rounds it.
-  const sideBoxes = (sizes, { scale = 1, width = null, end = 0.88, shift = 0 } = {}) => {
+  // times that, each keeping its own shape; the usual 3% of the card between them; the pair centred and then moved sideways by `shift`.
+  // While Level 2 is smaller than Level 1 (scale below 1) both plans start at the same line (v1.2.13.31): the top of the taller plan,
+  // which ends at `end`. Otherwise both end at `end`, each with its own top. With `level2Left` (the check mark "Level 2 on the left")
+  // the two plans swap places. The boxes stay Level 1 first, Level 2 second. Until "Floor plan size" is moved, `width` is what keeps
+  // the pair as wide as it always was, 88% / (1 + scale), and below 100 no more than what lets Level 1 start 2% below the house base
+  // line at 52%: (end - 54%) / (the height / the width of Level 1), rounded to 4 decimals as the page rounds it.
+  const sideBoxes = (sizes, { scale = 1, width = null, end = 0.88, shift = 0, level2Left = false } = {}) => {
     const byPair = 0.88 / (1 + scale)
     const byRoom = Math.round((Math.max(0.18, end - 0.52 - 0.02) / (sizes[0][1] / sizes[0][0])) * 10000) / 10000
     width ?? (width = scale < 1 ? Math.min(byPair, byRoom) : byPair)
     const widths = [width * SIZE, width * scale * SIZE]
+    const heights = sizes.map(([cutWidth, cutHeight], index) => (widths[index] * cutHeight) / cutWidth)
     const gap = 0.03 * SIZE
+    const top = end * SIZE - Math.max(...heights) // where both plans start while Level 2 is smaller than Level 1
+    const places = level2Left ? [1, 0] : [0, 1] // the places from left to right, as numbers of the plans
+    const xs = []
     let x = (SIZE - widths[0] - widths[1] - gap) / 2 + shift * SIZE
-    return sizes.map(([cutWidth, cutHeight], index) => {
-      const height = (widths[index] * cutHeight) / cutWidth
-      const box = [x, end * SIZE - height, widths[index], height]
+    places.forEach((index) => {
+      xs[index] = x
       x += widths[index] + gap
-      return box
     })
+    return sizes.map((size, index) => [xs[index], scale < 1 ? top : end * SIZE - heights[index], widths[index], heights[index]])
   }
   // The boxes of two stacked plans on the 720 px preview: Level 1 is W wide and Level 2 `scale` times W, each keeping its own shape,
   // both centred and moved by `shift`, with 2% of the card between them, Level 2 ending at `end`. W fills the room from `start` down to
@@ -2651,21 +2676,25 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   const marks = () => checkLines().map((line) => line.children[0].textContent).join('')
   const firstLine = () => document.querySelector('.cc-layout-check .cc-sub-title')?.textContent
   const noteOf = (index) => checkLines()[index]?.getAttribute('title') ?? null
-  const ENDS = 'Two floor plans end level with an even gap'
+  const STARTS = 'Two floor plans start level with an even gap'
   const SIDE = 'Two floor plans sit level with an even gap'
   const STACKED = 'Two stacked floor plans sit centred with room between them'
-  const HINT = '100: both plans are the same width, as before. Lower: Level 2 is drawn smaller than Level 1, in proportion. 40 draws Level 2 at 40% of the size of Level 1.'
+  const HINT = '100: both plans are the same width, as before. Lower: Level 2 is drawn smaller than Level 1, in proportion, and both plans start at the same line. 40 draws Level 2 at 40% of the size of Level 1.'
+  const LEFT = 'Level 2 on the left' // the words of the second check mark
+  const LEFT_HINT = 'Swaps the two floor plans: Level 2 on the left, Level 1 on the right.'
   const USUAL_SIZE_HINT = 'Width of one floor plan, as a share of the card. It starts at 55% with one plan and 44% with two.'
   const THIRTEEN = ['House zoom', 'House height', 'House left/right', 'Floor plan size', 'Floor plan height', 'Floor plans left/right', 'Level 2 size', 'Title left/right', 'Title up/down', 'Glow size', 'Glow strength', 'Dark starts at', 'Darkness']
 
   console.log('   The slider is shown only while two plans are loaded')
   await openPage()
   check('on an empty page there is no slider "Level 2 size"', slider() === null && !sliderLabels(cardControls()).includes(LABEL), sliderLabels(cardControls()).join(', '))
+  check('   and no check mark "Level 2 on the left"', leftBox() === null && leftBoxName() === null, String(leftBoxName()))
   await openPage(CARD1)
   await waitFor(() => preview().plans.length === 1 && preview().houses.length === 1)
   const oneWidth = drawnBoxes()[0][2] // how wide the one plan is drawn, for a comparison further down
   check('with one floor plan it is not shown either: the card controls show the twelve sliders of a card with a house picture and one plan, without "Level 2 size"',
     slider() === null && !sliderLabels(cardControls()).includes(LABEL) && sliderLabels(cardControls()).length === 12, sliderLabels(cardControls()).join(', '))
+  check('   and the check mark "Level 2 on the left" is not shown either', leftBox() === null && !cardControls().textContent.includes(LEFT), String(leftBoxName()))
   check('   and the hint of "Floor plan size" is the usual one', hintOf('Floor plan size') === USUAL_SIZE_HINT, hintOf('Floor plan size'))
   await openPage(CARD2)
   await waitFor(twoPlans)
@@ -2675,6 +2704,11 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
     `between places ${placeInPage(range('Floor plans left/right'))} and ${placeInPage(document.getElementById('cc-plan-stack'))}`)
   check('   it goes from 20 to 100 in steps of 1, and starts at 100', rangeOf(slider()) === 'range 20 100 1 100' && valueLabel(LABEL) === '100%', `${rangeOf(slider())} and ${valueLabel(LABEL)}`)
   check('   plan2Scale is not in the page address while it is 100', !where.includes('plan2Scale='), where)
+  check('with two floor plans the check mark "Level 2 on the left" is shown under the check mark "Stack the floor plans", before the buttons for the title',
+    leftBoxName() === LEFT && leftBox()?.type === 'checkbox' && placeInPage(leftBox()) > placeInPage(document.getElementById('cc-plan-stack')) && placeInPage(leftBox()) < placeInPage(document.querySelector('.cc-title-align')),
+    `${leftBoxName()} between places ${placeInPage(document.getElementById('cc-plan-stack'))} and ${placeInPage(document.querySelector('.cc-title-align'))}`)
+  check('   it is off when the page opens, and plan2Left is not in the page address', leftBox()?.checked === false && !where.includes('plan2Left='), `${leftBox()?.checked} and ${where}`)
+  check('   with a short line under it that says what it does', document.getElementById('cc-plan2-left-hint')?.textContent === LEFT_HINT, String(document.getElementById('cc-plan2-left-hint')?.textContent))
   check('   with a hint that says what it does', hintOf(LABEL) === HINT, hintOf(LABEL))
   check('   and the card controls then show thirteen sliders: the twelve of the card and "Level 2 size", in their order', JSON.stringify(sliderLabels(cardControls())) === JSON.stringify(THIRTEEN), JSON.stringify(sliderLabels(cardControls())))
   check('while both plans are the same width, "Floor plan size" goes from 30 to 85 and has its usual hint', rangeOf(range('Floor plan size')) === 'range 30 85 1 44' && hintOf('Floor plan size') === USUAL_SIZE_HINT, `${rangeOf(range('Floor plan size'))} and ${hintOf('Floor plan size')}`)
@@ -2682,20 +2716,42 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   console.log('   Level 2 at 40% of the size of Level 1: the plans are drawn in proportion')
   await setRange(LABEL, 40)
   const [big, small] = drawnBoxes()
-  check('the two plans are drawn in the boxes the rules give: Level 1 only as wide as lets it start 2% below the house base line (34% / (137 / 217) = 53.85% of the card here, less than the 62.9% of the usual pair), so Level 1 is 387.72 px wide and Level 2 155.09 px (40% of that), 3% between them, both ending at 88%, the pair centred',
+  check('the two plans are drawn in the boxes the rules give: Level 1 only as wide as lets it start 2% below the house base line (34% / (137 / 217) = 53.85% of the card here, less than the 62.9% of the usual pair), so Level 1 is 387.72 px wide and Level 2 155.09 px (40% of that), 3% between them, both starting at 54% of the card, Level 1 ending at 88%, the pair centred',
     sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4 })), `${boxesText(drawnBoxes())} for cut-outs ${JSON.stringify(cutSizes)}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4 }))}`)
   check('   so Level 2 is drawn at 40% of the size of Level 1', Math.abs(small[2] / big[2] - 0.4) < 1e-4, String(small[2] / big[2]))
-  check('   both end at the same line, 88% of the card (633.6 px): their bottom edges are level', Math.abs(big[1] + big[3] - 0.88 * SIZE) < 1e-4 && Math.abs(small[1] + small[3] - 0.88 * SIZE) < 1e-4, boxesText([big, small]))
+  check('   both start at the same line, about 54% of the card (388.82 px here: the width of Level 1 is rounded): their top edges are level; Level 1 ends at 88% (633.6 px) and the smaller Level 2 ends higher',
+    Math.abs(small[1] - big[1]) < 1e-4 && Math.abs(big[1] + big[3] - 0.88 * SIZE) < 1e-4 && small[1] + small[3] < big[1] + big[3] && Math.abs(big[1] - 0.54 * SIZE) < 0.1, boxesText([big, small]))
   check('   and each keeps its own shape (height = width x the height / width of the cut-out)',
     Math.abs(big[3] - big[2] * cutSizes[0][1] / cutSizes[0][0]) < 1e-4 && Math.abs(small[3] - small[2] * cutSizes[1][1] / cutSizes[1][0]) < 1e-4, boxesText([big, small]))
   check('the value reads "40%"', valueLabel(LABEL) === '40%', valueLabel(LABEL))
   check('the page address says plan2Scale=40', where.includes('plan2Scale=40'), where)
   const apart = Math.round((Math.abs(big[3] - small[3]) / SIZE) * 100)
   check('the fifth check of the layout check now has the name for a smaller Level 2 and passes; all five pass',
-    names()[4] === ENDS && names().length === 5 && marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${JSON.stringify(names())}`)
-  check(`its line says that Level 2 is drawn at 40% of the size of Level 1 and that the plans therefore start ${apart}% apart, as a fact, and that they end level with 3% of the card between them`,
-    noteOf(4) === `Level 2 is drawn at 40% of the size of Level 1, so the two plans start ${apart}% apart. That is normal. They end level, with 3% of the card between them.`, String(noteOf(4)))
+    names()[4] === STARTS && names().length === 5 && marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${JSON.stringify(names())}`)
+  check(`its line says that Level 2 is drawn at 40% of the size of Level 1 and that the plans therefore end ${apart}% apart, as a fact, and that they start level with 3% of the card between them`,
+    noteOf(4) === `Level 2 is drawn at 40% of the size of Level 1, so the two plans end ${apart}% apart. That is normal. They start level, with 3% of the card between them.`, String(noteOf(4)))
   check('each plan keeps its glow, drawn just before it: two glows and two sharp plans', preview().glows.length === 2 && preview().calls.indexOf(preview().glows[1]) === preview().calls.indexOf(preview().plans[1]) - 1, String(preview().glows.length))
+
+  console.log('   The check mark "Level 2 on the left" (v1.2.13.31): the two plans swap places')
+  check('the box can be ticked', await setLeft(true) && leftBox()?.checked === true, String(leftBox()?.checked))
+  const [level1Now, level2Now] = drawnBoxes() // still Level 1 first, Level 2 second: the pictures follow their boxes
+  check('with the box on Level 2 takes the left place and Level 1 the right one, in the boxes the rules give',
+    sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, level2Left: true })), `${boxesText(drawnBoxes())}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, level2Left: true }))}`)
+  check('   sizes, heights and the top line stay as they are: Level 1 is still 387.72 px wide and Level 2 155.09 px, both still starting at 388.82 px from the top',
+    nearly(level1Now[2], big[2]) && nearly(level2Now[2], small[2]) && nearly(level1Now[3], big[3]) && nearly(level2Now[3], small[3]) && nearly(level1Now[1], big[1]) && nearly(level2Now[1], small[1]), boxesText([level1Now, level2Now]))
+  check('   Level 2 is now on the left of Level 1, with the same 3% of the card between them', level2Now[0] < level1Now[0] && nearly(level1Now[0] - (level2Now[0] + level2Now[2]), 0.03 * SIZE), boxesText([level1Now, level2Now]))
+  check('the page address says plan2Left=1', where.includes('plan2Left=1'), where)
+  check('the fifth check still passes, with the same words: the 3% between the plans is found on the left of Level 1 as well',
+    names()[4] === STARTS && marks() === '✓✓✓✓✓' && noteOf(4) === `Level 2 is drawn at 40% of the size of Level 1, so the two plans end ${apart}% apart. That is normal. They start level, with 3% of the card between them.`, `${firstLine()} | ${String(noteOf(4))}`)
+  check('each plan keeps its glow, drawn just before it: two glows and two sharp plans', preview().glows.length === 2 && preview().calls.indexOf(preview().glows[1]) === preview().calls.indexOf(preview().plans[1]) - 1, String(preview().glows.length))
+  check('the box can be unticked', await setLeft(false) && leftBox()?.checked === false, String(leftBox()?.checked))
+  check('   the plans are back in their places: Level 1 on the left, Level 2 on the right', sameBoxes(drawnBoxes(), [big, small]), boxesText(drawnBoxes()))
+  check('   and plan2Left leaves the page address', !where.includes('plan2Left='), where)
+  await openPage(`${CARD2}&plan2Scale=40&plan2Left=1`)
+  await waitFor(twoPlans)
+  check('a page whose address has plan2Left=1 opens with the box ticked and the plans swapped',
+    leftBox()?.checked === true && drawnBoxes()[1][0] < drawnBoxes()[0][0] && sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, level2Left: true })), `${leftBox()?.checked} and ${boxesText(drawnBoxes())}`)
+  await setLeft(false)
 
   console.log('   "Floor plan size" then sets the width of Level 1')
   check('its hint says that it sets the width of Level 1', hintOf('Floor plan size') === 'Width of Level 1, as a share of the card. Level 2 is drawn at 40% of the size of Level 1, as "Level 2 size" says.', hintOf('Floor plan size'))
@@ -2703,7 +2759,7 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   check('   and it keeps its usual range, from 30 to 85: it still sets a share of the card, whatever the size of Level 2',
     rangeOf(range('Floor plan size')) === 'range 30 85 1 54', rangeOf(range('Floor plan size')))
   await setRange('Floor plan size', 60)
-  check('with "Floor plan size" at 60%, Level 1 is 432 px wide (60% of the card) and Level 2 172.8 px (40% of that), both ending at 88%',
+  check('with "Floor plan size" at 60%, Level 1 is 432 px wide (60% of the card) and Level 2 172.8 px (40% of that), both starting at the same line, Level 1 ending at 88%',
     sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, width: 0.6 })), `${boxesText(drawnBoxes())}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, width: 0.6 }))}`)
   check('   the page address holds planWidth=60 and plan2Scale=40', where.includes('planWidth=60') && where.includes('plan2Scale=40'), where)
   await setRange('Floor plans left/right', 5)
@@ -2743,10 +2799,17 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   check('   the fifth check is the one for stacked plans and passes, and all five pass', names()[4] === STACKED && marks() === '✓✓✓✓✓' && firstLine() === 'Layout check: 5 of 5 pass', `${firstLine()} | ${JSON.stringify(names())}`)
   check('   the page address says stack=1 and plan2Scale=40', where.includes('stack=1') && where.includes('plan2Scale=40'), where)
   check('the hint of "Level 2 size" is the same while the plans are stacked', hintOf(LABEL) === HINT, hintOf(LABEL))
+  check('while the plans are stacked the check mark "Level 2 on the left" is still shown, and ticking it changes nothing: the same stacked boxes',
+    await setLeft(true) && leftBox()?.checked === true && sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { scale: 0.4 })), `${leftBox()?.checked} and ${boxesText(drawnBoxes())}`)
+  check('   (the choice is kept in the page address, as the size of Level 2 is with one plan: stack=1 and plan2Left=1)', where.includes('stack=1') && where.includes('plan2Left=1'), where)
+  await setLeft(false)
 
   console.log('   A plan removed, and "Start a new card"')
+  await setLeft(true)
   await act(async () => planRemoveButton(1)?.click())
   await settle()
+  check('with Level 2 removed the check mark "Level 2 on the left" is not shown any more, and its choice stays in the page address (plan2Left=1)',
+    leftBox() === null && where.includes('plan2Left=1'), `${String(leftBoxName())} and ${where}`)
   check('with Level 2 removed the slider is not shown any more, and the one plan is drawn as usual: centred, ending at 88%',
     slider() === null && preview().plans.length === 1 && Math.abs(preview().plans[0][2] + preview().plans[0][4] / 2 - SIZE / 2) < 1e-4 && Math.abs(preview().plans[0][3] + preview().plans[0][5] - 0.88 * SIZE) < 1e-4,
     boxesText(drawnBoxes()))
@@ -2757,6 +2820,7 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   await pressButton('Yes, start a new card')
   await settle(300)
   check('"Start a new card" puts the size of Level 2 back to 100: plan2Scale leaves the page address', !where.includes('plan2Scale='), where)
+  check('   and the check mark "Level 2 on the left" back to off: plan2Left leaves the page address too', !where.includes('plan2Left='), where)
   await chooseFile(all('.cc-plan input[type=file]')[0], SHEET)
   await settle(400)
   await pressButton('Add a Level 2 plan')
@@ -2768,10 +2832,11 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   check('with two plans loaded again, the slider is back and reads 100%, and the plans are side by side with the same width',
     slider()?.value === '100' && valueLabel(LABEL) === '100%' && sameBoxes(drawnBoxes(), sideBoxes(mixedSizes)), `${slider()?.value} and ${boxesText(drawnBoxes())}; expected ${boxesText(sideBoxes(mixedSizes))}`)
 
-  console.log('   A card saved to the library keeps the size of Level 2')
+  console.log('   A card saved to the library keeps the size of Level 2 and the check mark')
   await openPage(CARD2)
   await waitFor(twoPlans)
   await setRange(LABEL, 40)
+  await setLeft(true)
   const savedRows = () => inserts.filter((row) => row.is_favorited === true)
   await act(async () => byText('button', '💾 Save to Library').click())
   await waitFor(() => all('.cc-buttons button').at(-1)?.textContent.trim() === '✅ Saved')
@@ -2779,10 +2844,11 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   check('"Save to Library" stores the setting with the other settings of the card: plan2Scale is "40" in the row, under the name of the page address',
     scaledRow?.options?.plan2Scale === '40' && scaledRow?.options?.kind === 'concept-card' && scaledRow?.options?.title === 'The Spur',
     JSON.stringify(scaledRow?.options && Object.fromEntries(Object.entries(scaledRow.options).filter(([name]) => !/^(hero|cut\d)$/.test(name)))))
+  check('   and the choice of the check mark with it: plan2Left is "1" in the row', scaledRow?.options?.plan2Left === '1', JSON.stringify(scaledRow?.options?.plan2Left))
   const savedJob = inserts.filter((row) => row.metadata?.status === 'queued').at(-1)
   const jobPlans = savedJob?.options?.card?.plans || []
-  check('   and the picture of the saved card was drawn by Inkscape from the two different boxes: in its job Level 2 is 40% as wide as Level 1, and both end at the same line',
-    jobPlans.length === 2 && nearly(jobPlans[1].width / jobPlans[0].width, 0.4) && nearly(jobPlans[1].y + jobPlans[1].height, jobPlans[0].y + jobPlans[0].height) && savedJob.metadata.size === 2048,
+  check('   and the picture of the saved card was drawn by Inkscape from the two different boxes: in its job Level 2 is 40% as wide as Level 1, both start at the same line, and Level 2 lies on the left',
+    jobPlans.length === 2 && nearly(jobPlans[1].width / jobPlans[0].width, 0.4) && nearly(jobPlans[1].y, jobPlans[0].y) && jobPlans[1].x < jobPlans[0].x && savedJob.metadata.size === 2048,
     JSON.stringify(jobPlans))
   // The pictures in storage "contain" the same pictures as before saving: the house picture from the web, and each cut-out at its own size
   pictures.set(scaledRow.options.cut1, { kind: 'sheet', width: cutSizes[0][0], height: cutSizes[0][1] })
@@ -2790,14 +2856,14 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   library.byId['saved-card-26'] = { ...scaledRow, id: 'saved-card-26' }
   await openPage('/concept-card?render=saved-card-26', { profileId: 'maca' })
   await waitFor(twoPlans)
-  check('opened from the library, the card comes up with Level 2 at 40%: the slider reads 40% and the plans are drawn in the boxes of the rules',
-    slider()?.value === '40' && valueLabel(LABEL) === '40%' && sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4 })), `${slider()?.value} and ${boxesText(drawnBoxes())}`)
-  check('   the page address says plan2Scale=40 and no longer names the row', where.includes('plan2Scale=40') && !where.includes('render='), where)
-  check('   and the fifth check is the one for a smaller Level 2', names()[4] === ENDS && marks() === '✓✓✓✓✓', `${firstLine()} | ${JSON.stringify(names())}`)
+  check('opened from the library, the card comes up with Level 2 at 40% and on the left: the slider reads 40%, the check mark is ticked, and the plans are drawn in the boxes of the rules',
+    slider()?.value === '40' && valueLabel(LABEL) === '40%' && leftBox()?.checked === true && sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, level2Left: true })), `${slider()?.value} and ${leftBox()?.checked} and ${boxesText(drawnBoxes())}`)
+  check('   the page address says plan2Scale=40 and plan2Left=1, and no longer names the row', where.includes('plan2Scale=40') && where.includes('plan2Left=1') && !where.includes('render='), where)
+  check('   and the fifth check is the one for a smaller Level 2', names()[4] === STARTS && marks() === '✓✓✓✓✓', `${firstLine()} | ${JSON.stringify(names())}`)
   await openPage('/concept-card?render=saved-card-1', { profileId: 'maca' })
   await waitFor(twoPlans)
-  check('a card saved before this change (no plan2Scale in its row) opens with Level 2 as large as Level 1: the slider reads 100%, and the plans are as wide as each other',
-    slider()?.value === '100' && !where.includes('plan2Scale=') && Math.abs(drawnBoxes()[0][2] - drawnBoxes()[1][2]) < 1e-4, `${slider()?.value} and ${where}`)
+  check('a card saved before this change (no plan2Scale in its row) opens with Level 2 as large as Level 1 and the check mark "Level 2 on the left" off: the slider reads 100%, and the plans are as wide as each other',
+    slider()?.value === '100' && leftBox()?.checked === false && !where.includes('plan2Scale=') && !where.includes('plan2Left=') && Math.abs(drawnBoxes()[0][2] - drawnBoxes()[1][2]) < 1e-4, `${slider()?.value} and ${where}`)
   check('   and the fifth check is the usual one, which compares the tops of the plans (that older card has warnings of its own)',
     names()[4] === SIDE, `${firstLine()} | ${JSON.stringify(names())}`)
   check('no notice came up in this section', notice().length === 0, notice().join(' | '))

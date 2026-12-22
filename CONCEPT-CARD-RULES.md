@@ -93,7 +93,10 @@ Working mockup tool: `concept-card/card_mockup.py`.
   floor looked as large as the main floor. Step 3 has a slider, "Level 2 size", from 20 to 100. It sits next to the check mark "Stack the
   floor plans" and is shown only while two plans are loaded. The usual value is 100: both plans are the same width, as before. At 40,
   Level 2 is drawn at 40% of the size of Level 1 (its width is 40% of the width of Level 1) and keeps its own shape.
-  Side by side, both plans still end where "Floor plan height" says, so the smaller Level 2 starts lower. The pair (Level 1, the gap of
+  Side by side, both plans start at the same line (since v1.2.13.31; Michael, 2026-12-22: "can u make same palisades basically but flip
+  bottom and top and then make second bit smaller"). The taller plan ends where "Floor plan height" says, and the other plan ends
+  higher. Usually Level 1 is the taller plan. A tall Level 2 drawn small can be the taller one: it then ends where "Floor plan height"
+  says, and Level 1 ends higher. (Until v1.2.13.30 both plans ended at the same line.) The pair (Level 1, the gap of
   3%, Level 2) is centred as one group and moved by "Floor plans left/right". Until "Floor plan size" is moved, the pair stays as wide as
   it always was (44% + 3% + 44% = 91% of the card): Level 1 is then 88% ÷ (1 + the size of Level 2) of the card wide, which is 44% at
   100 and 63% at 40. The wider Level 1 is also taller, so below 100 it is never wider than what lets it start 2% below the house base
@@ -105,9 +108,18 @@ Working mockup tool: `concept-card/card_mockup.py`.
   The slider does nothing with one plan. The page address keeps the setting as `plan2Scale=40` and leaves it out at 100. A card saved to
   the library stores it with its other settings, and "Start a new card" puts it back to 100. Example on a 1280 card, two wide plans of
   the same shape (about 3:1), "Floor plan size" not moved, Level 2 at 40: Level 1 is 804.6 px wide (62.9% of the card) and Level 2
-  321.8 px (25.1%), with 38.4 px between them. Both end at 88% (1126.4 px). Level 1 starts at 67.0% of the card and Level 2 at 78.7%.
-  With plans of a less wide shape (1622 × 886 px) Level 1 is 796.7 px wide (62.2%) instead, so that it starts at 54% of the card, 2%
-  below the house base line; Level 2 is then 318.7 px wide and starts at 74.4%.
+  321.8 px (25.1%), with 38.4 px between them. Both start at 67.0% of the card (858.2 px). Level 1 ends at 88% (1126.4 px) and Level 2
+  at 76.4% (977.4 px).
+  With plans of a less wide shape (1622 × 886 px) Level 1 is 796.7 px wide (62.2%) instead, so that both plans start at 54% of the card,
+  2% below the house base line; Level 2 is then 318.7 px wide and ends at 67.6%.
+- **Level 2 can be put on the left (v1.2.13.31, Michael, 2026-12-22: "floorplans flip locations basically left to right").** Step 3 has a
+  check mark, "Level 2 on the left", under the check mark "Stack the floor plans". It is shown only while two plans are loaded and is off
+  by default. With it on, the two plans swap places side by side: Level 2 on the left and Level 1 on the right. Sizes, heights and the top
+  line stay as they are. It does nothing with one plan and while the plans are stacked. The page address keeps the choice as `plan2Left=1`
+  and leaves it out while it is off. A card saved to the library stores it with its other settings, and "Start a new card" puts it off.
+  Example, the card Michael chose on 2026-12-22, on a 1280 card: plans of 1393 × 1011 px and 843 × 578 px, Level 2 at 65. Level 1 is
+  599.7 px wide and 435.2 px tall; Level 2 is 389.8 px wide and 267.3 px tall. Both start at 691.2 px (54.0% of the card). Without the
+  check mark Level 1 is at x 126.1 and Level 2 at x 764.1. With it on, Level 2 is at x 126.1 and Level 1 at x 554.3.
 - Two wide plans cannot fill the bottom from 60% down the way one tall plan can. Starting at about
   65% is normal for two wide plans.
 - Glow: the template's "Dark and Glow" blur of 19 px on a 1280 card (a standard deviation, the same unit as SVG
@@ -372,13 +384,17 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    as the assumed 52% (so at 54% until the line is placed). That is exactly the room the first check and the Spacing numbers
    ask for, so both pass with a placed line too. (The first build of v1.2.13.28 started the stack right at a placed line, so
    the first check and the Spacing numbers always warned there.)
-   **With "Level 2 size" below 100 (v1.2.13.30) the fifth check compares the ends of the plans: "Two floor plans end level with an
-   even gap".** Level 2 is then drawn smaller than Level 1 (section 4), and both plans still end at the same line, so the two plans
-   start at different heights on purpose and their tops are not compared. The check is that the bottom edges of the two plans lie
-   within 1% of the card of each other, and that there is at least 2% of the card between the plans, as before. The note states the
-   fact: "Level 2 is drawn at 40% of the size of Level 1, so the two plans start 21% apart. That is normal. They end level, with 3%
-   of the card between them." At 100 the check is exactly the one for two plans of the same width, and stacked plans keep their own
-   check whatever the size of Level 2.
+   **With "Level 2 size" below 100 (v1.2.13.30) the fifth check is another one: "Two floor plans start level with an even gap".** Level 2
+   is then drawn smaller than Level 1 (section 4). Since v1.2.13.31 both plans start at the same line, so they end at different heights
+   on purpose and their ends are not compared. (Until v1.2.13.30 the plans ended at the same line, and the check compared their ends:
+   "Two floor plans end level with an even gap".) The check is that the top edges of the two plans lie within 1% of the card of each
+   other, and that there is at least 2% of the card between the plans, as before. The gap is measured between whichever plan lies on the
+   left and the other one, so it is right with "Level 2 on the left" too. The note states the fact: "Level 2 is drawn at 65% of the size
+   of Level 1, so the two plans end 13% apart. That is normal. They start level, with 3% of the card between them." When the two plans
+   are as tall as each other: "Level 2 is drawn at 65% of the size of Level 1. The two floor plans start level and end level, with 3% of
+   the card between them." At 100 the check is exactly the one for two plans of the same width, and stacked plans keep their own check
+   whatever the size of Level 2. The other checks keep their meaning: the first check reads the top of the highest plan, which is now the
+   line both plans start at, and the second check reads where the lowest plan ends, which is still where "Floor plan height" says.
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
 The first line of the block counts the result: "Layout check: 5 of 5 pass" or "Layout check: 2 warnings".
@@ -405,3 +421,10 @@ anywhere from 84% to 96% (section 14, check 2). The hint of "Floor plan size" no
 Changed on 2026-12-22 (v1.2.13.30), Michael: Level 2 can be drawn smaller than Level 1, in proportion, with the slider "Level 2 size"
 (section 4). While it is below 100 and the plans are side by side, the fifth check compares the ends of the plans instead of their
 tops (section 14, check 5). At 100 nothing changes.
+
+Changed on 2026-12-22 (v1.2.13.31), Michael ("can u make same palisades basically but flip bottom and top and then make second bit
+smaller"; "floorplans flip locations basically left to right and number 2 is right sizing"): with "Level 2 size" below 100 and the plans
+side by side, the two plans now start at the same line, and the taller plan ends where "Floor plan height" says (section 4). Until
+v1.2.13.30 both plans ended at the same line. Step 3 has a check mark, "Level 2 on the left", that swaps the two places (section 4).
+The fifth check of the layout check compares the starts of the plans (section 14, check 5). Cards with Level 2 at 100 and the check
+mark off are as before.

@@ -205,7 +205,8 @@ console.log('4. The job for Inkscape carries a smaller Level 2 as it is: two pla
 // side by side and stacked. The 2048 px download has to follow that layout. renderJob sends the plan boxes of the layout as they are,
 // rounded, one box per plan picture, and card_recipe.py draws each plan picture in its own box: so nothing in the job and nothing in
 // card_recipe.py had to change. This section makes sure of it with the two boxes of different sizes, through the job and on into the SVG
-// of the Inkscape drawing. On a copy of the page from before v1.2.13.30 the two plans come out as wide as each other, and every check
+// of the Inkscape drawing, since v1.2.13.31 with their tops level and, with the check mark "Level 2 on the left", with the places
+// swapped. On a copy of the page from before v1.2.13.30 the two plans come out as wide as each other, and every check
 // here fails instead of the file stopping.
 const SCALE = 0.4 // "Level 2 size" at 40
 const scaled = jobOf({ plan2Scale: SCALE }) // two plans of 400 x 300 px, "Floor plan size" not moved
@@ -221,9 +222,11 @@ check('the layout draws Level 2 at 40% of the size of Level 1: Level 1 is 580.22
 check('   so the job holds two plan boxes of different sizes', jobBig.width !== jobSmall.width && jobBig.width > jobSmall.width, `${jobBig.width} and ${jobSmall.width}`)
 check('the job holds the two plan boxes of the layout as they are, rounded to 4 decimals, Level 1 first',
   JSON.stringify(scaledJob.card.plans) === JSON.stringify(scaled.layout.plans.map(roundedBox)) && scaledJob.plans.length === 2, JSON.stringify(scaledJob.card.plans))
-check('both plans end at the same line, 88% of the card (1126.4 px), and keep their own shape (both 4:3): Level 1 is 435.17 px tall (34% of the card) and Level 2 174.07 px tall',
-  near(jobBig.y + jobBig.height, 1126.4) && near(jobSmall.y + jobSmall.height, 1126.4) && near(r(jobBig.height), r(SIDE_W * 0.75)) && near(r(jobSmall.height), r(SIDE_W * SCALE * 0.75)),
-  `${jobBig.height} and ${jobSmall.height}`)
+check('both plans start at the same line, 54% of the card (691.23 px; since v1.2.13.31), and keep their own shape (both 4:3): Level 1 is 435.17 px tall (34% of the card) and Level 2 174.07 px tall',
+  near(jobBig.y, 691.232) && near(jobSmall.y, 691.232) && near(r(jobBig.height), r(SIDE_W * 0.75)) && near(r(jobSmall.height), r(SIDE_W * SCALE * 0.75)),
+  `${jobBig.y} and ${jobSmall.y}`)
+check('   so Level 1 ends at 88% of the card (1126.4 px), where both plans ended until v1.2.13.30, and the smaller Level 2 ends higher, at 865.3 px',
+  near(jobBig.y + jobBig.height, 1126.4) && near(jobSmall.y + jobSmall.height, 865.2992), `${jobBig.y + jobBig.height} and ${jobSmall.y + jobSmall.height}`)
 check('with the usual 3% of the card between them (38.4 px), and the pair centred: Level 1 starts at 214.64 px and Level 2 ends at 1065.36 px',
   near(jobSmall.x - (jobBig.x + jobBig.width), 38.4) && near(jobBig.x, 214.6432) && near(jobSmall.x + jobSmall.width, 1065.3568), `${jobBig.x} and ${jobSmall.x + jobSmall.width}`)
 check('the job says nothing about the size of Level 2 itself: its card holds the boxes, as before, and everything else in it is the job of the same card with Level 2 as large as Level 1',
@@ -239,14 +242,37 @@ try {
 } catch (error) {
   scaledSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
 }
-check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 580.22 px wide on the left, Level 2 232.09 px wide on the right, both ending at 1126.4 px',
+check('the Inkscape drawing places the two plan pictures in the boxes of the job: Level 1 580.22 px wide on the left, Level 2 232.09 px wide on the right, both starting at 691.23 px',
   Array.isArray(scaledSvg) && scaledSvg.length === 2 && JSON.stringify(scaledSvg) === JSON.stringify(scaledJob.card.plans.map(twoDecimals)),
   scaledSvgError || JSON.stringify(scaledSvg))
-check('   so the 2048 px download is drawn with the same plan boxes as the preview: the smaller Level 2 is smaller in the Inkscape card too',
+check('   so the 2048 px download is drawn with the same plan boxes as the preview: the smaller Level 2 is smaller in the Inkscape card too, both plans start at the same line and Level 2 ends higher',
   // The numbers of the SVG are rounded to 2 decimals, so the boxes are compared with room for that
   Array.isArray(scaledSvg) && scaledSvg.length === 2 && scaledSvg[0].width > scaledSvg[1].width && Math.abs(scaledSvg[0].width / scaledSvg[1].width - 1 / SCALE) < 1e-4
-  && Math.abs((scaledSvg[1].y + scaledSvg[1].height) - (scaledSvg[0].y + scaledSvg[0].height)) < 1e-6,
+  && Math.abs(scaledSvg[1].y - scaledSvg[0].y) < 1e-6 && scaledSvg[1].y + scaledSvg[1].height < scaledSvg[0].y + scaledSvg[0].height,
   JSON.stringify(scaledSvg))
+
+console.log('   The same with the check mark "Level 2 on the left" (v1.2.13.31): the two plan boxes swap places')
+const swapped = jobOf({ plan2Scale: SCALE, plan2Left: true })
+const [jobRight, jobLeft] = swapped.job.card.plans // still Level 1 first, Level 2 second: the plan pictures are matched to the boxes in that order
+check('the layout puts Level 2 on the left and Level 1 on the right, and the job holds those boxes as they are, Level 1 first',
+  swapped.layout.plan2Left === true && JSON.stringify(swapped.job.card.plans) === JSON.stringify(swapped.layout.plans.map(roundedBox))
+  && near(jobLeft.x, 214.6432) && near(jobRight.x, 485.1328), JSON.stringify(swapped.job.card.plans))
+check('   with the sizes and the top line as without the check mark (Level 1 580.22 px wide, Level 2 232.09 px, both starting at 691.23 px) and the usual 38.4 px between them',
+  near(jobLeft.width, r(SIDE_W * SCALE)) && near(jobRight.width, r(SIDE_W)) && near(jobLeft.y, 691.232) && near(jobRight.y, 691.232) && near(jobRight.x - (jobLeft.x + jobLeft.width), 38.4),
+  JSON.stringify(swapped.job.card.plans))
+check('the job says nothing about the check mark itself: its card holds the boxes, as before, and everything else in it is the job of the same card without the check mark',
+  !('plan2Left' in swapped.job) && !('plan2Left' in swapped.job.card) && withoutPlans(swapped.job.card) === withoutPlans(scaledJob.card), JSON.stringify(Object.keys(swapped.job.card)))
+let swappedSvg = null
+let swappedSvgError = null
+try {
+  swappedSvg = inkscapeWrites([swapped.job])[0].plans
+} catch (error) {
+  swappedSvgError = error.message + (error.stderr ? `: ${String(error.stderr).slice(0, 300)}` : '')
+}
+check('and the Inkscape drawing places the two plan pictures in those boxes: Level 2 on the left, Level 1 on the right, both starting at the same line',
+  Array.isArray(swappedSvg) && swappedSvg.length === 2 && JSON.stringify(swappedSvg) === JSON.stringify(swapped.job.card.plans.map(twoDecimals))
+  && swappedSvg[1].x < swappedSvg[0].x && Math.abs(swappedSvg[0].y - swappedSvg[1].y) < 1e-6,
+  swappedSvgError || JSON.stringify(swappedSvg))
 
 console.log('   The same with the plans stacked')
 const stackedScaled = jobOf({ planStack: true, plan2Scale: SCALE })
