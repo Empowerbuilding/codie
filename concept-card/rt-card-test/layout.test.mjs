@@ -569,7 +569,9 @@ check('nothing else on the card changes when the plans are stacked: house pictur
 //   Side by side: Level 1 is planWidth of the card wide, as before, and Level 2 plan2Scale times that. Each keeps its own shape,
 //   and both END at planBottom, so the smaller Level 2 starts lower. The pair (Level 1, the gap of 3%, Level 2) is centred as one
 //   group and then moved by planShiftX. Until "Floor plan size" is moved, the pair stays as wide as it always was (44% + 3% + 44%
-//   = 91% of the card): Level 1 is then 0.88 / (1 + plan2Scale) of the card wide, which is exactly 0.44 at 1.
+//   = 91% of the card): Level 1 is then 0.88 / (1 + plan2Scale) of the card wide, which is exactly 0.44 at 1. The wider Level 1 is
+//   also taller, so below 1 it is never wider than what lets it start 2% below the base line of the house (54% with the base at
+//   52%), as one plan is; at 1 nothing changes. "Floor plan size" keeps its range of 30 to 85 at every size of Level 2.
 //   Stacked: one scale for both plans. Level 1 is W wide and Level 2 W x plan2Scale, and W fills the room as before, divided by
 //   (1 / shape of Level 1 + plan2Scale / shape of Level 2). The caps stay: W at most 80% of the card, Level 1 at least 4% of the
 //   card tall, and Level 2 at least 2% of the card tall.
@@ -581,7 +583,6 @@ const SCALE_RANGE = layoutMaths.PLAN2_SCALE_RANGE // how far the "Level 2 size" 
 const USUAL_SCALE = layoutMaths.DEFAULT_PLAN2_SCALE // the usual size of Level 2: the size of Level 1
 const PLAN2_MIN_HEIGHT = layoutMaths.STACK_PLAN2_MIN_HEIGHT // the least Level 2 is tall while the plans are stacked
 const SIZE_RANGE = layoutMaths.PLAN_WIDTH_RANGE // how far the "Floor plan size" slider goes
-const mostPlanWidth = layoutMaths.mostPlanWidth // the most "Floor plan size" can be with two plans
 const TALL = { width: 165, height: 175 } // a plan that is taller than it is wide
 const SQUARE = { width: 1000, height: 1000 }
 const scaledLayout = (more = {}) => computeLayout({ house, zoom: 1.18, roofAt: 0.18, plans, logo, ...more }) // two plans of 1622 x 886 px
@@ -633,29 +634,52 @@ check('a number outside the range of the slider is kept within it: 100 is 1, as 
   boxesText(scaledLayout({ plan2Scale: 1.5 }).plans) === boxesText(scaledLayout().plans) && boxesText(scaledLayout({ plan2Scale: 0.05 }).plans) === boxesText(scaledLayout({ plan2Scale: 0.2 }).plans) ? 1 : 0, 1)
 check('a value that is no number is the usual 1', [undefined, null, '40', NaN].every((value) => boxesText(scaledLayout({ plan2Scale: value }).plans) === boxesText(scaledLayout().plans)) ? 1 : 0, 1)
 
-console.log('   Side by side, Level 2 at 40% of the size of Level 1, "Floor plan size" not moved')
-const pair40 = scaledLayout({ plan2Scale: 0.4 }).plans
+console.log('   Side by side, Level 2 at 40% of the size of Level 1, "Floor plan size" not moved: the pair stays as wide as it was while Level 1 stays clear of the house')
+// Two wide plans (about 3:1 and 2.7:1, as the Silverton plans): they are flat, so the rule for the width of the pair alone decides.
+const [wideBig40, wideSmall40] = scaledLayout({ plans: WIDE_TWO, plan2Scale: 0.4 }).plans
+printBox('Level 1 (3000 x 1000 px)', wideBig40)
+printBox('Level 2 (2700 x 1000 px)', wideSmall40)
+// The pair stays 91% of the card wide, as before: 44% + 3% + 44%. Without the 3% of the gap that is 88%, of which Level 1 has
+// 1 / 1.4 and Level 2 0.4 / 1.4.
+check('a wide Level 1 (3:1) is 804.57 px wide (62.9% of the card): 88% / 1.4', wideBig40.width, 0.88 * 1280 / 1.4)
+check('and Level 2 (2.7:1) is 321.83 px wide (25.1% of the card): 40% of the width of Level 1', wideSmall40.width, 0.4 * 0.88 * 1280 / 1.4)
+check('   so Level 2 is drawn at 40% of the size of Level 1', wideSmall40.width / wideBig40.width, 0.4)
+const gap40 = wideSmall40.x - (wideBig40.x + wideBig40.width)
+check('with the usual 3% of the card (38.4 px) between them', gap40, 38.4)
+check('the pair is as wide as the pair of v1.2.13.29: 91% of the card (1164.8 px) = 44% + 3% + 44%', wideBig40.width + gap40 + wideSmall40.width, 0.44 * 2 * 1280 + 0.03 * 1280)
+check('and centred on the card: it starts at 57.6 px and ends at 1222.4 px, as the pair of v1.2.13.29 does',
+  Math.abs(wideBig40.x - beforeLeft.x) < 1e-9 && Math.abs(wideSmall40.x + wideSmall40.width - (beforeRight.x + beforeRight.width)) < 1e-9 ? 1 : 0, 1)
+check('Level 1 is on the left, Level 2 on the right', wideBig40.x < wideSmall40.x ? 1 : 0, 1)
+check('both plans end at 88% of the card (1126.4 px): their bottom edges are level',
+  Math.abs(wideBig40.y + wideBig40.height - 1126.4) < 1e-9 && Math.abs(wideSmall40.y + wideSmall40.height - 1126.4) < 1e-9 ? 1 : 0, 1)
+check('each keeps its own shape: Level 1 is 268.19 px tall (804.57 / 3) and Level 2 119.2 px (321.83 / 2.7)', wideBig40.height, 0.88 * 1280 / 1.4 / 3)
+check('   ', wideSmall40.height, 0.4 * 0.88 * 1280 / 1.4 / 2.7)
+check('so the two plans start 11.6% of the card apart: the smaller Level 2 starts lower', Math.round((wideSmall40.y - wideBig40.y) / 1280 * 1000) / 10, 11.6)
+const pair40 = scaledLayout({ plan2Scale: 0.4 }).plans // two plans of 1622 x 886 px
 const [big40, small40] = pair40
 printBox('Level 1 (1622 x 886 px)', big40)
 printBox('Level 2 (1622 x 886 px)', small40)
-// The pair stays 91% of the card wide, as before: 44% + 3% + 44%. Without the 3% of the gap that is 88%, of which Level 1 has
-// 1 / 1.4 and Level 2 0.4 / 1.4.
-check('Level 1 is 804.57 px wide (62.9% of the card): 88% / 1.4', big40.width, 0.88 * 1280 / 1.4)
-check('Level 2 is 321.83 px wide (25.1% of the card): 40% of the width of Level 1', small40.width, 0.4 * 0.88 * 1280 / 1.4)
-check('   so Level 2 is drawn at 40% of the size of Level 1', small40.width / big40.width, 0.4)
-const gap40 = small40.x - (big40.x + big40.width)
-check('with the usual 3% of the card (38.4 px) between them', gap40, 38.4)
-check('the pair is as wide as the pair of v1.2.13.29: 91% of the card (1164.8 px) = 44% + 3% + 44%', big40.width + gap40 + small40.width, 0.44 * 2 * 1280 + 0.03 * 1280)
-check('the pair is centred on the card: it starts at 57.6 px and ends at 1222.4 px, as the pair of v1.2.13.29 does',
-  Math.abs(big40.x - beforeLeft.x) < 1e-9 && Math.abs(small40.x + small40.width - (beforeRight.x + beforeRight.width)) < 1e-9 && Math.abs(big40.x - (1280 - (small40.x + small40.width))) < 1e-9 ? 1 : 0, 1)
-check('Level 1 is on the left, Level 2 on the right', big40.x < small40.x ? 1 : 0, 1)
+// At 62.9% of the card wide, a plan of 1622 x 886 would be 34.4% of the card tall and would start at 53.6%: above the line 2% below
+// the house base line, which is at 54% while the base is taken to be at 52%. So Level 1 is only as wide as that room allows:
+// 34% of the card divided by its shape (886 / 1622) = 62.2%.
+check('a Level 1 of 1622 x 886 px is 796.67 px wide (62.2% of the card), not 804.57 px: the width at which it starts 2% below the house base line', big40.width, 0.6224 * 1280)
+check('   it starts at 54.0% of the card (691.2 px), so the first check of the layout check passes without moving a slider', Math.abs(big40.y - 691.2) < 0.05 ? 1 : 0, 1)
+check('Level 2 is 318.67 px wide: 40% of the width of Level 1', small40.width, 0.4 * 0.6224 * 1280)
+check('   and 174.07 px tall (318.67 x 886 / 1622), so it starts at 74.4% of the card', Math.round(small40.y / 1280 * 1000) / 10, 74.4)
+check('with the usual 3% of the card (38.4 px) between them, and the pair centred on the card',
+  Math.abs(small40.x - (big40.x + big40.width) - 38.4) < 1e-9 && Math.abs(big40.x - (1280 - (small40.x + small40.width))) < 1e-9 ? 1 : 0, 1)
 check('both plans end at 88% of the card (1126.4 px): their bottom edges are level',
-  Math.abs(big40.y + big40.height - 1126.4) < 1e-9 && Math.abs(small40.y + small40.height - 1126.4) < 1e-9 && Math.abs((big40.y + big40.height) - (small40.y + small40.height)) < 1e-9 ? 1 : 0, 1)
-check('each keeps its own shape: Level 1 is 439.49 px tall (804.57 x 886 / 1622)', big40.height, 0.88 * 1280 / 1.4 * 886 / 1622)
-check('   and Level 2, 40% as large, 175.8 px tall (321.83 x 886 / 1622)', small40.height, 0.4 * 0.88 * 1280 / 1.4 * 886 / 1622)
-check('so the two plans start 20.6% of the card apart (263.69 px): the smaller Level 2 starts lower', small40.y - big40.y, (0.88 * 1280 / 1.4 - 0.4 * 0.88 * 1280 / 1.4) * 886 / 1622)
-check('   Level 1 starts at 53.7% of the card, higher than the 64.0% at which v1.2.13.29 starts it, because it is wider', Math.round(big40.y / 1280 * 1000) / 10, 53.7)
-check('   and Level 2 starts at 74.3% of the card', Math.round(small40.y / 1280 * 1000) / 10, 74.3)
+  Math.abs(big40.y + big40.height - 1126.4) < 1e-9 && Math.abs((big40.y + big40.height) - (small40.y + small40.height)) < 1e-9 ? 1 : 0, 1)
+check('the same limit at 20 leaves Level 1 at 796.67 px and makes Level 2 159.33 px wide', (() => {
+    const [first, second] = scaledLayout({ plan2Scale: 0.2 }).plans
+    return Math.abs(first.width - 0.6224 * 1280) < 1e-6 && Math.abs(second.width - 0.2 * 0.6224 * 1280) < 1e-6 ? 1 : 0
+  })(), 1)
+check('the limit follows the placed line and the end of the plans, as for one plan: with the base at 60% Level 1 is 47.6% of the card wide; with the plans ending at 95% the rule of the pair decides again (62.9%)',
+  layoutMaths.defaultPlanWidth(plans, 0.6, 0.88, 0.4) === 0.476 && layoutMaths.defaultPlanWidth(plans, 0.52, 0.95, 0.4) === 0.88 / 1.4 ? 1 : 0, 1)
+check('at 100 nothing of this applies: a tall Level 1 still gets the usual 44% and may reach up into the house, exactly as in v1.2.13.29', (() => {
+    const [first] = scaledLayout({ plans: [TALL, plans[0]] }).plans
+    return Math.abs(first.width - 563.2) < 1e-9 && Math.abs(first.y - 529.0666666666667) < 1e-9 ? 1 : 0
+  })(), 1)
 check('the layout says that Level 2 is drawn at 40% of the size of Level 1 (plan2Scale 0.4)', scaledLayout({ plan2Scale: 0.4 }).plan2Scale, 0.4)
 
 console.log('   "Floor plan size" sets the width of Level 1 while Level 2 is smaller')
@@ -668,19 +692,11 @@ check('   with 38.4 px between them', set40.x - (set60.x + set60.width), 38.4)
 check('   and the pair centred: 1113.6 px wide, from 83.2 px to 1196.8 px', set60.x, (1280 - (768 + 38.4 + 0.4 * 768)) / 2)
 check('   ', set40.x + set40.width, 1280 - 83.2)
 check('   both ending at 88% of the card (1126.4 px)', Math.abs(set60.y + set60.height - 1126.4) < 1e-9 && Math.abs(set40.y + set40.height - 1126.4) < 1e-9 ? 1 : 0, 1)
-check('at the top of the slider while Level 2 is at 40% (121% of the card) the pair is as wide as the widest pair of v1.2.13.29: 85% + 3% + 85% = 173%',
-  (() => {
-    const [first, second] = scaledLayout({ plan2Scale: 0.4, planWidth: mostPlanWidth(0.4) }).plans
-    return Math.abs(first.width / 1280 + 0.03 + second.width / 1280 - 1.73) < 1e-9 && Math.abs(first.x - (-0.365 * 1280)) < 1e-6 && Math.abs(second.x + second.width - 1.365 * 1280) < 1e-6
-  })() ? 1 : 0, 1)
-check('the limit of "Floor plan size" with two plans: the most Level 1 may be is the width the pair may use (two plans of 85%, 170% of the card) divided by (1 + the size of Level 2)',
-  mostPlanWidth(1), 1.7 / 2)
-check('   at 100 that is exactly the top of the slider today: 85% of the card', Object.is(mostPlanWidth(1), 0.85) ? 1 : 0, 1)
-check('   at 40 it is 121.43% of the card', mostPlanWidth(0.4), 1.7 / 1.4)
-check('   and at 20 it is 141.67% of the card', mostPlanWidth(0.2), 1.7 / 1.2)
-check('   so the widest pair is the same at every size of Level 2: 1 + the size of Level 2 times that width, plus the gap, is 173% of the card',
-  [1, 0.4, 0.2].every((scale) => Math.abs((1 + scale) * mostPlanWidth(scale) + 0.03 - 1.73) < 1e-9) ? 1 : 0, 1)
-check('the slider goes from 30 to 85 with one plan (PLAN_WIDTH_RANGE)', JSON.stringify(SIZE_RANGE) === JSON.stringify([0.3, 0.85]) ? 1 : 0, 1)
+check('the "Floor plan size" slider keeps its range of 30 to 85 at every size of Level 2 (PLAN_WIDTH_RANGE): the share it sets is still a share of the card', JSON.stringify(SIZE_RANGE) === JSON.stringify([0.3, 0.85]) ? 1 : 0, 1)
+check('   at its top, 85%, Level 1 is 1088 px wide and Level 2, at 40%, 435.2 px', (() => {
+    const [first, second] = scaledLayout({ plan2Scale: 0.4, planWidth: 0.85 }).plans
+    return Math.abs(first.width - 1088) < 1e-9 && Math.abs(second.width - 435.2) < 1e-9 ? 1 : 0
+  })(), 1)
 check('the layout maths itself does not stop a plan there, as it never did: the page keeps its slider and its page address within the range',
   scaledLayout({ planWidth: 1.2 }).plans[0].width, 1.2 * 1280)
 
@@ -691,11 +707,11 @@ check('   and Level 2 the same 64 px right, with the same sizes and heights',
   shiftSmall.x - small40.x === 64 && shiftSmall.y === small40.y && shiftSmall.width === small40.width && shiftBig.height === big40.height ? 1 : 0, 1)
 const [wideLeft, tallRight] = scaledLayout({ plans: [plans[0], TALL], plan2Scale: 0.4 }).plans
 printBox('Level 2, a tall plan (165 x 175 px) at 40%', tallRight)
-check('a tall Level 2 keeps its own shape: 321.83 px wide and 341.33 px tall (321.83 x 175 / 165)',
-  tallRight.width, 0.4 * 0.88 * 1280 / 1.4)
-check('   ', tallRight.height, 0.4 * 0.88 * 1280 / 1.4 * 175 / 165)
+check('a tall Level 2 keeps its own shape: 40% of Level 1 (796.67 px here) is 318.67 px wide, and so 338.04 px tall (318.67 x 175 / 165)',
+  tallRight.width, 0.4 * 0.6224 * 1280)
+check('   ', tallRight.height, 0.4 * 0.6224 * 1280 * 175 / 165)
 check('   and it still ends where Level 1 ends, at 88% of the card', tallRight.y + tallRight.height, wideLeft.y + wideLeft.height)
-check('   it is taller than the wide Level 2 of the card above (341 px against 176 px), but still shorter than Level 1 (439 px), so it starts lower than Level 1',
+check('   it is taller than the wide Level 2 of the card above (338 px against 174 px), but still shorter than Level 1 (435 px), so it starts lower than Level 1',
   tallRight.y > wideLeft.y && tallRight.y < small40.y ? 1 : 0, 1)
 
 console.log('   With one plan the setting does nothing')
@@ -722,7 +738,7 @@ check('one scale for both plans: Level 1 is W wide and Level 2 40% of W', stackS
 check('W fills the room as before: 850.72 px (66.5% of the card), the room from 54% to 88% without the gap (32% of the card) divided by 1/3 + 0.4/2.7', stackBig40.width, 0.32 * 1280 / PER_WIDTH40)
 check('   so Level 1 is 283.57 px tall (W / 3) and Level 2 is 340.29 px wide and 126.03 px tall (40% of W, and that / 2.7)', stackBig40.height, 0.32 * 1280 / PER_WIDTH40 / 3)
 check('   ', stackSmall40.height, 0.4 * 0.32 * 1280 / PER_WIDTH40 / 2.7)
-check('   both larger than side by side at 40%, where Level 1 is 804.57 px wide', stackBig40.width - big40.width, 0.32 * 1280 / PER_WIDTH40 - 0.88 * 1280 / 1.4)
+check('   both larger than side by side at 40%, where Level 1 is 804.57 px wide', stackBig40.width - wideBig40.width, 0.32 * 1280 / PER_WIDTH40 - 0.88 * 1280 / 1.4)
 check('both are centred on their own: Level 1 at x 214.64 and Level 2 at x 469.86, their middles at 640',
   Math.abs(stackBig40.x - (1280 - 0.32 * 1280 / PER_WIDTH40) / 2) < 1e-9 && Math.abs(stackSmall40.x - (1280 - 0.4 * 0.32 * 1280 / PER_WIDTH40) / 2) < 1e-9 ? 1 : 0, 1)
 check('   so they no longer have the same left edge', stackSmall40.x - stackBig40.x, ((1280 - 0.4 * 0.32 * 1280 / PER_WIDTH40) - (1280 - 0.32 * 1280 / PER_WIDTH40)) / 2)

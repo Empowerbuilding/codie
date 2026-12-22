@@ -96,16 +96,18 @@ Working mockup tool: `concept-card/card_mockup.py`.
   Side by side, both plans still end where "Floor plan height" says, so the smaller Level 2 starts lower. The pair (Level 1, the gap of
   3%, Level 2) is centred as one group and moved by "Floor plans left/right". Until "Floor plan size" is moved, the pair stays as wide as
   it always was (44% + 3% + 44% = 91% of the card): Level 1 is then 88% ÷ (1 + the size of Level 2) of the card wide, which is 44% at
-  100 and 63% at 40. Once it is moved, "Floor plan size" sets the width of Level 1. It may go higher than 85%, because the smaller
-  Level 2 leaves room for it: at most two plans of 85% (170% of the card) ÷ (1 + the size of Level 2), so 85% at 100, 121% at 40 and
-  142% at 20.
+  100 and 63% at 40. The wider Level 1 is also taller, so below 100 it is never wider than what lets it start 2% below the house base
+  line (as one plan is; at 100 nothing changes). Once it is moved, "Floor plan size" sets the width of Level 1; its range stays 30 to
+  85, as before.
   Stacked, one scale is used for both plans: Level 1 is W wide and Level 2 is the size of Level 2 times W. W fills the room as in the
   paragraph above, divided by (1 ÷ shape of Level 1 + the size of Level 2 ÷ shape of Level 2). The caps stay: W at most 80% of the card
   and Level 1 at least 4% of the card tall. Level 2 is kept at least 2% of the card tall.
   The slider does nothing with one plan. The page address keeps the setting as `plan2Scale=40` and leaves it out at 100. A card saved to
-  the library stores it with its other settings, and "Start a new card" puts it back to 100. Example on a 1280 card, two plans of the
-  same shape, "Floor plan size" not moved, Level 2 at 40: Level 1 is 804.6 px wide (62.9% of the card) and Level 2 321.8 px (25.1%),
-  with 38.4 px between them. Both end at 88% (1126.4 px). Level 1 starts at 53.7% of the card and Level 2 at 74.3%.
+  the library stores it with its other settings, and "Start a new card" puts it back to 100. Example on a 1280 card, two wide plans of
+  the same shape (about 3:1), "Floor plan size" not moved, Level 2 at 40: Level 1 is 804.6 px wide (62.9% of the card) and Level 2
+  321.8 px (25.1%), with 38.4 px between them. Both end at 88% (1126.4 px). Level 1 starts at 67.0% of the card and Level 2 at 78.7%.
+  With plans of a less wide shape (1622 × 886 px) Level 1 is 796.7 px wide (62.2%) instead, so that it starts at 54% of the card, 2%
+  below the house base line; Level 2 is then 318.7 px wide and starts at 74.4%.
 - Two wide plans cannot fill the bottom from 60% down the way one tall plan can. Starting at about
   65% is normal for two wide plans.
 - Glow: the template's "Dark and Glow" blur of 19 px on a 1280 card (a standard deviation, the same unit as SVG

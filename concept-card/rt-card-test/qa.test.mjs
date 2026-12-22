@@ -735,12 +735,11 @@ check('the other four checks say the same as for two plans of the same width at 
 check('the bottoms of the two plans lie at 88% of the card, as before (the layout lines them up)',
   Math.abs(computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.45 })).plans[1].y + computeLayout(finished({ plan2Scale: 0.4, planWidth: 0.45 })).plans[1].height - 0.88 * 1280) < 1e-9 ? 1 : 0, 1)
 const biggerLevel1 = smaller()
-check('with the usual size of the plans (the pair as wide as before, so Level 1 is 63% of the card wide) the tops are 21% apart: the fifth check still passes and states that',
-  one(biggerLevel1, 'two-plans-level').ok === true && one(biggerLevel1, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans start 21% apart. That is normal. They end level, with 3% of the card between them.',
+check('with the usual size of the plans ("Floor plan size" not moved) the tops are 20% apart: the fifth check still passes and states that',
+  one(biggerLevel1, 'two-plans-level').ok === true && one(biggerLevel1, 'two-plans-level').note === 'Level 2 is drawn at 40% of the size of Level 1, so the two plans start 20% apart. That is normal. They end level, with 3% of the card between them.',
   one(biggerLevel1, 'two-plans-level').note)
-check('   the first check is the one that says something on that card: the wider Level 1 starts at 54%, not quite 2% below the house base line at 52%, and names the sliders to move',
-  one(biggerLevel1, 'plans-below-house').ok === false && one(biggerLevel1, 'plans-below-house').note === "The floor plans start at 54% of the card, not quite 2% below the house base line at 52%. Move 'Floor plan height' down or make the plans smaller.",
-  warningsOf(biggerLevel1))
+check('   and the first check has nothing to say: by default Level 1 is only as wide as lets it start 2% below the house base line (at 54%), so all five checks pass without moving a slider',
+  biggerLevel1.every((entry) => entry.ok === true), warningsOf(biggerLevel1))
 // A wide Level 1 (4:1) and a Level 2 of 1.6:1 at 40%: Level 2 is then 40% / 1.6 = 25% as tall as Level 1 is for its width, the same
 // as a 4:1 plan: both plans are as tall as each other, so they start level as well as end level.
 const topsLevel = checks({ house: HOUSE, plans: [{ width: 4000, height: 1000 }, { width: 1600, height: 1000 }], logo: LOGO, plan2Scale: 0.4 }, INFO)

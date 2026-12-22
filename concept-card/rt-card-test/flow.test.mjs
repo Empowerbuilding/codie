@@ -2571,8 +2571,8 @@ console.log('25. Two floor plans can be stacked: the check mark "Stack the floor
 // Until v1.2.13.29 both plans always got the same width. Step 3 now has a slider, "Level 2 size", from 20 to 100 (the usual value is
 // 100: both plans are the same width, as before), shown only while two plans are loaded, next to the check mark of section 25. Below
 // 100, Level 2 is drawn at that percent of the size of Level 1, side by side and stacked; both plans still end at the same line, and
-// the pair is centred. "Floor plan size" then sets the width of Level 1 and may go higher than 85%, because the smaller Level 2 leaves
-// room for it (two plans of 85% without the gap, 170% of the card, divided by 1 + the size of Level 2: 121% at 40). The page address
+// the pair is centred; by default Level 1 is never wider than what lets it start 2% below the house base line. "Floor plan size" then
+// sets the width of Level 1 and keeps its range of 30 to 85. The page address
 // keeps the setting as plan2Scale=40 and leaves it out at 100; a card saved to the library stores it with its other settings; "Start a
 // new card" puts it back to 100. With the plans side by side and Level 2 smaller, the fifth check of the layout check is "Two floor plans
 // end level with an even gap". The maths is tested by layout.test.mjs (section 15) and qa.test.mjs (section 9), the job for Inkscape by
@@ -2611,8 +2611,13 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   const boxesText = (boxes) => boxes.map((box) => box.map((n) => Math.round(n * 100) / 100).join(', ')).join(' | ')
   // The boxes of two plans side by side on the 720 px preview, by the rules: Level 1 is `width` of the card wide and Level 2 `scale`
   // times that, each keeping its own shape; the usual 3% of the card between them; the pair centred and then moved sideways by `shift`;
-  // both ending at `end`. Until "Floor plan size" is moved, `width` is what keeps the pair as wide as it always was: 88% / (1 + scale).
-  const sideBoxes = (sizes, { scale = 1, width = 0.88 / (1 + scale), end = 0.88, shift = 0 } = {}) => {
+  // both ending at `end`. Until "Floor plan size" is moved, `width` is what keeps the pair as wide as it always was, 88% / (1 + scale),
+  // and below 100 no more than what lets Level 1 start 2% below the house base line at 52%: (end - 54%) / (the height / the width of
+  // Level 1), rounded to 4 decimals as the page rounds it.
+  const sideBoxes = (sizes, { scale = 1, width = null, end = 0.88, shift = 0 } = {}) => {
+    const byPair = 0.88 / (1 + scale)
+    const byRoom = Math.round((Math.max(0.18, end - 0.52 - 0.02) / (sizes[0][1] / sizes[0][0])) * 10000) / 10000
+    width ?? (width = scale < 1 ? Math.min(byPair, byRoom) : byPair)
     const widths = [width * SIZE, width * scale * SIZE]
     const gap = 0.03 * SIZE
     let x = (SIZE - widths[0] - widths[1] - gap) / 2 + shift * SIZE
@@ -2677,7 +2682,7 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
   console.log('   Level 2 at 40% of the size of Level 1: the plans are drawn in proportion')
   await setRange(LABEL, 40)
   const [big, small] = drawnBoxes()
-  check('the two plans are drawn in the boxes the rules give: the pair as wide as before (91% of the card), so Level 1 is 452.57 px wide (88% / 1.4 of the card) and Level 2 181.03 px (40% of that), 3% between them, both ending at 88%, the pair centred',
+  check('the two plans are drawn in the boxes the rules give: Level 1 only as wide as lets it start 2% below the house base line (34% / (137 / 217) = 53.85% of the card here, less than the 62.9% of the usual pair), so Level 1 is 387.72 px wide and Level 2 155.09 px (40% of that), 3% between them, both ending at 88%, the pair centred',
     sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4 })), `${boxesText(drawnBoxes())} for cut-outs ${JSON.stringify(cutSizes)}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4 }))}`)
   check('   so Level 2 is drawn at 40% of the size of Level 1', Math.abs(small[2] / big[2] - 0.4) < 1e-4, String(small[2] / big[2]))
   check('   both end at the same line, 88% of the card (633.6 px): their bottom edges are level', Math.abs(big[1] + big[3] - 0.88 * SIZE) < 1e-4 && Math.abs(small[1] + small[3] - 0.88 * SIZE) < 1e-4, boxesText([big, small]))
@@ -2694,9 +2699,9 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
 
   console.log('   "Floor plan size" then sets the width of Level 1')
   check('its hint says that it sets the width of Level 1', hintOf('Floor plan size') === 'Width of Level 1, as a share of the card. Level 2 is drawn at 40% of the size of Level 1, as "Level 2 size" says.', hintOf('Floor plan size'))
-  check('   the slider reads 63%, the width that keeps the pair as wide as before (88% / 1.4 of the card)', valueLabel('Floor plan size') === '63%', valueLabel('Floor plan size'))
-  check('   and it may go higher than before, because the smaller Level 2 leaves room for it: from 30 to 121 (two plans of 85%, 170% of the card, divided by 1.4)',
-    rangeOf(range('Floor plan size')) === 'range 30 121 1 63', rangeOf(range('Floor plan size')))
+  check('   the slider reads 54%, the width at which Level 1 starts 2% below the house base line', valueLabel('Floor plan size') === '54%', valueLabel('Floor plan size'))
+  check('   and it keeps its usual range, from 30 to 85: it still sets a share of the card, whatever the size of Level 2',
+    rangeOf(range('Floor plan size')) === 'range 30 85 1 54', rangeOf(range('Floor plan size')))
   await setRange('Floor plan size', 60)
   check('with "Floor plan size" at 60%, Level 1 is 432 px wide (60% of the card) and Level 2 172.8 px (40% of that), both ending at 88%',
     sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, width: 0.6 })), `${boxesText(drawnBoxes())}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, width: 0.6 }))}`)
@@ -2713,18 +2718,17 @@ console.log('26. "Level 2 size": Level 2 is drawn smaller than Level 1, in propo
     names()[4] === SIDE && !checkLines()[4].classList.contains('cc-check-warn'), `${firstLine()} | ${marks()}`)
   check('   "Floor plan size" goes from 30 to 85 again, with its usual hint', rangeOf(range('Floor plan size')) === 'range 30 85 1 60' && hintOf('Floor plan size') === USUAL_SIZE_HINT, `${rangeOf(range('Floor plan size'))} and ${hintOf('Floor plan size')}`)
 
-  console.log('   The top of "Floor plan size" follows "Level 2 size"')
+  console.log('   The range of "Floor plan size" does not change with "Level 2 size"')
   await setRange(LABEL, 20)
-  check('at 20 the top is 142% (170% divided by 1.2)', rangeOf(range('Floor plan size')) === 'range 30 142 1 60', rangeOf(range('Floor plan size')))
-  await setRange('Floor plan size', 120)
-  check('so Level 1 can be made 120% of the card wide while Level 2 is at 20 (then 24% of the card wide)',
-    Math.abs(drawnBoxes()[0][2] - 1.2 * SIZE) < 1e-4 && Math.abs(drawnBoxes()[1][2] - 1.2 * 0.2 * SIZE) < 1e-4 && valueLabel('Floor plan size') === '120%', boxesText(drawnBoxes()))
-  check('   the page address holds planWidth=120 and plan2Scale=20', where.includes('planWidth=120') && where.includes('plan2Scale=20'), where)
+  check('at 20 the slider still goes from 30 to 85, and the width set with it stays as it is: Level 1 is 60% of the card wide',
+    rangeOf(range('Floor plan size')) === 'range 30 85 1 60' && Math.abs(drawnBoxes()[0][2] - 0.6 * SIZE) < 1e-4, `${rangeOf(range('Floor plan size'))} and ${boxesText(drawnBoxes())}`)
+  check('   and Level 2 is 12% of the card wide: 20% of Level 1', Math.abs(drawnBoxes()[1][2] - 0.2 * 0.6 * SIZE) < 1e-4, boxesText(drawnBoxes()))
+  check('   the page address holds planWidth=60 and plan2Scale=20', where.includes('planWidth=60') && where.includes('plan2Scale=20'), where)
   await setRange(LABEL, 100)
-  check('when "Level 2 size" goes back to 100, the width of Level 1 comes down to the top of 85%: the pair may not get wider than two plans of 85%',
-    valueLabel('Floor plan size') === '85%' && rangeOf(range('Floor plan size')) === 'range 30 85 1 85' && Math.abs(drawnBoxes()[0][2] - 0.85 * SIZE) < 1e-4 && Math.abs(drawnBoxes()[1][2] - 0.85 * SIZE) < 1e-4,
+  check('when "Level 2 size" goes back to 100, the width set with "Floor plan size" stays: 60% of the card for both plans',
+    valueLabel('Floor plan size') === '60%' && rangeOf(range('Floor plan size')) === 'range 30 85 1 60' && Math.abs(drawnBoxes()[0][2] - 0.6 * SIZE) < 1e-4 && Math.abs(drawnBoxes()[1][2] - 0.6 * SIZE) < 1e-4,
     `${valueLabel('Floor plan size')} and ${boxesText(drawnBoxes())}`)
-  check('   and the page address holds planWidth=85 and no plan2Scale', where.includes('planWidth=85') && !where.includes('plan2Scale='), where)
+  check('   and the page address holds planWidth=60 and no plan2Scale', where.includes('planWidth=60') && !where.includes('plan2Scale='), where)
 
   console.log('   Stacked plans are drawn in proportion too')
   await openPage(`${CARD2}&plan2Scale=40`)
