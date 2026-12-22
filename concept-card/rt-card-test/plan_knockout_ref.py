@@ -19,6 +19,11 @@ Then Tony's finishing steps follow: crop with a margin, a soft edge (Gaussian bl
 pixels made opaque, and a white backing under the plan. (His rule for faint grey lines in sparse places is left
 out: the rule after it made those pixels opaque again, so together they did nothing.)
 
+A sheet that is already cut out (a picture with a transparent background, 2026-12-22 / v1.2.13.29): a transparent
+pixel is white paper, in the masks and in the colours of the finished cut-out. A browser stores black under
+transparency; read as a colour, the transparent surround counted as something drawn and the rooms filled with
+light grey (a garage, the porches) came out black.
+
 Usage:
     python3 plan_knockout_ref.py <picture> <out.png> [closing as share of the width, default 0.004]
 
@@ -35,6 +40,7 @@ from scipy import ndimage
 
 WHITE = 244  # Tony's KNOCKOUT_WHITE: a pixel is paper when its red, green and blue are all this or more
 GREY = 236  # neutral light grey from here up is paper too (a drawing area with a grey fill)
+PAPER_ALPHA = 128  # a pixel less opaque than this is transparent: it is white paper (a sheet that is already cut out)
 SOFT_EDGE = 2.0  # Tony's KNOCKOUT_SIGMA
 CLOSING_SHARE = 0.004  # radius of the closing that bridges doorways and dashed lines, as a share of the width
 MARGIN_SHARE = 0.012  # empty margin kept around the plan, as a share of the width (about Tony's 24 px)
@@ -153,12 +159,21 @@ def knockout_plan(sheet, closing_share=CLOSING_SHARE):
     return Image.fromarray(np.dstack([out, alpha]).astype(np.uint8), "RGBA"), {"bbox": {"x": x0, "y": y0, "width": x1 - x0 + 1, "height": y1 - y0 + 1}}
 
 
+def read_sheet(source):
+    """The sheet as RGB. A pixel less opaque than PAPER_ALPHA is transparent: it is white paper here, whatever
+    colour is stored under its transparency (the same rule as floorplanKnockout.js since v1.2.13.29)."""
+    rgba = np.array(Image.open(source).convert("RGBA"))
+    rgb = rgba[:, :, :3].copy()
+    rgb[rgba[:, :, 3] < PAPER_ALPHA] = 255
+    return Image.fromarray(rgb, "RGB")
+
+
 def main():
     args = sys.argv[1:]
     jobs = [(args[0], args[1], float(args[2]) if len(args) > 2 else CLOSING_SHARE)] if args and args[0] != "many" \
         else [(args[i], args[i + 1], CLOSING_SHARE) for i in range(1, len(args), 2)]
     for source, out, share in jobs:
-        sheet = Image.open(source).convert("RGB")
+        sheet = read_sheet(source)
         started = time.time()
         plan, info = knockout_plan(sheet, share)
         histogram = plan.getchannel("A").histogram()

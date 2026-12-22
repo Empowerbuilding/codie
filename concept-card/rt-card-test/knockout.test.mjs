@@ -159,6 +159,71 @@ console.log('3. A large sheet (5400 px wide): it is made smaller first, and the 
   }
 }
 
+console.log('4. A sheet that is already cut out: the background is transparent, as a browser hands a PNG over (black under the transparency) — v1.2.13.29')
+{
+  const w = 600
+  const h = 400
+  const sheet = new Uint8ClampedArray(w * h * 4).fill(255)
+  const paint = (x, y, r = 0, g = 0, b = 0) => { const i = (y * w + x) * 4; sheet[i] = r; sheet[i + 1] = g; sheet[i + 2] = b }
+  // a building with walls 4 px thick around x 60..300, y 60..240, a wall in the middle, a cream room on the
+  // left and a light grey room (a garage) on the right
+  for (let x = 60; x <= 300; x++) for (let k = 0; k < 4; k++) { paint(x, 60 + k); paint(x, 236 + k) }
+  for (let y = 60; y <= 240; y++) for (let k = 0; k < 4; k++) { paint(60 + k, y); paint(297 + k, y) }
+  for (let y = 64; y <= 236; y++) for (let k = 0; k < 3; k++) paint(180 + k, y)
+  for (let y = 70; y <= 230; y++) for (let x = 70; x <= 175; x++) paint(x, y, 252, 247, 215)
+  for (let y = 70; y <= 230; y++) for (let x = 186; x <= 293; x++) paint(x, y, 240, 240, 240)
+  // a porch on the right: dashed lines around x 305..400, y 100..200
+  for (let x = 305; x <= 400; x += 3) { paint(x, 100); paint(x + 1, 100); paint(x, 200); paint(x + 1, 200) }
+  for (let y = 100; y <= 200; y += 3) { paint(400, y); paint(400, y + 1) }
+  // a table outside the plan, at x 450..560, y 60..150
+  for (let x = 450; x <= 560; x++) { paint(x, 60); paint(x, 150) }
+  for (let y = 60; y <= 150; y++) { paint(450, y); paint(560, y) }
+
+  const onPaper = knockoutPlan(sheet, w, h)
+  // The same sheet as a cut-out picture: everything outside x 50..410, y 50..250 is transparent, with black
+  // stored under the transparency, as a browser hands a PNG over. The line drawing has the grey room transparent too.
+  const cut = sheet.slice()
+  const lineDrawing = sheet.slice()
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      if (x < 50 || x > 410 || y < 50 || y > 250) { cut.fill(0, i, i + 4); lineDrawing.fill(0, i, i + 4) }
+      if (x >= 186 && x <= 293 && y >= 70 && y <= 230) lineDrawing.fill(0, i, i + 4)
+    }
+  }
+  const plan = knockoutPlan(cut, w, h)
+  const lines = knockoutPlan(lineDrawing, w, h)
+  const at = (result, x, y) => {
+    if (x < result.bbox.x || y < result.bbox.y || x >= result.bbox.x + result.width || y >= result.bbox.y + result.height) return { a: 0, r: 0, g: 0, b: 0 }
+    const o = ((y - result.bbox.y) * result.width + (x - result.bbox.x)) * 4
+    return { a: result.rgba[o + 3], r: result.rgba[o], g: result.rgba[o + 1], b: result.rgba[o + 2] }
+  }
+  check('the cut-out has the size of the cut-out of the same sheet on white paper (not the whole picture)', Math.abs(plan.width - onPaper.width) <= 3 && Math.abs(plan.height - onPaper.height) <= 3, `${plan.width}x${plan.height} against ${onPaper.width}x${onPaper.height}`)
+  const grey = at(plan, 240, 150)
+  check('the light grey room is kept and stays light (before v1.2.13.29 it came out black)', grey.a === 255 && grey.r >= 236 && grey.g >= 236 && grey.b >= 236, `${grey.r},${grey.g},${grey.b} alpha ${grey.a}`)
+  const cream = at(plan, 120, 150)
+  check('the cream room is kept with its colour', cream.a === 255 && cream.r === 252 && cream.g === 247, `${cream.r},${cream.g},${cream.b} alpha ${cream.a}`)
+  check('the porch drawn with dashed lines is kept', at(plan, 350, 150).a === 255 && at(plan, 400, 150).a === 255)
+  check('the table outside the plan is gone', at(plan, 500, 100).a === 0 && at(plan, 505, 80).a === 0)
+  let holes = 0
+  for (let y = 64; y < 236; y++) for (let x = 64; x < 297; x++) if (at(plan, x, y).a !== 255 && !(x >= 180 && x <= 182)) holes++
+  check('nothing inside the plan is transparent', holes === 0 && plan.stats.holes === 0, `${holes} transparent pixels between the walls`)
+  let dark = 0
+  for (let y = 70; y <= 230; y++) for (let x = 186; x <= 293; x++) if (at(plan, x, y).r < 60) dark++
+  check('no black pixel in the grey room', dark === 0, `${dark} black pixels`)
+  const white = at(lines, 240, 150)
+  check('a room that is transparent on the sheet (a line drawing) comes out white, not black', white.a === 255 && white.r === 255 && white.g === 255 && white.b === 255, `${white.r},${white.g},${white.b} alpha ${white.a}`)
+
+  // The Python reference on the same picture
+  writeFileSync(`${build}cut-sheet-in.rgba`, Buffer.from(cut))
+  python('import sys\nfrom PIL import Image\nImage.frombytes("RGBA", (int(sys.argv[3]), int(sys.argv[4])), open(sys.argv[2], "rb").read()).save(sys.argv[1])', `${build}cut-sheet-in.png`, `${build}cut-sheet-in.rgba`, String(w), String(h))
+  execFileSync('python3', [`${here}plan_knockout_ref.py`, `${build}cut-sheet-in.png`, `${build}cut-sheet-reference.png`])
+  const reference = loadPng(`${build}cut-sheet-reference.png`, 'cut-sheet-reference')
+  let differs = 0
+  for (let i = 3; i < plan.rgba.length; i += 4) if (plan.rgba[i] !== reference.rgba[i]) differs++
+  check('the same cut-out as the Python reference (size and transparency in every pixel)', plan.width === reference.width && plan.height === reference.height && differs === 0, `${plan.width}x${plan.height} against ${reference.width}x${reference.height}, ${differs} pixels differ`)
+}
+
 console.log('')
 console.log(failures === 0 ? 'Every check of the background removal passed.' : `${failures} check(s) failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

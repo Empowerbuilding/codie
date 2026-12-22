@@ -285,6 +285,12 @@ whole areas.
 - **Checked on:** Michael's white sheet (two sizes), the hatched Apex sheet, and three catalog pages with a
   frame and a title block. A pool box joined to the plan by long lines stays on the catalog pages; the box
   and outline tools (section 11) remain for cutting such things off by hand.
+- **A picture that is already cut out works too (v1.2.13.29; Michael, 2026-12-22: a floor plan "thats already
+  transparent ... is coming in with black background and including it").** A transparent pixel counts as white paper, in the
+  finding of the plan and in the colours of the finished cut-out. Until v1.2.13.28 only the colours were read, and a browser
+  stores black under transparency: the transparent surround counted as something drawn, and the rooms filled with light grey
+  (a garage, the porches) were not kept and came out black. Now the same plan comes out of the cut-out picture as out of the
+  sheet on white paper, and a room that is transparent on the picture comes out white.
 - **Sheets up to 2800 px are used at their own size** (v1.2.13.23). A larger sheet is made smaller first, and
   every pixel of the small copy is the average of all the pixels of the sheet under it, so thin lines survive.
   Until v1.2.13.22 the small copy was at most 2200 px and made of single picked pixels: on the catalog page
