@@ -2958,7 +2958,7 @@ console.log('27. "Floor plan spacing" and "Floor plans up/down": the room betwee
   const SIDE = 'Two floor plans sit level with an even gap'
   const STACKED = 'Two stacked floor plans sit centred with room between them'
   const MOVED = "Two floor plans sit at the heights of 'Floor plans up/down'"
-  const SPACING_HINT = '50: the usual space between the two floor plans (3% of the card). Higher pushes them apart, lower brings them closer; at 0 they touch.'
+  const SPACING_HINT = '50: the usual space between the two floor plans (3% of the card). Higher pushes them apart. Lower brings them closer, and below 25 the two plans overlap; at 0 the narrower plan lies half over the other.'
   const UP_DOWN_HINT = '50: both plans at the same height. Higher moves Level 2 up and Level 1 down; lower moves them the other way. Each moves up to 6% of the card.'
   const STACKED_HINT = ' While the plans are stacked, it does nothing.'
 
@@ -2998,13 +2998,20 @@ console.log('27. "Floor plan spacing" and "Floor plans up/down": the room betwee
     nearly(wideRoom[0][0] - usual[0][0], -10.8) && nearly(wideRoom[1][0] - usual[1][0], 10.8) && nearly(wideRoom[0][0], SIZE - (wideRoom[1][0] + wideRoom[1][2])) ? 1 : 0, 1, boxesText(wideRoom))
   check('   with the same sizes, heights and tops', sameBoxes(wideRoom, sideBoxes(cutSizes, { room: 0.06 })), `${boxesText(wideRoom)}; expected ${boxesText(sideBoxes(cutSizes, { room: 0.06 }))}`)
   check('the value reads "100%" and the page address says planGap=100', valueLabel(SPACING) === '100%' && where.includes('planGap=100') && !where.includes('planOffset='), `${valueLabel(SPACING)} and ${where}`)
-  await setRange(SPACING, 0)
+  await setRange(SPACING, 25)
   const touching = drawnBoxes()
-  check('at 0 the plans touch: no room between them, and each plan moved 10.8 px towards the middle',
+  check('at 25 the plans touch: no room between them, and each plan moved 10.8 px towards the middle',
     nearly(touching[1][0] - (touching[0][0] + touching[0][2]), 0) && nearly(touching[0][0] - usual[0][0], 10.8) && nearly(touching[1][0] - usual[1][0], -10.8) ? 1 : 0, 1, boxesText(touching))
-  check('   the page address says planGap=0', where.includes('planGap=0'), where)
   check('   the fifth check of the layout check passes and says the room in its note: "The two floor plans start level, with 0% of the card between them."',
     names()[4] === SIDE && marks() === '✓✓✓✓✓' && noteOf(4) === 'The two floor plans start level, with 0% of the card between them.', `${firstLine()} | ${String(noteOf(4))}`)
+  await setRange(SPACING, 0)
+  const overlapping = drawnBoxes()
+  check('below 25 the plans overlap (Michael, 2026-12-22: "0 would be like 50% overlap"): at 0 the narrower plan lies half over the other. Here both plans are 44% of the card wide, so they overlap by 22% of the card (158.4 px), and each plan moved 90 px towards the middle',
+    sameBoxes(overlapping, sideBoxes(cutSizes, { room: -0.22 })) && nearly(overlapping[0][0] - usual[0][0], 90) && nearly(overlapping[1][0] - usual[1][0], -90) ? 1 : 0, 1, boxesText(overlapping))
+  check('   the page address says planGap=0', where.includes('planGap=0'), where)
+  check('   the fifth check passes and says the overlap in its note: "The two floor plans start level, overlapping by 22% of the card, as \'Floor plan spacing\' says."',
+    names()[4] === SIDE && marks() === '✓✓✓✓✓' && noteOf(4) === "The two floor plans start level, overlapping by 22% of the card, as 'Floor plan spacing' says.", `${firstLine()} | ${String(noteOf(4))}`)
+  check('   where they overlap, Level 2 is drawn over Level 1: it is drawn after it, as always', preview().calls.indexOf(preview().plans[1]) > preview().calls.indexOf(preview().plans[0]) ? 1 : 0, 1)
   await setRange(SPACING, 70)
   check('at 70 the room is 4.2% of the card (30.24 px), and the page address says planGap=70', nearly(drawnBoxes()[1][0] - (drawnBoxes()[0][0] + drawnBoxes()[0][2]), 30.24) && where.includes('planGap=70'), `${boxesText(drawnBoxes())} and ${where}`)
   await setRange(SPACING, 50)
@@ -3050,10 +3057,11 @@ console.log('27. "Floor plan spacing" and "Floor plans up/down": the room betwee
   await setRange(SPACING, 0)
   await setRange(UP_DOWN, 75)
   const smallMoved = drawnBoxes()
-  check('with Level 2 at 40%, no room and the move at 75: the boxes follow every rule at once (Level 1 only as wide as lets it start 2% below the house base line, both tops level before the move, then Level 2 up and Level 1 down)',
-    sameBoxes(smallMoved, sideBoxes(cutSizes, { scale: 0.4, room: 0, move: 0.03 })), `${boxesText(smallMoved)}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, room: 0, move: 0.03 }))}`)
+  // The narrower plan is Level 2, 40% of Level 1 (0.5385 of the card wide), so at 0 it lies half over Level 1: by 0.2154 / 2 = 0.1077 of the card
+  check('with Level 2 at 40%, the room at 0 and the move at 75: the boxes follow every rule at once (Level 1 only as wide as lets it start 2% below the house base line, both tops level before the move, then Level 2 up and Level 1 down, and Level 2 half over Level 1)',
+    sameBoxes(smallMoved, sideBoxes(cutSizes, { scale: 0.4, room: -0.1077, move: 0.03 })), `${boxesText(smallMoved)}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, room: -0.1077, move: 0.03 }))}`)
   check('   the fifth check keeps the name for the moved slider and passes, and its line says how large Level 2 is drawn',
-    names()[4] === MOVED && marks() === '✓✓✓✓✓' && noteOf(4) === "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Level 2 is drawn at 40% of the size of Level 1. Their top edges lie 6% apart, with 0% of the card between them.",
+    names()[4] === MOVED && marks() === '✓✓✓✓✓' && noteOf(4) === "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Level 2 is drawn at 40% of the size of Level 1. Their top edges lie 6% apart, overlapping by 11% of the card, as 'Floor plan spacing' says.",
     `${firstLine()} | ${String(noteOf(4))}`)
   // Ticks the check mark "Level 2 on the left" the way a click does in a browser (as section 26 does)
   await act(async () => {
@@ -3062,8 +3070,8 @@ console.log('27. "Floor plan spacing" and "Floor plans up/down": the room betwee
     input.dispatchEvent(new window.Event('click', { bubbles: true }))
   })
   await settle()
-  check('with "Level 2 on the left" ticked the plans swap places and keep their sizes, their tops and the missing room',
-    sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, room: 0, move: 0.03, level2Left: true })), `${boxesText(drawnBoxes())}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, room: 0, move: 0.03, level2Left: true }))}`)
+  check('with "Level 2 on the left" ticked the plans swap places and keep their sizes, their tops and the overlap',
+    sameBoxes(drawnBoxes(), sideBoxes(cutSizes, { scale: 0.4, room: -0.1077, move: 0.03, level2Left: true })), `${boxesText(drawnBoxes())}; expected ${boxesText(sideBoxes(cutSizes, { scale: 0.4, room: -0.1077, move: 0.03, level2Left: true }))}`)
 
   console.log('   Stacked plans: the room follows "Floor plan spacing", and "Floor plans up/down" does nothing')
   await openPage(`${CARD2}&stack=1`)
@@ -3071,9 +3079,14 @@ console.log('27. "Floor plan spacing" and "Floor plans up/down": the room betwee
   check('while the plans are stacked the line of "Floor plans up/down" says that it does nothing', hintOf(UP_DOWN) === UP_DOWN_HINT + STACKED_HINT, hintOf(UP_DOWN))
   check('   and the line of "Floor plan spacing" is the same as ever', hintOf(SPACING) === SPACING_HINT, hintOf(SPACING))
   const stackedUsual = drawnBoxes()
-  await setRange(SPACING, 0)
-  check('with the room at 0 the stacked plans touch, and are a little wider because the stack fills the same room', sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { room: 0 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { room: 0 }))}`)
+  await setRange(SPACING, 25)
+  check('with the room at 25 the stacked plans touch, and are a little wider because the stack fills the same room', sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { room: 0 })), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { room: 0 }))}`)
   check('   the fifth check is the one for stacked plans and passes, and says the room', names()[4] === STACKED && marks() === '✓✓✓✓✓' && noteOf(4) === 'The two stacked floor plans sit one above the other in the middle of the card, with 0% of the card between them.', `${firstLine()} | ${String(noteOf(4))}`)
+  await setRange(SPACING, 0)
+  // The shorter plan is 17% of the card tall when the plans just touch (the room from 54% to 88% shared by two plans of the same shape), so at 0 they overlap by half of it
+  check('below 25 the stacked plans overlap: at 0 by half of the shorter plan, 8.5% of the card (61.2 px), and the stack is wider still because it fills the same room',
+    sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { room: -0.085 })) && nearly(drawnBoxes()[1][1] - (drawnBoxes()[0][1] + drawnBoxes()[0][3]), -61.2), `${boxesText(drawnBoxes())}; expected ${boxesText(stackedBoxes(cutSizes, { room: -0.085 }))}`)
+  check('   the fifth check passes and says the overlap', names()[4] === STACKED && marks() === '✓✓✓✓✓' && noteOf(4) === "The two stacked floor plans sit one above the other in the middle of the card, overlapping by 9% of the card, as 'Floor plan spacing' says.", `${firstLine()} | ${String(noteOf(4))}`)
   await setRange(SPACING, 100)
   check('at 100 the room between the stacked plans is 4% of the card (28.8 px), twice the usual 2%, and the plans are narrower', sameBoxes(drawnBoxes(), stackedBoxes(cutSizes, { room: 0.04 })) && nearly(drawnBoxes()[1][1] - (drawnBoxes()[0][1] + drawnBoxes()[0][3]), 28.8), boxesText(drawnBoxes()))
   await setRange(UP_DOWN, 100)

@@ -1041,6 +1041,19 @@ check('   the same for the second check: a plan that ends too low although the s
 const allPass = moved.every((entry) => entry.ok)
 check('when nothing is wrong the first and the second check say what they found, without naming any slider (the card with the slider at 75 passes all five)',
   allPass && !moved.slice(0, 2).some((entry) => /Floor plans up\/down/.test(entry.note)) ? 1 : 0, 1)
+console.log('   An overlap made by "Floor plan spacing" (below 25) is not a warning; an overlap nobody asked for still is (Michael, 2026-12-22: "0 would be like 50% overlap")')
+const overlapped = checkLayout(computeLayout({ ...finished({ planGap: -0.1 }) }), INFO)
+check('with a negative room the plans overlap and the fifth check passes, saying the overlap',
+  one(overlapped, 'two-plans-level').ok === true && /start (about )?level, overlapping by 10% of the card, as 'Floor plan spacing' says\.$/.test(one(overlapped, 'two-plans-level').note), one(overlapped, 'two-plans-level').note)
+check('   and no other check has anything to say', overlapped.every((entry) => entry.ok === true), warningsOf(overlapped))
+const tooMuch = computeLayout({ ...finished({ planGap: -0.1 }) })
+tooMuch.plans = tooMuch.plans.map((box, index) => (index === 1 ? { ...box, x: box.x - 0.1 * 1280 } : box)) // a tenth of the card more overlap than the slider set
+const tooMuchChecks = checkLayout(tooMuch, INFO)
+check('plans that overlap further than the slider says get a warning that names the slider',
+  one(tooMuchChecks, 'two-plans-level').ok === false && one(tooMuchChecks, 'two-plans-level').note === "The two floor plans overlap more than 'Floor plan spacing' says.", one(tooMuchChecks, 'two-plans-level').note)
+const stackedOverlap = stackedCard({ planGap: -0.04 }, NOT_PLACED)
+check('the same with stacked plans: a room of minus 4% passes and is said',
+  one(stackedOverlap, 'two-plans-level').ok === true && /overlapping by 4% of the card, as 'Floor plan spacing' says\.$/.test(one(stackedOverlap, 'two-plans-level').note), one(stackedOverlap, 'two-plans-level').note)
 console.log('')
 console.log(failures === 0 ? `Every layout check passed (${passes} checks).` : `${failures} layout check(s) failed (see WRONG above).`)
 process.exit(failures === 0 ? 0 : 1)

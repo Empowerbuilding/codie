@@ -125,9 +125,12 @@ Working mockup tool: `concept-card/card_mockup.py`.
   other goes down) both default to 50% where it is now").** Step 3 has two sliders under "Floor plans left/right". Both go from 0 to 100,
   both start at 50, and both are shown only while two plans are loaded.
   "Floor plan spacing" sets the room between the two plans. At 50 it is the usual room: 3% of the card side by side, 2% stacked. At 100 it
-  is twice as wide. At 0 the plans touch. Side by side the pair (Level 1, the room, Level 2) stays centred, so both plans move by half of a
-  change. Sizes and heights do not change. Stacked, the stack still fills its room from 2% below the house base line down to where the plans
-  end, so the plans get a little narrower as the room grows.
+  is twice as wide. From 50 down to 25 the room shrinks evenly to 0. Below 25 the two plans overlap (Michael, 2026-12-22: "no not touch like
+  some u can overlap and bring over each other so 0 would be like 50% overlap"): at 0 the overlap is half of the narrower plan, its width
+  side by side and the height of the shorter plan stacked. Where they overlap, Level 2 is drawn over Level 1. The pair (Level 1, the room,
+  Level 2) stays centred, so both plans move by half of a change. Sizes and heights do not change. Stacked, the stack still fills its room
+  from 2% below the house base line down to where the plans end, so the plans get a little narrower as the room grows and a little wider
+  as they overlap.
   "Floor plans up/down" moves the two plans in opposite directions. Above 50, Level 2 goes up and Level 1 goes down. Below 50, it is the
   other way round. Each plan moves by 6% × (the value − 50) ÷ 50 of the card, so by up to 6%. The move comes after the usual places are
   worked out (tops level with a smaller Level 2, bottoms level at the same width). It does nothing while the plans are stacked, and its line
@@ -135,7 +138,8 @@ Working mockup tool: `concept-card/card_mockup.py`.
   The page address keeps the values as `planGap=70` and `planOffset=25` and leaves them out at 50. A card saved to the library stores them
   with its other settings, and "Start a new card" puts both back to 50. Example, the card Michael chose (plans of 1393 × 1011 px and
   843 × 578 px, Level 2 at 65), on a 1280 card: at "Floor plan spacing" 50 the room is 38.4 px and Level 1 starts at x 126.1. At 100 the room
-  is 76.8 px and Level 1 starts at x 106.9. At 0 the plans touch and Level 1 starts at x 145.3. At "Floor plans up/down" 75 each plan has
+  is 76.8 px and Level 1 starts at x 106.9. At 25 the plans touch and Level 1 starts at x 145.3. At 0 Level 2 lies half over Level 1 (194.9 px) and Level 1 starts at x 242.7.
+  At "Floor plans up/down" 75 each plan has
   moved 3% of the card (38.4 px): Level 1 from y 691.2 to y 729.6, and Level 2 to y 652.8. At 25 it is the other way round.
 - Two wide plans cannot fill the bottom from 60% down the way one tall plan can. Starting at about
   65% is normal for two wide plans.
@@ -426,8 +430,10 @@ under "Spacing" are measured the same way and with the same least gaps, so the t
    and how far the tops lie apart: "'Floor plans up/down' moves Level 2 up by 3% of the card and Level 1 down by as much. Their top edges lie 6%
    apart, with 3% of the card between them." At 50 the check is exactly the one for the size of Level 2.
    **"Floor plan spacing" (v1.2.13.32) may set less room between the plans than the usual 3% (2% stacked).** A room under 2% is then no
-   warning: the fifth check accepts the room the slider sets, down to 0 (side by side and stacked). The plans must not overlap. The note says
-   the room: "The two floor plans start level, with 0% of the card between them." With "Floor plan spacing" at 50 a room under 2% is still a
+   warning: the fifth check accepts the room the slider sets, down to 0 and on into an overlap (side by side and stacked), as far as the
+   slider sets it; plans that overlap further still get a warning. The note says the room or the overlap: "The two floor plans start level,
+   with 0% of the card between them." or "The two floor plans start level, overlapping by 22% of the card, as 'Floor plan spacing' says."
+   With "Floor plan spacing" at 50 a room under 2% is still a
    warning, as before. With both sliders at 50 every check is exactly as in v1.2.13.31.
 
 A check that cannot be made yet is left out (the title check without a title, the check of two plans with one).
@@ -465,7 +471,9 @@ mark off are as before.
 Changed on 2026-12-22 (v1.2.13.32), Michael ("can u also make a floorplan spacing slider sometimes nice to push away or get closer and an
 offset slider for up / down of both of them (one would go up other goes down) both default to 50% where it is now"): Step 3 has two sliders
 for two floor plans, both from 0 to 100 and both at 50 until they are moved (section 4). "Floor plan spacing" sets the room between the
-plans. "Floor plans up/down" moves Level 2 up and Level 1 down, the other way round below 50; it does nothing while the plans are stacked.
+plans; below 25 the plans overlap, by up to half of the narrower plan at 0 (Michael, the same day: "no not touch like some u can overlap
+and bring over each other so 0 would be like 50% overlap"). "Floor plans up/down" moves Level 2 up and Level 1 down, the other way round
+below 50; it does nothing while the plans are stacked.
 While "Floor plans up/down" is moved, the fifth check of the layout check is "Two floor plans sit at the heights of 'Floor plans up/down'",
 and "Floor plan spacing" may set less room between the plans without a warning (section 14). The warnings of the first and the second check
 name "Floor plans up/down" when the slider moved the plan they are about (section 14). Cards with both sliders at 50 are as before.

@@ -890,7 +890,7 @@ const SLIDER_USUAL = layoutMaths.PLAN_SLIDER_USUAL // the value at which each of
 const OFFSET_MAX = layoutMaths.PLAN_OFFSET_MAX // how far each plan moves at the end of "Floor plans up/down", as a share of the card
 const FLAT30 = { width: 30000, height: 1000 } // a plan 30:1
 const SQUARE4 = { width: 4000, height: 1000 } // a plan 4:1
-const gapOf = (value) => USUAL_GAP * (value / SLIDER_USUAL) // what the page hands the layout for "Floor plan spacing" at `value`
+const gapOf = (value) => USUAL_GAP * (value / SLIDER_USUAL) // what the page hands the layout for "Floor plan spacing" at `value` from 25 up (below 25 it hands the room of spacingGap: 0 down to an overlap)
 const offsetOf = (value) => OFFSET_MAX * ((value - SLIDER_USUAL) / SLIDER_USUAL) // the same for "Floor plans up/down"
 const chosenLayout = (more = {}) => computeLayout({ plans: CHOSEN, plan2Scale: 0.65, ...more }) // the card Michael chose (section 15)
 const to4 = (value) => Number(value.toFixed(4)) // a number as the page rounds the boxes it draws and sends
@@ -1085,6 +1085,32 @@ check('   the room is 6% of that card (122.88 px)', bigMoved.plans[1].x - (bigMo
 check('   and each plan has moved 3% of it (61.44 px): Level 1 from y 1105.8707 px to 1167.3107 px', to4(bigMoved.plans[0].y), 1167.3107)
 check('the numbers the page draws and sends are rounded to 4 decimals, as before: at 75 for the move and 0 for the room Level 1 is x 145.264, y 729.5692, 599.68 x 435.2308 and Level 2 is x 744.944, y 652.7692, 389.792 x 267.2595',
   JSON.stringify(chosenLayout({ planGap: gapOf(0), planOffset: offsetOf(75) }).plans.map((box) => sides.map((side) => to4(box[side])))) === JSON.stringify([[145.264, 729.5692, 599.68, 435.2308], [744.944, 652.7692, 389.792, 267.2595]]) ? 1 : 0, 1)
+console.log('   Below 25 the two plans overlap (spacingGap; Michael, 2026-12-22: "no not touch like some u can overlap and bring over each other so 0 would be like 50% overlap")')
+const spacingGap = layoutMaths.spacingGap // the value of "Floor plan spacing" as the room between the two plans
+check('from 50 up the room is the usual one in proportion: 3% at 50', spacingGap(50), 0.03)
+check('   4.2% at 70', spacingGap(70), 0.042)
+check('   and 6% at 100', spacingGap(100), 0.06)
+check('from 50 down to 25 it shrinks evenly to 0: 1.5% at 37.5 and 0 at 25', spacingGap(37.5) === 0.015 && spacingGap(25) === 0 ? 1 : 0, 1)
+check('below 25 the plans overlap by more and more: with a narrower plan half the card wide, the room is minus 12.5% of the card at 12.5', spacingGap(12.5, 0.5), -0.125)
+check('   and minus 25% at 0', spacingGap(0, 0.5), -0.25)
+check('   without a width to go by the room stops at 0', Math.abs(spacingGap(0)), 0)
+check('   a value that is no number is the usual room, and one outside the slider is kept within it', spacingGap(null) === 0.03 && spacingGap(150) === 0.06 && spacingGap(-10, 0.5) === -0.25 ? 1 : 0, 1)
+const NARROWER = 0.4685 * 0.65 // Level 2 on the chosen card: Level 1 is 0.4685 of the card wide and Level 2 is 65% of it
+const touching25 = chosenLayout({ planGap: spacingGap(25, NARROWER) }).plans
+check('at 25 the two plans just touch: Level 1 runs from 145.264 px to 744.944 px, where Level 2 begins', to4(touching25[0].x) === 145.264 && to4(touching25[1].x) === 744.944 && to4(touching25[0].x + touching25[0].width) === 744.944 ? 1 : 0, 1)
+const quarter = chosenLayout({ planGap: spacingGap(12.5, NARROWER) }).plans
+check('at 12.5 Level 2 lies a quarter over Level 1: 97.408 px, a quarter of its 389.792 px', (quarter[0].x + quarter[0].width) - quarter[1].x, 97.408)
+const half = chosenLayout({ planGap: spacingGap(0, NARROWER) }).plans
+check('at 0 Level 2 lies half over Level 1: 194.944 px, half of its 389.792 px', (half[0].x + half[0].width) - half[1].x, 194.944)
+check('   the pair stays centred: it runs from 242.736 px to 1037.264 px, the same distance from both edges of the card', to4(half[0].x) === 242.736 && to4(half[1].x + half[1].width) === 1037.264 ? 1 : 0, 1)
+check('   with the sizes and the top line unchanged', sameBoxes(half.map((box) => ({ y: box.y, width: box.width, height: box.height })), usualChosen.plans.map((box) => ({ y: box.y, width: box.width, height: box.height }))) ? 1 : 0, 1)
+check('   and the layout says the negative room it used: -0.1523', chosenLayout({ planGap: spacingGap(0, NARROWER) }).planGap === -0.1523 ? 1 : 0, 1)
+const halfLeft = chosenLayout({ planGap: spacingGap(0, NARROWER), plan2Left: true }).plans
+check('with "Level 2 on the left" it is the same overlap the other way round: Level 2 from 242.736 px and Level 1 from 437.584 px', to4(halfLeft[1].x) === 242.736 && to4(halfLeft[0].x) === 437.584 ? 1 : 0, 1)
+const stackHalf = stackLayout({ plan2Scale: 0.4, planGap: spacingGap(0, 0.25) })
+check('stacked, an overlap is the same share of the card (it is not scaled to the 2% of a stacked room): with the shorter plan a quarter of the card tall, at 0 the plans overlap by 12.5% of the card (160 px)',
+  stackHalf.planGap === -0.125 && Math.abs((stackHalf.plans[0].y + stackHalf.plans[0].height) - stackHalf.plans[1].y - 160) < 1e-6 ? 1 : 0, 1)
+check('   and Level 2 still ends at 88% of the card (1126.4 px)', Math.abs(stackHalf.plans[1].y + stackHalf.plans[1].height - 1126.4) < 1e-9 ? 1 : 0, 1)
 console.log('')
 console.log(failures === 0 ? 'All numbers match.' : `${failures} number(s) differ from the expected value (see DIFFERENT above).`)
 process.exit(failures === 0 ? 0 : 1)
