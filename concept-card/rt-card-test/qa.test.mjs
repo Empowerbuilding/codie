@@ -241,8 +241,8 @@ const roofAlmost = checks(finished({ roofAt: 0.17875 }), INFO)
 check('   with a little under 2% of room (1.73%) it is still a warning, and the room is not called "2%"',
   one(roofAlmost, 'title-clear-of-roof').ok === false && one(roofAlmost, 'title-clear-of-roof').note === "The title reaches down to 16% of the card, not quite 2% above the roof line at 18%. Move 'Title up/down' up or 'House height' down.",
   one(roofAlmost, 'title-clear-of-roof').note)
-const roofJustShort = checks(finished({ roofAt: 0.18135 }), INFO)
-check('   1.99% of room is still a warning',
+const roofJustShort = checks(finished({ roofAt: 0.181 }), INFO)
+check('   1.96% of room is still a warning (only a gap within half a pixel of the 2% counts as kept)',
   one(roofJustShort, 'title-clear-of-roof').ok === false && one(roofJustShort, 'title-clear-of-roof').note === "The title reaches down to 16% of the card, not quite 2% above the roof line at 18%. Move 'Title up/down' up or 'House height' down.",
   one(roofJustShort, 'title-clear-of-roof').note)
 const roofLeast = checks(finished({ roofAt: 0.18145 }), INFO)
@@ -256,7 +256,7 @@ for (const [label, settings, lines] of [
   ['two lines', { titleShiftY: 0.02 }, 2],
   // The lowest ink of the one-line title is at 206.64 px; 2% of room puts the roof line at 232.24 px (18.144% of the card)
   ['the title just clear', { roofAt: 0.18144 }, 1],
-  ['the title not quite clear', { roofAt: 0.18143 }, 1],
+  ['the title a hair too low (within half a pixel of the least room, so it passes)', { roofAt: 0.18143 }, 1],
 ]) {
   const layout = computeLayout(finished(settings))
   const info = { ...INFO, titleLines: lines }
@@ -1010,14 +1010,19 @@ check('while "Floor plan spacing" is at 50, 1% between stacked plans is still a 
 check('"Floor plans up/down" does nothing while the plans are stacked: given as moved, the stacked card gets exactly the checks of the usual stacked card',
   asText(stackedCard({ planOffset: OFFSET }, NOT_PLACED)) === asText(stackedCard({}, NOT_PLACED)) && one(stackedCard({ planOffset: OFFSET }, NOT_PLACED), 'two-plans-level').name === STACKED_NAME ? 1 : 0, 1)
 
+console.log('   A gap within half a pixel of its least room counts as kept (v1.2.13.33): the Spacing numbers and the checks agree')
+const barelyKept = computeLayout({ house: HOUSE, plans: [{ width: 1393, height: 1011 }, { width: 843, height: 578 }], logo: LOGO, plan2Scale: 0.65, plan2Left: true }) // Michael's Palisades card with nothing moved
+const barelyKeptChecks = checkLayout(barelyKept, { ...INFO, houseBase: null, houseBaseGuess: 0.52 })
+check('on the Palisades card with both sliders at 50 the plans start a few hundredths of a pixel above the line of 2%: no warning, as on no other card of his',
+  one(barelyKeptChecks, 'plans-below-house').ok === true && computeSpacing(barelyKept, { ...INFO, houseBase: null }).tooTight.length === 0, one(barelyKeptChecks, 'plans-below-house').note)
 console.log('   The first and the second check keep their rules and name "Floor plans up/down" when it moved the plan the warning is about')
 const startedTooHigh = checks(finished({ plan2Scale: 0.4, planOffset: 0.06 }), INFO) // Level 2, the smaller plan, moved up 6%: it starts above the base line
 check('Level 2 moved up above the house base line: the first check fails and names the slider to move back',
   one(startedTooHigh, 'plans-below-house').ok === false && one(startedTooHigh, 'plans-below-house').note === "The floor plans start at 48% of the card, above the house base line at 52%. Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller.",
   one(startedTooHigh, 'plans-below-house').note)
-const tooClose = checks(finished({ planOffset: 0.06, planBottom: 0.84 }), INFO) // Level 2 starts 1.6% below the line
-check('with too little room the warning names the slider in the same way: "The floor plans start at 54% of the card, not quite 2% below the house base line at 52%. Move \'Floor plans up/down\' towards 50, \'Floor plan height\' down or make the plans smaller."',
-  one(tooClose, 'plans-below-house').ok === false && one(tooClose, 'plans-below-house').note === "The floor plans start at 54% of the card, not quite 2% below the house base line at 52%. Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller.",
+const tooClose = checks(finished({ planOffset: 0.06, planBottom: 0.83 }), INFO) // Level 2 starts 1% below the line (a shortfall within half a pixel of the least room would pass, v1.2.13.33)
+check('with too little room the warning names the slider in the same way: "The floor plans start at 53% of the card, only 1% below the house base line at 52%. Move \'Floor plans up/down\' towards 50, \'Floor plan height\' down or make the plans smaller."',
+  one(tooClose, 'plans-below-house').ok === false && one(tooClose, 'plans-below-house').note === "The floor plans start at 53% of the card, only 1% below the house base line at 52%. Move 'Floor plans up/down' towards 50, 'Floor plan height' down or make the plans smaller.",
   one(tooClose, 'plans-below-house').note)
 const tooLowMoved = checks(finished({ planOffset: 0.06, planBottom: 0.97 }), INFO) // Level 1, moved down 6%, ends at 103% of the card
 check('Level 1 moved down below 92%: the second check fails, names the slider, and says that a plan comes too close to the logo',
