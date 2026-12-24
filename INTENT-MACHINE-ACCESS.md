@@ -1,6 +1,6 @@
 # Design Intent — Machine Access (prepared for Juanito)
 
-Base URL: `https://intent.barnhaussteelbuilders.com`
+Base URL: `https://intent.empowerbuilding.ai`
 
 Scope: **the same machine access Blueprint has** (Michael, 2026-12-10 08:35Z). That is read + push over the
 app's API with one header secret. It is NOT a login, NOT the master database key, and it does **not** include
@@ -135,7 +135,7 @@ If Juanito should emit programmatically, that is a separate decision.
 
 ```bash
 curl -s -H "x-prefill-secret: $INTENT_PREFILL_SECRET" \
-  https://intent.barnhaussteelbuilders.com/api/projects | head -c 400
+  https://intent.empowerbuilding.ai/api/projects | head -c 400
 ```
 
 Then read `/api/vocabulary` before any typed push. Questions and coordination: the Design Intent channel in
