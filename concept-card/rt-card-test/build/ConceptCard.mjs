@@ -2,7 +2,7 @@ import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { knockoutPlan, knockoutDefaults } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/floorplanKnockout.js";
-import { computeLayout, computeSpacing, defaultPlanWidth, DEFAULT_ROOF_AT, DEFAULT_PLAN_BOTTOM, SPACING_MINIMUMS, DEFAULT_GLOW_BLUR, DEFAULT_GLOW_STRENGTH, DEFAULT_DARKNESS, DEFAULT_FADE_START, DEFAULT_TITLE_SHIFT_Y, TITLE_ALIGNS, fittedZoom } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardLayout.js";
+import { computeLayout, computeSpacing, defaultPlanWidth, DEFAULT_ROOF_AT, DEFAULT_PLAN_BOTTOM, SPACING_MINIMUMS, DEFAULT_GLOW_BLUR, DEFAULT_GLOW_STRENGTH, DEFAULT_DARKNESS, DEFAULT_FADE_START, DEFAULT_TITLE_SHIFT_Y, TITLE_ALIGNS, fittedZoom, DEFAULT_PLAN2_SCALE, PLAN2_SCALE_RANGE, PLAN_WIDTH_RANGE, PLAN_GAP, PLAN_SLIDER_RANGE, PLAN_SLIDER_USUAL, PLAN_OFFSET_MAX, spacingGap, STACK_ROOM_BELOW_BASE, PLAN_OVERLAP_FROM } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardLayout.js";
 import { checkLayout, findRoof } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardQa.js";
 import { paintCard, wrapLines } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardPaint.js";
 import { renderJob, renderState, RENDER_CARD_SIZE, RENDER_WAIT } from "file:///home/node/.openclaw/workspace/repos/render-tool/src/lib/conceptCardRender.js";
@@ -317,7 +317,8 @@ function CardPage({ profileId }) {
   const planSlotKeyRef = useRef(2);
   const [droppedPlans, setDroppedPlans] = useState([]);
   const [cutouts, setCutouts] = useState([null, null]);
-  const [planSizeSetting, setPlanSizeSetting] = useState(() => percentParam(searchParams, "planWidth", 30, 85));
+  const [plan2Scale, setPlan2Scale] = useState(() => numberParam(searchParams, "plan2Scale", PLAN2_SCALE_RANGE[0] * 100, PLAN2_SCALE_RANGE[1] * 100) ?? DEFAULT_PLAN2_SCALE * 100);
+  const [planSizeSetting, setPlanSizeSetting] = useState(() => percentParam(searchParams, "planWidth", PLAN_WIDTH_RANGE[0] * 100, PLAN_WIDTH_RANGE[1] * 100));
   const cutoutPictureRef = useRef([null, null]);
   function handleCutout(level, canvas, size) {
     cutoutPictureRef.current[level - 1] = canvas;
@@ -362,7 +363,11 @@ function CardPage({ profileId }) {
     setPlanSizeSetting(null);
     setPlanBottom(DEFAULT_PLAN_BOTTOM);
     setPlanShift(0);
+    setPlanSpacing(PLAN_SLIDER_USUAL);
+    setPlanUpDown(PLAN_SLIDER_USUAL);
     setPlanStack(false);
+    setPlan2Scale(DEFAULT_PLAN2_SCALE * 100);
+    setPlan2Left(false);
     setTitleShiftX(0);
     setTitleShiftY(DEFAULT_TITLE_SHIFT_Y * 100);
     setTitleAlign("left");
@@ -376,7 +381,11 @@ function CardPage({ profileId }) {
   const [planBottom, setPlanBottom] = useState(() => percentParam(searchParams, "planBottom", 84, 97) ?? DEFAULT_PLAN_BOTTOM);
   const [houseShift, setHouseShift] = useState(() => numberParam(searchParams, "houseShift", -20, 20) ?? 0);
   const [planShift, setPlanShift] = useState(() => numberParam(searchParams, "planShift", -10, 10) ?? 0);
+  const [planSpacing, setPlanSpacing] = useState(() => numberParam(searchParams, "planGap", PLAN_SLIDER_RANGE[0], PLAN_SLIDER_RANGE[1]) ?? PLAN_SLIDER_USUAL);
+  const [planUpDown, setPlanUpDown] = useState(() => numberParam(searchParams, "planOffset", PLAN_SLIDER_RANGE[0], PLAN_SLIDER_RANGE[1]) ?? PLAN_SLIDER_USUAL);
   const [planStack, setPlanStack] = useState(() => flagParam(searchParams, "stack"));
+  const [plan2Left, setPlan2Left] = useState(() => flagParam(searchParams, "plan2Left"));
+  const planScale = plan2Scale / 100;
   const [titleShiftX, setTitleShiftX] = useState(() => numberParam(searchParams, "titleShiftX", -10, 20) ?? 0);
   const [titleShiftY, setTitleShiftY] = useState(() => numberParam(searchParams, "titleShiftY", -2, 15) ?? DEFAULT_TITLE_SHIFT_Y * 100);
   const [titleAlign, setTitleAlign] = useState(() => titleAlignParam(searchParams));
@@ -393,9 +402,19 @@ function CardPage({ profileId }) {
   const cardCanvasRef = useRef(null);
   const baseCanvasRef = useRef(null);
   const stackBoxRef = useRef(null);
+  const plan2LeftBoxRef = useRef(null);
   const logoImageRef = useRef(null);
   const plansInfo = cutouts.filter(Boolean).map((c) => ({ width: c.width, height: c.height }));
-  const planSize = planSizeSetting ?? defaultPlanWidth(plansInfo.length > 0 ? plansInfo : cutouts.filter(Boolean).length, houseBase === null || houseBase === void 0 ? 0.52 : houseBase / 100, planBottom);
+  const planSize = planSizeSetting ?? defaultPlanWidth(plansInfo.length > 0 ? plansInfo : cutouts.filter(Boolean).length, houseBase === null || houseBase === void 0 ? 0.52 : houseBase / 100, planBottom, planScale);
+  const planRoom = useMemo(() => {
+    if (plansInfo.length !== 2 || planSpacing >= PLAN_OVERLAP_FROM) return spacingGap(planSpacing);
+    if (!planStack) return spacingGap(planSpacing, planSize * Math.min(1, planScale));
+    const [first, second] = plansInfo;
+    const shapes = [first.width / first.height, second.width / second.height];
+    const base = (houseBase === null || houseBase === void 0 ? 52 : houseBase) / 100;
+    const width = (planBottom - base - STACK_ROOM_BELOW_BASE) / (1 / shapes[0] + planScale / shapes[1]);
+    return spacingGap(planSpacing, Math.min(width / shapes[0], width * planScale / shapes[1]));
+  }, [plansInfo, planSpacing, planStack, planSize, planScale, houseBase, planBottom]);
   const houseRoof = house && house.roofLeft !== null && house.roofLeft !== void 0 && house.roofRight !== null && house.roofRight !== void 0 ? { left: house.roofLeft / house.width, right: house.roofRight / house.width } : null;
   const houseZoomValue = zoom ?? fittedZoom(houseRoof);
   function cardOf(size) {
@@ -415,8 +434,16 @@ function CardPage({ profileId }) {
       planWidth: planSize,
       planBottom,
       planShiftX: planShift / 100,
+      planGap: planRoom,
+      // "Floor plan spacing" as the room between the two plans (see planRoom; the layout ignores it with one plan)
+      planOffset: PLAN_OFFSET_MAX * ((planUpDown - PLAN_SLIDER_USUAL) / PLAN_SLIDER_USUAL),
+      // "Floor plans up/down": 0 at 50, each plan moved by up to 6% of the card (the layout ignores it with one plan and while the plans are stacked)
       planStack,
       // with two plans: Level 1 above Level 2 (the layout ignores it with one plan)
+      plan2Scale: planScale,
+      // how large Level 2 is drawn next to Level 1 (the layout ignores it with one plan)
+      plan2Left,
+      // with two plans side by side: Level 2 on the left (the layout ignores it with one plan and while the plans are stacked)
       houseBase: houseBase === null || houseBase === void 0 ? void 0 : houseBase / 100,
       // with two stacked plans the stack starts 2% below the base line: this placed one, or the assumed 52% until the line is placed
       // The layout works with a share of the card width and a share of the card height
@@ -463,7 +490,7 @@ function CardPage({ profileId }) {
       // The left and right ends of the roof, as shares of the picture. They are known only when the picture shows a roof line.
       houseRoof: houseRoof ? { row: house.roofRow / house.height, ...houseRoof } : null
     });
-  }, [cutouts, house, houseBase, zoom, roofAt, houseShift, planSizeSetting, planBottom, planShift, planStack, titleShiftX, titleShiftY, titleAlign, glowSize, glowStrength, fadeStart, darkness, title, logoReady, titleFontReady]);
+  }, [cutouts, house, houseBase, zoom, roofAt, houseShift, planSizeSetting, plan2Scale, plan2Left, planBottom, planShift, planSpacing, planRoom, planUpDown, planStack, titleShiftX, titleShiftY, titleAlign, glowSize, glowStrength, fadeStart, darkness, title, logoReady, titleFontReady]);
   useEffect(() => {
     const canvas = cardCanvasRef.current;
     if (!canvas) return;
@@ -490,7 +517,11 @@ function CardPage({ profileId }) {
         putParam(next, "planWidth", planSizeSetting, null, planSizeSetting === null ? "" : String(Math.round(planSizeSetting * 100)));
         putParam(next, "planBottom", planBottom, DEFAULT_PLAN_BOTTOM, String(Math.round(planBottom * 100)));
         putParam(next, "planShift", planShift, 0, String(planShift));
+        putParam(next, "planGap", planSpacing, PLAN_SLIDER_USUAL, String(planSpacing));
+        putParam(next, "planOffset", planUpDown, PLAN_SLIDER_USUAL, String(planUpDown));
         putParam(next, "stack", planStack, false, "1");
+        putParam(next, "plan2Scale", plan2Scale, DEFAULT_PLAN2_SCALE * 100, String(plan2Scale));
+        putParam(next, "plan2Left", plan2Left, false, "1");
         putParam(next, "titleShiftX", titleShiftX, 0, String(titleShiftX));
         putParam(next, "titleShiftY", titleShiftY, DEFAULT_TITLE_SHIFT_Y * 100, String(titleShiftY));
         putParam(next, "titleAlign", titleAlign, "left", titleAlign);
@@ -505,7 +536,7 @@ function CardPage({ profileId }) {
       { replace: true, state: location.state }
       // what the page was sent here with is left as it is
     );
-  }, [heroDropped, droppedPlans, aiSteps, zoom, roofAt, houseShift, houseBase, planSizeSetting, planBottom, planShift, planStack, titleShiftX, titleShiftY, titleAlign, glowSize, glowStrength, fadeStart, darkness, title, setSearchParams, location.state]);
+  }, [heroDropped, droppedPlans, aiSteps, zoom, roofAt, houseShift, houseBase, planSizeSetting, plan2Scale, plan2Left, planBottom, planShift, planSpacing, planUpDown, planStack, titleShiftX, titleShiftY, titleAlign, glowSize, glowStrength, fadeStart, darkness, title, setSearchParams, location.state]);
   async function makeCardPng(size) {
     await loadTitleFont();
     const canvas = document.createElement("canvas");
@@ -542,7 +573,7 @@ function CardPage({ profileId }) {
     measure.font = layout.title.font;
     const lines = wrapLines(measure, title.trim(), layout.title.maxWidth);
     const options = renderJob(layout, lines, size, { hero: heroAddress, plans: planAddresses, title: title.trim() });
-    const { saveRender, supabase } = await import("./supabase-real.mjs");
+    const { saveRender, supabase } = await import("../supabase");
     const row = await saveRender({
       renderType: CONCEPT_CARD,
       originalImageUrl: heroAddress,
@@ -614,7 +645,7 @@ function CardPage({ profileId }) {
         if (address) options[`cut${index + 1}`] = address;
       });
       if (aiSteps.length > 0) options.aiSteps = aiSteps.map((step) => ({ ...step }));
-      const { saveRender } = await import("./supabase-real.mjs");
+      const { saveRender } = await import("../supabase");
       const row = await saveRender({
         renderType: CONCEPT_CARD,
         originalImageUrl: heroAddress,
@@ -880,12 +911,12 @@ function CardPage({ profileId }) {
               {
                 label: "Floor plan size",
                 display: `${Math.round(planSize * 100)}%`,
-                min: 30,
-                max: 85,
+                min: PLAN_WIDTH_RANGE[0] * 100,
+                max: PLAN_WIDTH_RANGE[1] * 100,
                 step: 1,
                 value: Math.round(planSize * 100),
                 onChange: (value) => setPlanSizeSetting(value / 100),
-                hint: previewLayout.planStack ? "Not used while the floor plans are stacked. Their size then follows the room under the house." : "Width of one floor plan, as a share of the card. It starts at 55% with one plan and 44% with two."
+                hint: previewLayout.planStack ? "Not used while the floor plans are stacked. Their size then follows the room under the house." : plansInfo.length === 2 && planScale < DEFAULT_PLAN2_SCALE ? `Width of Level 1, as a share of the card. Level 2 is drawn at ${plan2Scale}% of the size of Level 1, as "Level 2 size" says.` : "Width of one floor plan, as a share of the card. It starts at 55% with one plan and 44% with two."
               }
             ),
             /* @__PURE__ */ jsx(
@@ -914,6 +945,45 @@ function CardPage({ profileId }) {
                 hint: "Moves both floor plans sideways on the card."
               }
             ),
+            plansInfo.length === 2 && /* @__PURE__ */ jsx(
+              CardSlider,
+              {
+                label: "Floor plan spacing",
+                display: `${planSpacing}%`,
+                min: PLAN_SLIDER_RANGE[0],
+                max: PLAN_SLIDER_RANGE[1],
+                step: 1,
+                value: planSpacing,
+                onChange: setPlanSpacing,
+                hint: "50: the usual space between the two floor plans (3% of the card). Higher pushes them apart. Lower brings them closer, and below 25 the two plans overlap; at 0 the narrower plan lies half over the other."
+              }
+            ),
+            plansInfo.length === 2 && /* @__PURE__ */ jsx(
+              CardSlider,
+              {
+                label: "Floor plans up/down",
+                display: `${planUpDown}%`,
+                min: PLAN_SLIDER_RANGE[0],
+                max: PLAN_SLIDER_RANGE[1],
+                step: 1,
+                value: planUpDown,
+                onChange: setPlanUpDown,
+                hint: `50: both plans at the same height. Higher moves Level 2 up and Level 1 down; lower moves them the other way. Each moves up to 6% of the card.${planStack ? " While the plans are stacked, it does nothing." : ""}`
+              }
+            ),
+            plansInfo.length === 2 && /* @__PURE__ */ jsx(
+              CardSlider,
+              {
+                label: "Level 2 size",
+                display: `${plan2Scale}%`,
+                min: PLAN2_SCALE_RANGE[0] * 100,
+                max: PLAN2_SCALE_RANGE[1] * 100,
+                step: 1,
+                value: plan2Scale,
+                onChange: setPlan2Scale,
+                hint: "100: both plans are the same width, as before. Lower: Level 2 is drawn smaller than Level 1, in proportion, and both plans start at the same line. 40 draws Level 2 at 40% of the size of Level 1."
+              }
+            ),
             plansInfo.length === 2 && /* @__PURE__ */ jsxs("div", { className: "cc-stack", children: [
               /* @__PURE__ */ jsx("span", { id: "cc-plan-stack-name", className: "cc-stack-name", onClick: () => stackBoxRef.current?.click(), children: "Stack the floor plans" }),
               /* @__PURE__ */ jsx(
@@ -929,6 +999,25 @@ function CardPage({ profileId }) {
                 }
               ),
               /* @__PURE__ */ jsx("p", { id: "cc-plan-stack-hint", className: "cc-slider-hint", children: "Puts Level 1 above Level 2. Good for two wide floor plans." })
+            ] }),
+            plansInfo.length === 2 && /* @__PURE__ */ jsxs("div", { className: "cc-stack", children: [
+              /* @__PURE__ */ jsx("span", { id: "cc-plan2-left-name", className: "cc-stack-name", onClick: () => plan2LeftBoxRef.current?.click(), children: "Level 2 on the left" }),
+              /* @__PURE__ */ jsx(
+                "input",
+                {
+                  ref: plan2LeftBoxRef,
+                  id: "cc-plan2-left",
+                  type: "checkbox",
+                  "aria-labelledby": "cc-plan2-left-name",
+                  "aria-describedby": "cc-plan2-left-hint",
+                  checked: plan2Left,
+                  onChange: (event) => setPlan2Left(event.target.checked)
+                }
+              ),
+              /* @__PURE__ */ jsxs("p", { id: "cc-plan2-left-hint", className: "cc-slider-hint", children: [
+                "Swaps the two floor plans: Level 2 on the left, Level 1 on the right.",
+                planStack ? " While the plans are stacked, it does nothing." : ""
+              ] })
             ] }),
             /* @__PURE__ */ jsxs("div", { className: "cc-title-align", children: [
               /* @__PURE__ */ jsx("span", { id: "cc-title-align-name", className: "cc-title-align-name", children: "Title position" }),
@@ -1820,7 +1909,7 @@ function pickParams(source) {
   };
 }
 async function uploadFile(file) {
-  const { supabase } = await import("./supabase-real.mjs");
+  const { supabase } = await import("../supabase");
   const safeName = (file.name || "pasted_image.png").replace(/[^a-zA-Z0-9_.-]/g, "_");
   const fileName = `${Date.now()}_${safeName}`;
   const { data, error } = await supabase.storage.from("renders").upload(fileName, file);
@@ -1875,7 +1964,7 @@ async function uploadCutout(level, cutout) {
   return uploadFile(new File([blob], `level-${level}-plan.png`, { type: "image/png" }));
 }
 async function openSavedCard(id, profileId) {
-  const { supabase } = await import("./supabase-real.mjs");
+  const { supabase } = await import("../supabase");
   const { data, error } = await supabase.from("renders").select("*").eq("id", id).maybeSingle();
   if (error || !data) throw new Error(SAVED_CARD_NOT_FOUND);
   const options = data.options;
